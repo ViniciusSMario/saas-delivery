@@ -63,7 +63,7 @@ class TwoFactor extends Component
         Auth::guard('platform')->login($user);
         session()->regenerate();
 
-        $this->redirectRoute('platform.tenants.index');
+        $this->redirectRoute('platform.dashboard');
     }
 
     private function pendingUser(): ?PlatformUser

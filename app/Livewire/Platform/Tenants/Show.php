@@ -3,6 +3,7 @@
 namespace App\Livewire\Platform\Tenants;
 
 use App\Modules\Access\Models\User;
+use App\Modules\Establishment\Onboarding;
 use App\Platform\Actions\ChangeTenantStatus;
 use App\Platform\Actions\SelfSignup;
 use App\Platform\Actions\SupportImpersonation;
@@ -14,6 +15,7 @@ use App\Platform\Billing\Subscriptions;
 use App\Platform\Models\Invoice;
 use App\Platform\Models\Plan;
 use App\Platform\Models\TenantBackup;
+use App\Platform\TenantActivityCollector;
 use App\Tenancy\Models\Tenant;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -39,10 +41,89 @@ class Show extends Component
 
     public string $supportReason = '';
 
-    public function mount(Tenant $tenant): void
+    // Dados do estabelecimento (edição pela equipe)
+    public bool $editing = false;
+
+    public string $name = '';
+
+    public string $document = '';
+
+    public string $billingEmail = '';
+
+    public function mount(Tenant $tenant, TenantActivityCollector $collector): void
     {
         $this->tenantId = $tenant->id;
         $this->planId = $tenant->plan_id;
+
+        // Números frescos ao abrir (a lista usa o retrato de hora em hora).
+        try {
+            $collector->collect($tenant);
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    public function startEditing(): void
+    {
+        $this->authorize('platform.manage-tenants');
+        $tenant = $this->tenant();
+        $this->name = $tenant->name;
+        $this->document = (string) $tenant->document;
+        $this->billingEmail = (string) $tenant->billing_email;
+        $this->resetErrorBag();
+        $this->editing = true;
+    }
+
+    /**
+     * Nome, CNPJ e e-mail do responsável. Trocar o e-mail de quem ainda não confirmou reenvia o
+     * link para o endereço novo (o caso de e-mail digitado errado no cadastro).
+     */
+    public function saveDetails(): void
+    {
+        $this->authorize('platform.manage-tenants');
+        $this->billingEmail = mb_strtolower(trim($this->billingEmail));
+        $this->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'document' => ['nullable', 'regex:/^\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}$/'],
+            'billingEmail' => ['required', 'email', 'max:255'],
+        ], ['document.regex' => 'Informe um CNPJ no formato 00.000.000/0000-00.'], ['name' => 'nome', 'document' => 'CNPJ', 'billingEmail' => 'e-mail']);
+
+        $tenant = $this->tenant();
+        $tenant->fill(['name' => trim($this->name), 'document' => $this->document ?: null, 'billing_email' => $this->billingEmail]);
+
+        if (! $tenant->isDirty()) {
+            $this->editing = false;
+
+            return;
+        }
+
+        $changes = collect($tenant->getDirty())->mapWithKeys(fn ($value, $key) => [$key => ['antes' => $tenant->getOriginal($key), 'depois' => $value]])->all();
+        $emailChanged = $tenant->isDirty('billing_email');
+        $tenant->save();
+        $tenant->recordEvent('details_updated', $changes, $this->actor());
+
+        if ($emailChanged && ! $tenant->email_verified_at) {
+            SelfSignup::sendVerification($tenant);
+            $this->done("Dados salvos. Enviamos o link de confirmação para {$tenant->billing_email}.");
+
+            return;
+        }
+
+        $this->done('Dados do estabelecimento salvos.');
+    }
+
+    /** Manda de novo o link de confirmação do e-mail do dono. */
+    public function resendVerification(): void
+    {
+        $this->authorize('platform.manage-tenants');
+        $tenant = $this->tenant();
+
+        if (! $tenant->email_verified_at && $tenant->billing_email) {
+            SelfSignup::sendVerification($tenant);
+            $tenant->recordEvent('verification_resent', ['email' => $tenant->billing_email], $this->actor());
+        }
+
+        $this->done("Link de confirmação reenviado para {$tenant->billing_email}.");
     }
 
     /** "Entrar como suporte": abre o estabelecimento logado como um usuário dele (auditado). */
@@ -174,7 +255,8 @@ class Show extends Component
 
     public function render()
     {
-        $tenant = $this->tenant()->load(['domains', 'plan']);
+        $tenant = $this->tenant()->load(['domains', 'plan', 'activity']);
+        $readable = TenantActivityCollector::readable($tenant);
 
         return view('livewire.platform.tenants.show', [
             'tenant' => $tenant,
@@ -185,6 +267,7 @@ class Show extends Component
                 ? app(TenantContext::class)->run($tenant, fn () => User::with('roles')->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email']))
                 : collect(),
             'supportAccesses' => SupportAccess::where('tenant_id', $tenant->id)->latest('created_at')->limit(10)->get(),
+            'steps' => $readable ? app(TenantContext::class)->run($tenant, fn () => app(Onboarding::class)->steps()) : [],
             'events' => $tenant->events()->latest('created_at')->latest('id')->limit(50)->get(),
         ])->title($tenant->name);
     }

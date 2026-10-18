@@ -1,13 +1,23 @@
-{{-- Busca rápida (Ctrl+K): telas, ações e registros. Comportamento em resources/js/palette.js. --}}
+{{-- Busca rápida (Ctrl+K): telas, ações e registros. Comportamento em resources/js/palette.js.
+     O admin da plataforma passa os próprios dados: @include('partials.command-palette', ['palette' => [...]]). --}}
 @php
-    $paletteUser = auth()->user();
-    $palettePages = \App\Support\PanelMenu::pagesFor($paletteUser);
-    $paletteActions = \App\Support\PanelMenu::actionsFor($paletteUser);
+    if (isset($palette)) {
+        $palettePages = $palette['pages'];
+        $paletteActions = $palette['actions'];
+        $paletteUrl = $palette['url'];
+        $palettePlaceholder = $palette['placeholder'];
+    } else {
+        $paletteUser = auth()->user();
+        $palettePages = \App\Support\PanelMenu::pagesFor($paletteUser);
+        $paletteActions = \App\Support\PanelMenu::actionsFor($paletteUser);
+        $paletteUrl = route('quick-search');
+        $palettePlaceholder = 'Buscar tela, pedido (#123), cliente ou produto';
+    }
     $paletteIcons = collect([...$palettePages, ...$paletteActions])->pluck('icon')
-        ->merge(['orders', 'user', 'book', 'box', 'info'])
+        ->merge(['orders', 'user', 'book', 'box', 'info', 'store'])
         ->unique()
         ->mapWithKeys(fn ($name) => [$name => \App\Support\Icons::path($name)]);
-    $paletteData = ['pages' => $palettePages, 'actions' => $paletteActions, 'icons' => $paletteIcons, 'url' => route('quick-search')];
+    $paletteData = ['pages' => $palettePages, 'actions' => $paletteActions, 'icons' => $paletteIcons, 'url' => $paletteUrl];
 @endphp
 <div x-data="commandPalette" @open-palette.window="show()" @keydown.escape.window="hide()" class="print:hidden"
      :data-hotkeys-modal="open ? '' : null">
@@ -23,7 +33,7 @@
                 <input x-ref="input" x-model="query" @input="search()" type="text" role="searchbox" autocomplete="off" spellcheck="false" enterkeyhint="go"
                        @keydown.arrow-down.prevent="move(1)" @keydown.arrow-up.prevent="move(-1)" @keydown.enter.prevent="go(items[active])"
                        class="h-14 min-w-0 flex-1 bg-transparent text-base text-stone-900 placeholder:text-stone-400 focus:outline-none"
-                       placeholder="Buscar tela, pedido (#123), cliente ou produto" aria-label="Buscar">
+                       placeholder="{{ $palettePlaceholder }}" aria-label="Buscar">
                 <span x-show="loading" class="size-4 animate-spin rounded-full border-2 border-stone-300 border-r-transparent" aria-hidden="true"></span>
                 <span class="kbd text-stone-500">Esc</span>
             </label>

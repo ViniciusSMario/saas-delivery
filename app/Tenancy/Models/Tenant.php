@@ -4,11 +4,15 @@ namespace App\Tenancy\Models;
 
 use App\Platform\Models\Invoice;
 use App\Platform\Models\Plan;
+use App\Platform\Models\PlatformAuditLog;
+use App\Platform\Models\TenantActivity;
+use App\Platform\Models\TenantBackup;
 use App\Tenancy\Enums\TenantStatus;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -73,6 +77,17 @@ class Tenant extends Model
         return $this->hasMany(TenantEvent::class);
     }
 
+    public function backups(): HasMany
+    {
+        return $this->hasMany(TenantBackup::class);
+    }
+
+    /** Retrato do uso (pedidos, primeiros passos, último acesso) para o admin. */
+    public function activity(): HasOne
+    {
+        return $this->hasOne(TenantActivity::class);
+    }
+
     public function plan(): BelongsTo
     {
         return $this->belongsTo(Plan::class);
@@ -85,11 +100,18 @@ class Tenant extends Model
 
     public function recordEvent(string $type, array $payload = [], ?string $actor = null): TenantEvent
     {
-        return $this->events()->create([
+        $event = $this->events()->create([
             'type' => $type,
             'payload' => $payload,
             'actor' => $actor ?? (app()->runningInConsole() ? 'console' : null),
         ]);
+
+        // Feito por alguém da equipe no admin: entra também no registro geral da plataforma.
+        if ($member = auth('platform')->user()) {
+            PlatformAuditLog::record($type, $this->name, $payload, $this, $member->email);
+        }
+
+        return $event;
     }
 
     public function invoices(): HasMany

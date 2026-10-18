@@ -79,7 +79,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*');
 
         $middleware->redirectGuestsTo(fn (Request $request) => $isPlatformHost($request) ? route('platform.login') : route('login'));
-        $middleware->redirectUsersTo(fn (Request $request) => $isPlatformHost($request) ? route('platform.tenants.index') : route('dashboard'));
+        $middleware->redirectUsersTo(fn (Request $request) => $isPlatformHost($request) ? route('platform.dashboard') : route('dashboard'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Erros para o Sentry (só com SENTRY_LARAVEL_DSN configurado).

@@ -24,7 +24,7 @@
             </div>
         </div>
         <div class="overflow-x-auto">
-            <table class="table">
+            <table class="table table-cards">
                 <thead><tr><th>Estabelecimento</th><th>Plano</th><th>Assinatura</th><th>Teste até</th><th>Pago até</th><th>Acesso</th></tr></thead>
                 <tbody>
                     @forelse ($tenants as $tenant)
@@ -49,7 +49,7 @@
         <section class="card overflow-hidden">
             <div class="card-header"><h2 class="section-title">Últimas faturas</h2></div>
             <div class="overflow-x-auto">
-                <table class="table">
+                <table class="table table-cards">
                     <thead><tr><th>Estabelecimento</th><th>Vencimento</th><th>Situação</th><th class="text-right">Valor</th></tr></thead>
                     <tbody>
                         @forelse ($invoices as $invoice)
@@ -70,7 +70,7 @@
         <section class="card overflow-hidden">
             <div class="card-header"><h2 class="section-title">Planos</h2></div>
             <div class="overflow-x-auto">
-                <table class="table">
+                <table class="table table-cards">
                     <thead><tr><th>Plano</th><th class="text-right">Preço</th><th>Limites</th><th class="text-right">Assinantes</th></tr></thead>
                     <tbody>
                         @foreach ($plans as $plan)

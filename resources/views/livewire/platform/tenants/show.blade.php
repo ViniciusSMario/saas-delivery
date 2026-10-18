@@ -20,14 +20,51 @@
             <x-icon name="alert" class="size-5" />
             <span class="flex-1">O dono ainda não confirmou o e-mail ({{ $tenant->billing_email }}): o cardápio online está fora do ar.</span>
             @can('platform.manage-tenants')
+                <button type="button" wire:click="resendVerification" class="btn-secondary btn-sm">Reenviar link</button>
+                <button type="button" wire:click="startEditing" class="btn-secondary btn-sm">Corrigir e-mail</button>
                 <button type="button" wire:click="markEmailVerified" wire:confirm="Marcar o e-mail como confirmado?" class="btn-secondary btn-sm">Marcar como confirmado</button>
             @endcan
         </div>
     @endif
     @error('backup') <div class="alert-error"><x-icon name="alert" class="mt-0.5 size-4" /> {{ $message }}</div> @enderror
 
+    @if ($editing)
+        <form wire:submit="saveDetails" class="card card-body space-y-4">
+            <h2 class="section-title">Dados do estabelecimento</h2>
+            <div class="grid gap-4 sm:grid-cols-3">
+                <div>
+                    <label for="name" class="label">Nome</label>
+                    <input wire:model="name" id="name" type="text" class="input" maxlength="120">
+                    @error('name') <p class="field-error">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label for="document" class="label">CNPJ</label>
+                    <input wire:model="document" id="document" type="text" data-mask="cnpj" class="input" placeholder="00.000.000/0000-00">
+                    @error('document') <p class="field-error">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label for="billingEmail" class="label">E-mail do responsável</label>
+                    <input wire:model="billingEmail" id="billingEmail" type="email" class="input" maxlength="255">
+                    @error('billingEmail') <p class="field-error">{{ $message }}</p> @enderror
+                    <p class="hint">Recebe a confirmação, as faturas e os avisos da plataforma. {{ $tenant->email_verified_at ? '' : 'Ao trocar, o link de confirmação vai para o endereço novo.' }}</p>
+                </div>
+            </div>
+            <p class="text-xs text-stone-500">O login do dono no painel não muda: ele troca o próprio e-mail em Minha conta.</p>
+            <div class="flex justify-end gap-2">
+                <button type="button" wire:click="$set('editing', false)" class="btn-secondary">Cancelar</button>
+                <button type="submit" class="btn-primary"><x-icon name="check" class="size-4" /> Salvar</button>
+            </div>
+        </form>
+    @endif
+
     <section class="card card-body">
+        @can('platform.manage-tenants')
+            @unless ($editing)
+                <button type="button" wire:click="startEditing" class="btn-secondary btn-sm float-right ml-3"><x-icon name="edit" class="size-4" /> Editar dados</button>
+            @endunless
+        @endcan
         <dl class="grid gap-4 text-sm sm:grid-cols-3">
+            <div><dt class="stat-label">E-mail do responsável</dt><dd class="mt-1 font-medium break-all">{{ $tenant->billing_email ?? '—' }} @if ($tenant->billing_email && ! $tenant->email_verified_at)<span class="badge-amber">não confirmado</span>@endif</dd></div>
             <div><dt class="stat-label">CNPJ</dt><dd class="mt-1 font-medium">{{ $tenant->document ?? '—' }}</dd></div>
             <div><dt class="stat-label">Plano</dt><dd class="mt-1 font-medium">{{ $tenant->plan?->name ?? '—' }}</dd></div>
             <div><dt class="stat-label">Criado em</dt><dd class="mt-1 font-medium">{{ $tenant->created_at->timezone($tz)->format('d/m/Y') }}</dd></div>
@@ -45,6 +82,43 @@
             </div>
         </dl>
     </section>
+
+    {{-- Como está indo: uso real, lido do schema do estabelecimento ao abrir esta tela --}}
+    @if ($activity = $tenant->activity)
+        <section class="card overflow-hidden">
+            <div class="card-header">
+                <h2 class="section-title">Como está indo</h2>
+                <span class="text-xs text-stone-500">Lido {{ $activity->collected_at->diffInSeconds(now()) < 60 ? 'agora há pouco' : $activity->collected_at->diffForHumans() }}</span>
+            </div>
+            <div class="grid gap-4 p-5 text-sm sm:grid-cols-3 sm:p-6 lg:grid-cols-6">
+                <div><p class="stat-label">Pedidos (30 dias)</p><p class="mt-1 text-lg font-bold tabular-nums">{{ number_format($activity->orders_30d, 0, ',', '.') }}</p></div>
+                <div><p class="stat-label">Vendido (30 dias)</p><p class="mt-1 text-lg font-bold tabular-nums">{{ $activity->revenue_30d_cents->format() }}</p></div>
+                <div><p class="stat-label">Último pedido</p><p class="mt-1 font-medium">{{ $activity->last_order_at?->diffForHumans() ?? 'nunca' }}</p></div>
+                <div><p class="stat-label">Último acesso</p><p class="mt-1 font-medium">{{ $activity->last_login_at?->diffForHumans() ?? 'nunca' }}</p></div>
+                <div><p class="stat-label">Produtos</p><p class="mt-1 font-medium tabular-nums">{{ $activity->products }}</p></div>
+                <div><p class="stat-label">Usuários ativos</p><p class="mt-1 font-medium tabular-nums">{{ $activity->active_users }}</p></div>
+            </div>
+            @if ($steps)
+                <div class="border-t border-stone-100 px-5 py-4 sm:px-6">
+                    <div class="flex items-center justify-between gap-3">
+                        <p class="text-sm font-semibold text-stone-800">Primeiros passos: {{ $activity->onboarding_done }} de {{ $activity->onboarding_total }}</p>
+                        @include('livewire.platform.partials.onboarding-bar', ['activity' => $activity])
+                    </div>
+                    <ul class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                        @foreach ($steps as $step)
+                            <li @class(['flex items-start gap-2 rounded-xl border px-3 py-2 text-sm', 'border-emerald-200 bg-emerald-50/60' => $step['done'], 'border-stone-200 bg-stone-50' => $step['skipped'], 'border-amber-200 bg-amber-50/60' => ! $step['done'] && ! $step['skipped']])>
+                                <x-icon :name="$step['done'] ? 'check' : ($step['skipped'] ? 'minus' : 'clock')" @class(['mt-0.5 size-4 shrink-0', 'text-emerald-600' => $step['done'], 'text-stone-400' => $step['skipped'], 'text-amber-600' => ! $step['done'] && ! $step['skipped']]) />
+                                <span class="min-w-0">
+                                    <span class="block font-medium text-stone-900">{{ $step['title'] }}</span>
+                                    <span class="block text-xs text-stone-500">{{ $step['done'] ? 'Feito' : ($step['skipped'] ? 'Pulado' : 'Falta') }}{{ $step['optional'] ? ' · opcional' : '' }}</span>
+                                </span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+        </section>
+    @endif
 
     @can('platform.manage-tenants')
         {{-- Situação --}}
@@ -99,7 +173,7 @@
             </form>
             @if ($supportAccesses->isNotEmpty())
                 <div class="overflow-x-auto border-t border-stone-100">
-                    <table class="table">
+                    <table class="table table-cards">
                         <thead><tr><th>Quando</th><th>Equipe</th><th>Como</th><th>Motivo</th><th>Duração</th></tr></thead>
                         <tbody>
                             @foreach ($supportAccesses as $access)
@@ -140,7 +214,7 @@
         </div>
         @if ($invoices->isNotEmpty())
             <div class="overflow-x-auto border-t border-stone-100">
-                <table class="table">
+                <table class="table table-cards">
                     <thead><tr><th>Vencimento</th><th>Descrição</th><th>Situação</th><th class="text-right">Valor</th></tr></thead>
                     <tbody>
                         @foreach ($invoices as $invoice)
@@ -197,7 +271,7 @@
             @endcan
         </div>
         <div class="overflow-x-auto">
-            <table class="table">
+            <table class="table table-cards">
                 <thead><tr><th>Data</th><th>Tipo</th><th>Situação</th><th class="text-right">Tamanho</th><th>Por</th><th class="text-right">Ações</th></tr></thead>
                 <tbody>
                     @forelse ($backups as $backup)
@@ -265,7 +339,7 @@
     <section class="card overflow-hidden">
         <div class="card-header"><h2 class="section-title">Eventos</h2></div>
         <div class="overflow-x-auto">
-            <table class="table">
+            <table class="table table-cards">
                 <thead>
                     <tr><th>Quando</th><th>Evento</th><th>Quem</th><th>Detalhes</th></tr>
                 </thead>
@@ -273,7 +347,7 @@
                     @foreach ($events as $event)
                         <tr wire:key="event-{{ $event->id }}">
                             <td class="whitespace-nowrap text-stone-500">{{ $event->created_at->timezone($tz)->format('d/m/Y H:i') }}</td>
-                            <td class="font-medium">{{ $event->type }}</td>
+                            <td class="font-medium">{{ \App\Platform\Models\PlatformAuditLog::LABELS[$event->type] ?? $event->type }}</td>
                             <td>{{ $event->actor ?? '—' }}</td>
                             <td class="max-w-md truncate text-xs text-stone-500">{{ $event->payload ? json_encode($event->payload, JSON_UNESCAPED_UNICODE) : '' }}</td>
                         </tr>

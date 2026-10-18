@@ -47,7 +47,7 @@ it('configura o 2FA no primeiro acesso e só então entra', function () {
     $component->set('code', app(TwoFactorEngine::class)->currentCode($secret))
         ->call('verify')
         ->assertHasNoErrors()
-        ->assertRedirect(route('platform.tenants.index'));
+        ->assertRedirect(route('platform.dashboard'));
 
     expect(Auth::guard('platform')->id())->toBe($user->id)
         ->and($user->fresh()->hasTwoFactor())->toBeTrue()
@@ -64,7 +64,7 @@ it('pede o código do autenticador quando o 2FA já está configurado', function
         ->assertDontSee('escaneie')
         ->set('code', $engine->currentCode($secret))
         ->call('verify')
-        ->assertRedirect(route('platform.tenants.index'));
+        ->assertRedirect(route('platform.dashboard'));
 });
 
 it('não abre a tela de 2FA sem a etapa de senha', function () {
@@ -92,7 +92,7 @@ it('deixa o suporte só consultar', function () {
     $support = createPlatformUser(PlatformUser::ROLE_SUPPORT);
 
     // Com busca: a suíte cria muitos estabelecimentos e a lista é paginada.
-    $this->actingAs($support, 'platform')->get(ADMIN.'/?q=teste1')->assertOk()->assertSee('Tenant Teste 1');
+    $this->actingAs($support, 'platform')->get(ADMIN.'/tenants?q=teste1')->assertOk()->assertSee('Tenant Teste 1');
     $this->actingAs($support, 'platform')->get(ADMIN.'/tenants/'.$tenant->id)->assertOk();
     $this->actingAs($support, 'platform')->get(ADMIN.'/tenants/novo')->assertForbidden();
 

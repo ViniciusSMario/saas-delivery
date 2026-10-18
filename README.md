@@ -244,6 +244,18 @@ Passo a passo completo (servidor, DNS, `.env`, primeira subida, backups, monitor
   - `BILLING_DRIVER=asaas`: configure `ASAAS_API_KEY` (sandbox por padrão) e `ASAAS_WEBHOOK_TOKEN`, e cadastre no Asaas o webhook `https://<seu-domínio>/webhooks/billing/asaas`. O cliente paga por Pix, boleto ou cartão na fatura do Asaas. Webhooks repetidos são ignorados (`billing_events`).
 - **Admin da plataforma → Assinaturas:** receita recorrente (MRR), recebido no mês, em aberto, estabelecimentos por situação, faturas e planos. Na página do estabelecimento: trocar plano, +7 dias de teste e cortesia.
 
+- **Admin da plataforma → Início** (`/`): o que pede ação, com o número e o link para a lista já filtrada (recortes em `App\Platform\TenantSegments`): novos na semana, teste acabando (até 7 dias), inadimplentes, e-mail não confirmado, travados no começo (mais de 2 dias e nenhum pedido) e pararam de vender (sem pedido há mais de 14 dias). Também: ativos, MRR, pedidos e vendas dos restaurantes nos últimos 30 dias e os cadastros recentes com o progresso dos primeiros passos.
+- **Uso de cada estabelecimento** (`public.tenant_activity`, `App\Platform\TenantActivityCollector`): pedidos no mês e em 30 dias, vendido, último pedido, produtos, usuários ativos, primeiros passos e último acesso, lidos do schema de cada um por `platform:collect-activity` (de hora em hora, aos 15 minutos; "Atualizar agora" no Início) e ao abrir o estabelecimento no admin. A lista filtra e ordena por esses números sem abrir schema por schema.
+- **Admin → Estabelecimentos** (`/tenants`): recortes prontos, busca por nome, slug, e-mail ou CNPJ, ordem (recentes, mais pedidos, último pedido, nome) e "Exportar CSV" com os mesmos filtros. Colunas: assinatura, primeiros passos, pedidos em 30 dias, último pedido e e-mail não confirmado.
+- **Admin → estabelecimento:** "Como está indo" (números e cada etapa dos primeiros passos: feita, pulada ou faltando) e "Editar dados" (nome, CNPJ e e-mail do responsável, registrado nos eventos). Trocar o e-mail de quem não confirmou reenvia o link para o endereço novo; o aviso de e-mail pendente tem "Reenviar link", "Corrigir e-mail" e "Marcar como confirmado". O e-mail de cobrança no gateway (Asaas) não muda por aqui.
+- **Admin → busca rápida** (Ctrl+K ou "Buscar estabelecimento" no topo, `GET /busca`): estabelecimentos por nome, slug, e-mail ou CNPJ, as telas e os recortes. O admin também tem os avisos rápidos e as tabelas em cartões no celular.
+
+- **Admin → Planos** (`/planos`): criar e editar planos na tela (preço, dias de teste, limites, recursos, vitrine, ativo e ordem); o identificador (link do cadastro) não muda depois de criado. Preço novo vale para novas assinaturas e trocas: as que já estão no gateway seguem com o valor antigo. Suporte só consulta.
+- **Admin → Equipe** (`/equipe`, só admin): convite por e-mail com link assinado (72 h, `App\Platform\TeamInvites`) para a pessoa escolher a senha; o link morre quando a senha muda. Perfil admin ou suporte, desativar, reenviar convite e zerar o 2FA (celular perdido). Ninguém tira o próprio acesso e sempre sobra um admin ativo. `platform:create-user` continua para o primeiro admin.
+- **Admin → Registro** (`/registro`, `public.platform_audit_logs`): o que cada pessoa da equipe fez, com filtro por pessoa e por ação. Ações num estabelecimento entram sozinhas (`Tenant::recordEvent` com alguém logado no admin); planos, equipe, avisos e fila usam `PlatformAuditLog::record()`.
+- **Admin → Saúde** (`/sistema`, `App\Platform\SystemHealth`): tarefas com falha na fila (com "Tentar de novo" e "Descartar"), tamanho da fila, agendador parado (rotina de hora em hora atrasada), estabelecimentos sem backup em 36 h, cópia externa dos backups, avisos do gateway não processados, estabelecimentos presos na criação ou restauração e espaço em disco. Problema ou atenção aparece também no Início. (`/saude` sem login é o health check JSON da infraestrutura.)
+- **Admin → Avisos** (`/avisos`, só admin; `public.announcements`): faixa no topo do painel dos estabelecimentos, com tipo (informação, novidade, atenção), público (todos ou só o dono), planos, link, início e fim, e "Entendi" (opcional; fica em `announcement_dismissals` por pessoa). Prévia na hora de escrever e quantos já fecharam.
+
 ## Interface
 
 - **Design system** em `resources/css/app.css`: cor da marca (`brand-*`), fonte Inter, sombras, e as classes `card`, `btn-*`, `input`, `badge-*`, `table`, `alert-*`, `tab`, `chip` e `stat-*`. Mudar ali muda o sistema inteiro.
@@ -265,6 +277,7 @@ Passo a passo completo (servidor, DNS, `.env`, primeira subida, backups, monitor
 | Comando | O que faz |
 |---|---|
 | `central:migrate [--fresh] [--seed]` | migra o schema `public` (plataforma) |
+| `platform:collect-activity` | lê o uso de cada estabelecimento para o Início e a lista do admin (agendado de hora em hora) |
 | `tenants:create {slug} {nome} [--owner-email=] [--owner-name=] [--domain=] [--document=]` | provisiona schema, migrations, seed, dados iniciais e dono |
 | `tenants:invite-user {slug} {email} {nome} [--role=dono]` | cria usuário no estabelecimento e envia o convite |
 | `tenants:migrate [--tenant=slug] [--pretend]` | migra todos os tenants ativos e suspensos, ou um só |

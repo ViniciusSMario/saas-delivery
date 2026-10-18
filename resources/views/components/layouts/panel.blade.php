@@ -174,6 +174,9 @@
 
                 @include('partials.toasts-flash')
 
+                {{-- Avisos da equipe da plataforma (manutenção, novidades) --}}
+                <livewire:shared.announcements />
+
                 @if (! request()->routeIs('profile') && \App\Modules\Push\StaffAlerts::receivesAlerts($user))
                     @include('partials.push-banner', ['what' => 'quando chegar um pedido pelo cardápio online', 'class' => 'mb-6'])
                 @endif
