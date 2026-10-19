@@ -224,8 +224,12 @@ class Subscriptions
             if (! $tenant->events()->where('type', 'trial_reminder_sent')->exists()) {
                 $this->notify($tenant, 'Seu teste grátis está acabando', [
                     "O teste grátis de {$tenant->name} termina em {$tenant->trialDaysLeft()} dia(s).",
-                    'Escolha um plano para continuar usando sem interrupção. Leva um minuto.',
-                ], 'Escolher plano', $this->tenantUrl($tenant, '/assinatura'));
+                    'Escolha um plano para continuar usando sem interrupção. Leva um minuto, e o que você já cadastrou continua lá.',
+                ], 'Escolher plano', $this->tenantUrl($tenant, '/assinatura'), [
+                    'Estabelecimento' => $tenant->name,
+                    'Plano do teste' => $tenant->plan?->name ?? '—',
+                    'Teste grátis até' => $tenant->trial_ends_at?->timezone('America/Sao_Paulo')->format('d/m/Y') ?? '—',
+                ]);
                 $tenant->recordEvent('trial_reminder_sent');
                 $count['reminders']++;
             }
@@ -235,10 +239,15 @@ class Subscriptions
         foreach (Tenant::where('subscription_status', 'trialing')->where('trial_ends_at', '<=', $now)->get() as $tenant) {
             $tenant->update(['subscription_status' => 'past_due', 'past_due_since' => $tenant->trial_ends_at]);
             $tenant->recordEvent('trial_ended');
+            $deadline = $tenant->trial_ends_at->copy()->addDays(config('platform.billing.grace_days'));
             $this->notify($tenant, 'Seu teste grátis terminou', [
-                "O teste grátis de {$tenant->name} terminou.",
-                'Para não perder o acesso, '.($tenant->billing_subscription_id ? 'pague a primeira fatura' : 'escolha um plano').' em até '.config('platform.billing.grace_days').' dias.',
-            ], $tenant->billing_subscription_id ? 'Pagar fatura' : 'Escolher plano', $tenant->openInvoiceUrl() ?? $this->tenantUrl($tenant, '/assinatura'));
+                "O teste grátis de {$tenant->name} terminou. Por enquanto, tudo continua funcionando.",
+                'Para não perder o acesso, '.($tenant->billing_subscription_id ? 'pague a primeira fatura' : 'escolha um plano').' até a data abaixo. Depois dela, o painel e o cardápio online ficam bloqueados até o pagamento (nenhum dado é apagado).',
+            ], $tenant->billing_subscription_id ? 'Pagar fatura' : 'Escolher plano', $tenant->openInvoiceUrl() ?? $this->tenantUrl($tenant, '/assinatura'), [
+                'Estabelecimento' => $tenant->name,
+                'Teste terminou em' => $tenant->trial_ends_at->timezone('America/Sao_Paulo')->format('d/m/Y'),
+                'Prazo para pagar' => $deadline->timezone('America/Sao_Paulo')->format('d/m/Y'),
+            ], 'warning');
             $count['trials_ended']++;
         }
 
@@ -254,9 +263,12 @@ class Subscriptions
         foreach ($toSuspend as $tenant) {
             $this->status->suspend($tenant, 'billing', 'Falta de pagamento', billing: true);
             $this->notify($tenant, 'Acesso suspenso por falta de pagamento', [
-                "O acesso a {$tenant->name} foi suspenso porque a assinatura não está paga.",
+                "O acesso a {$tenant->name} foi suspenso porque a assinatura não está paga: o painel e o cardápio online estão bloqueados.",
                 'Assim que o pagamento for confirmado, tudo volta a funcionar sozinho. Nenhum dado foi apagado.',
-            ], $tenant->openInvoiceUrl() ? 'Pagar fatura' : null, $tenant->openInvoiceUrl());
+            ], $tenant->openInvoiceUrl() ? 'Pagar fatura' : 'Escolher plano', $tenant->openInvoiceUrl() ?? $this->tenantUrl($tenant, '/assinatura'), [
+                'Estabelecimento' => $tenant->name,
+                'Suspenso em' => now()->timezone('America/Sao_Paulo')->format('d/m/Y'),
+            ], 'warning');
             $count['suspended']++;
         }
 
@@ -313,9 +325,12 @@ class Subscriptions
         $this->reactivateIfBillingSuspended($tenant, 'billing');
 
         $this->notify($tenant, 'Pagamento confirmado', [
-            "Recebemos o pagamento de {$invoice->amount()->format()} da assinatura de {$tenant->name}. Obrigado!",
-            'Próximo vencimento: '.$tenant->current_period_ends_at->format('d/m/Y').'.',
-        ]);
+            "Recebemos o pagamento da assinatura de {$tenant->name}. Obrigado!",
+        ], null, null, [
+            'Valor' => $invoice->amount()->format(),
+            'Plano' => $tenant->plan?->name ?? '—',
+            'Próximo vencimento' => $tenant->current_period_ends_at->timezone('America/Sao_Paulo')->format('d/m/Y'),
+        ], 'success');
     }
 
     private function overdue(Tenant $tenant, Invoice $invoice): void
@@ -326,9 +341,13 @@ class Subscriptions
 
         $tenant->recordEvent('invoice_overdue', ['invoice' => $invoice->id], 'billing');
         $this->notify($tenant, 'Fatura vencida', [
-            "A fatura de {$invoice->amount()->format()} da assinatura de {$tenant->name} venceu em {$invoice->due_date->format('d/m/Y')}.",
-            'Para evitar a suspensão do acesso, pague em até '.config('platform.billing.grace_days').' dias.',
-        ], $invoice->invoice_url ? 'Pagar fatura' : null, $invoice->invoice_url);
+            "A fatura da assinatura de {$tenant->name} venceu e ainda não recebemos o pagamento.",
+            'Para evitar a suspensão do acesso, pague até a data abaixo. Se já pagou, pode desconsiderar: a confirmação chega em instantes.',
+        ], $invoice->invoice_url ? 'Pagar fatura' : null, $invoice->invoice_url, [
+            'Valor' => $invoice->amount()->format(),
+            'Venceu em' => $invoice->due_date->format('d/m/Y'),
+            'Prazo para pagar' => $invoice->due_date->copy()->addDays(config('platform.billing.grace_days'))->format('d/m/Y'),
+        ], 'warning');
     }
 
     private function reactivateIfBillingSuspended(Tenant $tenant, string $actor): void
@@ -338,9 +357,10 @@ class Subscriptions
         }
     }
 
-    private function notify(Tenant $tenant, string $subject, array $lines, ?string $action = null, ?string $url = null): void
+    /** @param  array<string, string>  $details */
+    private function notify(Tenant $tenant, string $subject, array $lines, ?string $action = null, ?string $url = null, array $details = [], string $level = 'info'): void
     {
-        $this->owners->notify($tenant, new TenantNotice($subject, $lines, $action, $url));
+        $this->owners->notify($tenant, new TenantNotice($subject, $lines, $action, $url, $details, $level));
     }
 
     private function tenantUrl(Tenant $tenant, string $path): string

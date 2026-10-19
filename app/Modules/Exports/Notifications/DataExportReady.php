@@ -16,12 +16,17 @@ class DataExportReady extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
+        $message = (new MailMessage)
             ->subject('Sua exportação de dados está pronta')
-            ->greeting('Olá!')
-            ->line('A exportação dos dados de '.tenant()->name.' terminou.')
-            ->line('Entre no sistema para baixar o arquivo. Ele fica disponível por '.DataExport::KEEP_DAYS.' dias.')
-            ->action('Baixar exportação', TenantUrl::to(tenant(), 'exportar-dados'))
-            ->salutation('Equipe '.config('app.name'));
+            ->greeting('Sua exportação está pronta')
+            ->success()
+            ->line('A exportação dos dados de '.tenant()->name.' terminou. Entre no sistema para baixar o arquivo (.zip com as planilhas).')
+            ->action('Baixar exportação', TenantUrl::to(tenant(), 'exportar-dados'));
+        $message->viewData['details'] = [
+            'Estabelecimento' => tenant()->name,
+            'Disponível por' => DataExport::KEEP_DAYS.' dias',
+        ];
+
+        return $message;
     }
 }

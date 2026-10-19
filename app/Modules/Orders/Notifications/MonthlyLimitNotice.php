@@ -26,14 +26,20 @@ class MonthlyLimitNotice extends Notification
     {
         $passed = $this->percent >= 100;
 
-        return (new MailMessage)
+        $message = (new MailMessage)
             ->subject($passed ? "Você passou do limite de pedidos do mês ({$this->establishment})" : "Você já usou {$this->percent}% dos pedidos do mês ({$this->establishment})")
-            ->greeting('Olá!')
-            ->line("{$this->establishment} recebeu {$this->count} pedidos este mês. O seu plano inclui {$this->limit}.")
+            ->greeting($passed ? 'Você passou do limite de pedidos do mês' : 'O movimento está crescendo')
+            ->level($passed ? 'error' : 'info')
             ->line($passed
-                ? 'Os pedidos continuam entrando normalmente. Para não ficar acima do plano, considere trocar para um plano maior.'
-                : 'Os pedidos continuam entrando normalmente. Se o movimento seguir assim, vale olhar os planos.')
-            ->action('Ver planos', $this->subscriptionUrl)
-            ->salutation('Equipe '.config('app.name'));
+                ? "{$this->establishment} já recebeu mais pedidos este mês do que o plano inclui. Os pedidos continuam entrando normalmente; para não ficar acima do plano, considere um plano maior."
+                : "{$this->establishment} já usou boa parte dos pedidos do mês. Os pedidos continuam entrando normalmente; se o movimento seguir assim, vale olhar os planos.")
+            ->action('Ver planos', $this->subscriptionUrl);
+        $message->viewData['details'] = [
+            'Pedidos neste mês' => (string) $this->count,
+            'Incluídos no plano' => (string) $this->limit,
+            'Uso' => "{$this->percent}%",
+        ];
+
+        return $message;
     }
 }

@@ -38,10 +38,16 @@ final class TeamInvites
             'Convite para a equipe do '.config('app.name'),
             [
                 "Olá, {$member->name}! Você foi convidado para o admin da plataforma ".config('app.name').'.',
-                'Escolha a sua senha pelo botão abaixo (o link vale por '.self::HOURS.' horas). No primeiro acesso, vamos pedir para configurar o autenticador (2FA).',
+                'Escolha a sua senha pelo botão abaixo. No primeiro acesso, vamos pedir para configurar um aplicativo autenticador (Google Authenticator, 1Password...) no celular.',
             ],
             'Escolher minha senha',
             self::link($member),
+            details: [
+                'Perfil' => $member->role === PlatformUser::ROLE_ADMIN ? 'Admin' : 'Suporte',
+                'Entrar com' => $member->email,
+                'O link vale por' => self::HOURS.' horas',
+            ],
+            title: 'Você foi convidado para a equipe',
         ));
     }
 

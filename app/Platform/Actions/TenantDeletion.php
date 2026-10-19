@@ -44,9 +44,14 @@ class TenantDeletion
             "Exclusão agendada: {$tenant->name}",
             [
                 "A conta de {$tenant->name} foi agendada para exclusão e o acesso está bloqueado.",
-                'Os dados serão apagados definitivamente em '.$date->timezone('America/Sao_Paulo')->format('d/m/Y').'.',
-                'Se foi um engano, fale com o suporte antes dessa data para cancelar.',
+                'Se foi um engano, fale com o suporte antes da data abaixo para cancelar. Depois dela, os dados são apagados de vez.',
             ],
+            details: [
+                'Estabelecimento' => $tenant->name,
+                'Exclusão definitiva em' => $date->timezone('America/Sao_Paulo')->format('d/m/Y'),
+            ],
+            level: 'warning',
+            title: 'Conta agendada para exclusão',
         ));
 
         return $tenant;

@@ -34,22 +34,30 @@ class SetPasswordNotification extends Notification
         $establishment = tenant()->name;
         $minutes = config('auth.passwords.users.expire');
 
-        $message = (new MailMessage)
-            ->greeting("Olá, {$notifiable->name}!")
-            ->salutation("Equipe {$establishment}");
+        $message = (new MailMessage)->salutation("Equipe {$establishment}");
+        // Cabeçalho com o nome do restaurante (quem convida é ele, não a plataforma).
+        $message->viewData['brand'] = $establishment;
+        $message->viewData['details'] = [
+            'Estabelecimento' => $establishment,
+            'Entrar com' => $notifiable->email,
+            'O link vale por' => $minutes % 60 === 0 ? ($minutes / 60).' horas' : "{$minutes} minutos",
+        ];
 
         if ($this->invitation) {
             return $message
                 ->subject("Seu acesso a {$establishment}")
-                ->line("Você foi convidado para acessar o sistema de {$establishment}.")
+                ->greeting("Olá, {$notifiable->name}! Você foi convidado")
+                ->line("Você foi convidado para usar o sistema de {$establishment}: pedidos, mesas, caixa e o que mais o seu perfil permitir.")
+                ->line('Para começar, escolha a sua senha pelo botão abaixo.')
                 ->action('Definir minha senha', $this->url($notifiable))
-                ->line("O link vale por {$minutes} minutos. Se expirar, use \"Esqueci minha senha\" na tela de login.");
+                ->line('Se o link expirar, use "Esqueci minha senha" na tela de login.');
         }
 
         return $message
             ->subject("Redefinição de senha · {$establishment}")
-            ->line('Recebemos um pedido para redefinir a sua senha.')
+            ->greeting('Redefinir a sua senha')
+            ->line("Olá, {$notifiable->name}! Recebemos um pedido para redefinir a sua senha em {$establishment}.")
             ->action('Redefinir senha', $this->url($notifiable))
-            ->line("O link vale por {$minutes} minutos. Se você não pediu, ignore este e-mail.");
+            ->line('Se você não pediu, pode ignorar este e-mail: a senha atual continua valendo.');
     }
 }

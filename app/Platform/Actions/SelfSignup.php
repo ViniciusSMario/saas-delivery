@@ -73,9 +73,8 @@ class SelfSignup
 
         $lines = $welcome
             ? [
-                "Seu estabelecimento está pronto e o teste grátis do plano {$tenant->plan?->name} vai até ".$tenant->trial_ends_at?->timezone('America/Sao_Paulo')->format('d/m/Y').'.',
-                'Confirme o seu e-mail para colocar o cardápio online no ar. Enquanto isso, você já pode entrar no painel e montar o cardápio.',
-                'Painel: '.static::url($tenant, '/login').' (entre com o e-mail e a senha que você escolheu).',
+                "{$tenant->name} já está no ar no painel. Falta só um passo para o cardápio online abrir para os clientes: confirmar este e-mail.",
+                'Enquanto isso, você já pode entrar e montar o cardápio, o horário e as formas de pagamento. O assistente de primeiros passos te guia.',
             ]
             : ['Confirme o seu e-mail para colocar o cardápio online de '.$tenant->name.' no ar.'];
 
@@ -84,6 +83,14 @@ class SelfSignup
             $lines,
             'Confirmar e-mail',
             $link,
+            details: $welcome ? array_filter([
+                'Painel' => static::url($tenant, '/login'),
+                'Entrar com' => $tenant->billing_email,
+                'Plano' => $tenant->plan?->name,
+                'Teste grátis até' => $tenant->trial_ends_at?->timezone('America/Sao_Paulo')->format('d/m/Y'),
+            ]) : [],
+            title: $welcome ? 'Bem-vindo! Seu restaurante está pronto' : 'Confirme seu e-mail',
+            after: ['O link de confirmação vale por 7 dias.'],
         ));
     }
 
