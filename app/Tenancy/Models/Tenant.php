@@ -160,6 +160,21 @@ class Tenant extends Model
         return $this->subscription_status === 'trialing' && $this->trial_ends_at?->isFuture();
     }
 
+    /**
+     * Até quando dá para pagar antes da suspensão: devendo (teste acabou ou fatura vencida)
+     * mais a carência. Null quando está em dia ou sem cobrança.
+     */
+    public function billingDeadline(): ?\Illuminate\Support\Carbon
+    {
+        $start = match ($this->subscription_status) {
+            'past_due' => $this->past_due_since,
+            'trialing' => $this->trial_ends_at?->lte(now()) ? $this->trial_ends_at : null,
+            default => null,
+        };
+
+        return $start?->copy()->addDays((int) config('platform.billing.grace_days'));
+    }
+
     public function trialDaysLeft(): int
     {
         return $this->trial_ends_at ? max(0, (int) ceil(now()->diffInHours($this->trial_ends_at, false) / 24)) : 0;

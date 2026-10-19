@@ -206,8 +206,11 @@ class Subscriptions
     }
 
     /**
-     * Rotina diária (billing:check): aviso de fim de teste, teste vencido, suspensão
-     * depois da carência e fim do período de quem cancelou.
+     * Rotina da cobrança (billing:check, de hora em hora): aviso de fim de teste, teste
+     * vencido, suspensão depois da carência e fim do período de quem cancelou. Pode rodar
+     * quantas vezes for: cada estabelecimento muda de situação (e recebe o e-mail) uma vez só.
+     * Se o servidor ficou fora do ar, a primeira rodada depois recupera o atraso; e o acesso
+     * de cada estabelecimento confere a mesma regra (enforce), sem esperar a rotina.
      *
      * @return array<string, int>
      */
@@ -237,18 +240,7 @@ class Subscriptions
 
         // 2. Teste vencido: passa a dever (a primeira fatura, se assinou, venceu agora).
         foreach (Tenant::where('subscription_status', 'trialing')->where('trial_ends_at', '<=', $now)->get() as $tenant) {
-            $tenant->update(['subscription_status' => 'past_due', 'past_due_since' => $tenant->trial_ends_at]);
-            $tenant->recordEvent('trial_ended');
-            $deadline = $tenant->trial_ends_at->copy()->addDays(config('platform.billing.grace_days'));
-            $this->notify($tenant, 'Seu teste grátis terminou', [
-                "O teste grátis de {$tenant->name} terminou. Por enquanto, tudo continua funcionando.",
-                'Para não perder o acesso, '.($tenant->billing_subscription_id ? 'pague a primeira fatura' : 'escolha um plano').' até a data abaixo. Depois dela, o painel e o cardápio online ficam bloqueados até o pagamento (nenhum dado é apagado).',
-            ], $tenant->billing_subscription_id ? 'Pagar fatura' : 'Escolher plano', $tenant->openInvoiceUrl() ?? $this->tenantUrl($tenant, '/assinatura'), [
-                'Estabelecimento' => $tenant->name,
-                'Teste terminou em' => $tenant->trial_ends_at->timezone('America/Sao_Paulo')->format('d/m/Y'),
-                'Prazo para pagar' => $deadline->timezone('America/Sao_Paulo')->format('d/m/Y'),
-            ], 'warning');
-            $count['trials_ended']++;
+            $count['trials_ended'] += (int) $this->endTrial($tenant);
         }
 
         // 3. Inadimplente além da carência, ou cancelado depois do fim do período: suspende.
@@ -261,15 +253,7 @@ class Subscriptions
             ->get();
 
         foreach ($toSuspend as $tenant) {
-            $this->status->suspend($tenant, 'billing', 'Falta de pagamento', billing: true);
-            $this->notify($tenant, 'Acesso suspenso por falta de pagamento', [
-                "O acesso a {$tenant->name} foi suspenso porque a assinatura não está paga: o painel e o cardápio online estão bloqueados.",
-                'Assim que o pagamento for confirmado, tudo volta a funcionar sozinho. Nenhum dado foi apagado.',
-            ], $tenant->openInvoiceUrl() ? 'Pagar fatura' : 'Escolher plano', $tenant->openInvoiceUrl() ?? $this->tenantUrl($tenant, '/assinatura'), [
-                'Estabelecimento' => $tenant->name,
-                'Suspenso em' => now()->timezone('America/Sao_Paulo')->format('d/m/Y'),
-            ], 'warning');
-            $count['suspended']++;
+            $count['suspended'] += (int) $this->suspendForBilling($tenant);
         }
 
         // 4. Gateway de teste não gera a cobrança do mês seguinte sozinho: geramos aqui.
@@ -286,6 +270,81 @@ class Subscriptions
         }
 
         return $count;
+    }
+
+    /**
+     * A mesma regra da rotina, conferida no acesso ao estabelecimento: teste vencido vira
+     * "devendo" e carência vencida suspende na hora, sem esperar o billing:check (que pode
+     * ter ficado sem rodar). Sem consulta nenhuma quando está tudo em dia.
+     */
+    public function enforce(Tenant $tenant): void
+    {
+        if ($tenant->status !== TenantStatus::Active || $tenant->subscription_status === null) {
+            return;
+        }
+
+        $now = now();
+        $grace = (int) config('platform.billing.grace_days');
+
+        if ($tenant->subscription_status === 'trialing' && $tenant->trial_ends_at?->lte($now)) {
+            $this->endTrial($tenant);
+        }
+
+        $overdue = $tenant->subscription_status === 'past_due' && $tenant->past_due_since?->copy()->addDays($grace)->lte($now);
+        $ended = $tenant->subscription_status === 'canceled'
+            && ($tenant->current_period_ends_at ?? $tenant->trial_ends_at ?? $tenant->created_at)->lte($now);
+
+        if ($overdue || $ended) {
+            $this->suspendForBilling($tenant);
+        }
+    }
+
+    /** Teste vencido: passa a dever. Atualização condicional: duas rodadas juntas não mandam dois e-mails. */
+    private function endTrial(Tenant $tenant): bool
+    {
+        $changed = Tenant::whereKey($tenant->id)->where('subscription_status', 'trialing')
+            ->update(['subscription_status' => 'past_due', 'past_due_since' => $tenant->trial_ends_at, 'updated_at' => now()]);
+
+        if (! $changed) {
+            return false;
+        }
+
+        $tenant->forceFill(['subscription_status' => 'past_due', 'past_due_since' => $tenant->trial_ends_at])->syncOriginal();
+        $tenant->recordEvent('trial_ended');
+        $deadline = $tenant->billingDeadline();
+        $this->notify($tenant, 'Seu teste grátis terminou', [
+            "O teste grátis de {$tenant->name} terminou. Por enquanto, tudo continua funcionando.",
+            'Para não perder o acesso, '.($tenant->billing_subscription_id ? 'pague a primeira fatura' : 'escolha um plano').' até a data abaixo. Depois dela, o painel e o cardápio online ficam bloqueados até o pagamento (nenhum dado é apagado).',
+        ], $tenant->billing_subscription_id ? 'Pagar fatura' : 'Escolher plano', $tenant->openInvoiceUrl() ?? $this->tenantUrl($tenant, '/assinatura'), [
+            'Estabelecimento' => $tenant->name,
+            'Teste terminou em' => $tenant->trial_ends_at->timezone('America/Sao_Paulo')->format('d/m/Y'),
+            'Prazo para pagar' => $deadline->timezone('America/Sao_Paulo')->format('d/m/Y'),
+        ], 'warning');
+
+        return true;
+    }
+
+    /** Suspende por falta de pagamento (uma vez só, mesmo com rotina e acesso ao mesmo tempo). */
+    private function suspendForBilling(Tenant $tenant): bool
+    {
+        $changed = Tenant::whereKey($tenant->id)->where('status', TenantStatus::Active->value)
+            ->update(['status' => TenantStatus::Suspended->value, 'suspended_at' => now(), 'suspension_reason' => 'billing', 'updated_at' => now()]);
+
+        if (! $changed) {
+            return false;
+        }
+
+        $tenant->forceFill(['status' => TenantStatus::Suspended, 'suspended_at' => now(), 'suspension_reason' => 'billing'])->syncOriginal();
+        $tenant->recordEvent('suspended', ['reason' => 'Falta de pagamento', 'billing' => true], 'billing');
+        $this->notify($tenant, 'Acesso suspenso por falta de pagamento', [
+            "O acesso a {$tenant->name} foi suspenso porque a assinatura não está paga: o painel e o cardápio online estão bloqueados.",
+            'Assim que o pagamento for confirmado, tudo volta a funcionar sozinho. Nenhum dado foi apagado.',
+        ], $tenant->openInvoiceUrl() ? 'Pagar fatura' : 'Escolher plano', $tenant->openInvoiceUrl() ?? $this->tenantUrl($tenant, '/assinatura'), [
+            'Estabelecimento' => $tenant->name,
+            'Suspenso em' => now()->timezone('America/Sao_Paulo')->format('d/m/Y'),
+        ], 'warning');
+
+        return true;
     }
 
     public function gateway(): BillingGateway

@@ -26,7 +26,9 @@
                     @switch($data['status'])
                         @case('trialing') Teste grátis: faltam <strong>{{ $data['trial_days_left'] }} dia(s)</strong> (até {{ $data['trial_ends_at'] }}). @break
                         @case('active') {{ $current['price'] ?? '' }}/mês · próximo vencimento {{ $data['period_ends_at'] }}. @break
-                        @case('past_due') Há uma fatura em aberto. Pague para evitar a suspensão do acesso. @break
+                        @case('past_due')
+                            {{ $data['pay_url'] ? 'Há uma fatura em aberto.' : 'O teste grátis terminou.' }} {{ $data['pay_url'] ? 'Pague' : 'Escolha um plano' }} até <strong>{{ $data['pay_deadline'] ?? '—' }}</strong> para evitar a suspensão do acesso.
+                            @break
                         @case('canceled') Cancelada. O acesso vai até {{ $data['period_ends_at'] ?? $data['trial_ends_at'] ?? 'o fim do período' }}. @break
                         @default Acesso de cortesia: sem cobrança.
                     @endswitch

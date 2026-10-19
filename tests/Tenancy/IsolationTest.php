@@ -139,8 +139,9 @@ it('resolve e ativa o tenant antes de iniciar a sessão', function () {
     $route = app('router')->getRoutes()->getByName('dashboard');
     $stack = app('router')->gatherRouteMiddleware($route);
 
-    expect(array_slice($stack, 0, 2))->toBe([
+    expect(array_slice($stack, 0, 3))->toBe([
         App\Tenancy\Middleware\IdentifyTenant::class,
+        App\Platform\Http\EnforceBilling::class, // cobrança: pode suspender antes da checagem de ativo
         App\Tenancy\Middleware\EnsureTenantIsActive::class,
     ])->and(array_search(Illuminate\Session\Middleware\StartSession::class, $stack))
         ->toBeLessThan(array_search(App\Tenancy\Middleware\EnsureSessionBelongsToTenant::class, $stack));

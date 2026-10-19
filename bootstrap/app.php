@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Infra\CaddyAskController;
 use App\Http\Controllers\Infra\HealthController;
+use App\Platform\Http\EnforceBilling;
 use App\Platform\Http\UsePlatformGuard;
 use App\Tenancy\Middleware\EnsureSessionBelongsToTenant;
 use App\Tenancy\Middleware\EnsureTenantIsActive;
@@ -59,6 +60,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // O tenant é resolvido e ativado antes da sessão, da autenticação e do binding.
         $middleware->group('tenant', [
             IdentifyTenant::class,
+            // Cobrança: teste vencido ou carência vencida já mudam a situação aqui.
+            EnforceBilling::class,
             EnsureTenantIsActive::class,
             EncryptCookies::class,
             AddQueuedCookiesToResponse::class,

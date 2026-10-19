@@ -14,7 +14,7 @@ interface SubscriptionPortal
     /**
      * @return array{
      *     status: ?string, status_label: string, trial_days_left: int, trial_ends_at: ?string,
-     *     period_ends_at: ?string, pay_url: ?string, current_plan: ?string,
+     *     period_ends_at: ?string, pay_url: ?string, pay_deadline: ?string, current_plan: ?string,
      *     plans: list<array{slug: string, name: string, price: string, description: ?string, highlights: list<string>, current: bool}>,
      *     usage: list<array{label: string, used: int, limit: ?int}>,
      *     invoices: list<array{description: ?string, amount: string, due: string, status: string, badge: string, url: ?string, paid: bool}>

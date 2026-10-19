@@ -225,7 +225,7 @@ Passo a passo completo (servidor, DNS, `.env`, primeira subida, backups, monitor
 - **HTTPS automático:** o Caddy emite certificado na primeira visita a cada host. Antes, pergunta ao app (`/caddy/ask`, protegido por `CADDY_ASK_TOKEN`) se o domínio é do sistema: domínio central, admin, subdomínio de estabelecimento ou domínio próprio verificado. Basta um registro DNS curinga (`*.seudominio.com.br`).
 - **Deploy:** `./scripts/deploy.sh` (código, imagens, manutenção, migrations da plataforma e de todos os estabelecimentos, papéis, containers e conferência de `/saude`). O GitHub Actions (`.github/workflows/ci.yml`) roda os testes a cada push e, na `main`, faz o deploy por SSH quando os segredos `DEPLOY_*` existem.
 - **Saúde:** `/saude` (qualquer host) responde 200 com banco, Redis e disco em ordem; 503 se algo falhar.
-- **Backups fora do servidor:** com `BACKUPS_OFFSITE_DISK=s3` (S3, Backblaze B2, Cloudflare R2, Wasabi...), cada backup de estabelecimento vai também para o bucket; restaurar busca de lá se a cópia local sumiu. `platform:backup-database` (02:30) salva o banco inteiro, mantém os 14 mais recentes e também vai para o bucket.
+- **Backups fora do servidor:** com `BACKUPS_OFFSITE_DISK=s3` (S3, Backblaze B2, Cloudflare R2, Wasabi...), cada backup de estabelecimento vai também para o bucket; restaurar busca de lá se a cópia local sumiu. `platform:backup-database` (um por dia, a partir das 02:00) salva o banco inteiro, mantém os 14 mais recentes e também vai para o bucket.
 - **Erros:** `SENTRY_LARAVEL_DSN` liga o Sentry; cada erro chega marcado com o estabelecimento.
 - **Entrar como suporte** (admin → estabelecimento): escolhe o usuário e o motivo; um link de uso único (2 minutos) abre o sistema do estabelecimento logado como ele. Uma faixa avisa o modo suporte; cada ação na auditoria leva `via_suporte`; entrada e saída ficam registradas no estabelecimento e na plataforma.
 - **Domínio próprio** (`/dominio`, planos Profissional e Completo): o dono cadastra, cria no DNS o CNAME (para o subdomínio dele) e o TXT `_saas-verify.<domínio>` com o código, e verifica. Só domínio verificado abre o sistema e recebe certificado; pode virar o endereço principal (links de e-mail e WhatsApp).
@@ -233,13 +233,16 @@ Passo a passo completo (servidor, DNS, `.env`, primeira subida, backups, monitor
 
 ## Operação da plataforma
 
-- **Backups** (`public.tenant_backups`, disco `backups` em `storage/app/backups/<tenant>/`): `pg_dump` só do schema do estabelecimento + `tar.gz` das fotos e do logo + `manifest.json`. Diário às 03:00. Retenção: 7 diários, o de domingo das últimas 4 semanas, e os demais (manual, "antes da restauração", final) por 30 dias. No admin da plataforma (página do estabelecimento): "Fazer backup agora", baixar (.zip) e restaurar.
+- **Backups** (`public.tenant_backups`, disco `backups` em `storage/app/backups/<tenant>/`): `pg_dump` só do schema do estabelecimento + `tar.gz` das fotos e do logo + `manifest.json`. Diário a partir das 03:00 (o agendador tenta de hora em hora: se o servidor estava fora do ar às 03:00, o backup do dia sai na primeira hora em que voltar). Retenção: 7 diários, o de domingo das últimas 4 semanas, e os demais (manual, "antes da restauração", final) por 30 dias. No admin da plataforma (página do estabelecimento): "Fazer backup agora", baixar (.zip) e restaurar.
 - **Restauração:** salva o estado atual como backup "antes da restauração" (dá para desfazer), deixa o app em manutenção (503), tira o schema atual do caminho, restaura o dump e os arquivos e roda as migrations pendentes. Se o `pg_restore` falhar, o schema original volta e nada muda.
 - **Exclusão com carência:** "Agendar exclusão" (digitando o slug) bloqueia o acesso na hora ("Conta em exclusão") e avisa o dono por e-mail. Até a data (30 dias) dá para cancelar. Depois, `tenants:purge-deleted` faz um backup final e apaga schema, arquivos e domínios.
 - **Site e cadastro** (`http://localhost:8080`): página com os planos e `/cadastro`. O restaurante escolhe o endereço (verificado enquanto digita), cria o dono com senha e entra com 14 dias grátis. Proteções: campo escondido contra robôs, limite de cadastros por IP e slugs reservados.
 - **Planos** (`database/seeders/Central/CentralDatabaseSeeder.php`): Essencial, Profissional e Completo, com limites de usuários, mesas, produtos e pedidos/mês e recursos (estoque, financeiro). Passar do limite bloqueia o cadastro com aviso; recurso fora do plano aparece com cadeado para o dono. Sem plano = cortesia (estabelecimentos antigos, como empresa1 e empresa2): sem limites e sem cobrança.
 - **Assinatura** (`/assinatura`, só o dono): plano, uso dos limites, troca de plano (não deixa ir para um plano menor que o uso), faturas e cancelamento. Durante o teste, a primeira cobrança vence no fim dele.
 - **Cobrança:** teste grátis → ativa (fatura paga) → pagamento pendente (fatura vencida ou teste acabou) → suspensa depois de 7 dias. Pagou, reativa sozinha. Cancelada: acesso até o fim do período pago. A tela de conta suspensa mostra "Pagar fatura".
+  - `billing:check` roda de hora em hora e pode repetir sem efeito duplicado (cada estabelecimento muda de situação e recebe o e-mail uma vez só): se o servidor ficou fora do ar, a primeira hora depois recupera.
+  - Segunda trava no acesso (`App\Platform\Http\EnforceBilling`, antes de conferir se o estabelecimento está ativo): teste vencido já vira "devendo" e carência vencida já suspende na hora, sem esperar a rotina. Em dia, não faz consulta.
+  - Faixa no painel do dono: dias que faltam (e "termina hoje, às HH:MM" no último dia); depois, "Seu teste grátis terminou" ou "Fatura em aberto" com a data limite (`Tenant::billingDeadline()`).
   - `BILLING_DRIVER=fake` (padrão): nada sai da máquina; o link da fatura abre uma página com "Simular pagamento".
   - `BILLING_DRIVER=asaas`: configure `ASAAS_API_KEY` (sandbox por padrão) e `ASAAS_WEBHOOK_TOKEN`, e cadastre no Asaas o webhook `https://<seu-domínio>/webhooks/billing/asaas`. O cliente paga por Pix, boleto ou cartão na fatura do Asaas. Webhooks repetidos são ignorados (`billing_events`).
 - **Admin da plataforma → Assinaturas:** receita recorrente (MRR), recebido no mês, em aberto, estabelecimentos por situação, faturas e planos. Na página do estabelecimento: trocar plano, +7 dias de teste e cortesia.
@@ -286,13 +289,13 @@ Passo a passo completo (servidor, DNS, `.env`, primeira subida, backups, monitor
 | `tenants:seed [--tenant=slug] [--class=]` | roda seeders de tenant (idempotente) |
 | `tenants:status` | status, schema, versão e migrations pendentes de cada tenant |
 | `tenants:roles [--tenant=slug]` | cria/ajusta o papel do PostgreSQL de cada estabelecimento |
-| `platform:backup-database` | backup do banco inteiro (02:30), com cópia no bucket se configurado |
+| `platform:backup-database [--catch-up]` | backup do banco inteiro, com cópia no bucket se configurado (agendado de hora em hora com `--catch-up`: um por dia, a partir das 02:00) |
 | `platform:create-user {email} {nome} [--role=admin]` | cria usuário da equipe do SaaS |
-| `tenants:backup [--tenant=slug] [--kind=manual]` | backup do schema e dos arquivos (todo dia às 03:00 com `--kind=daily`) |
+| `tenants:backup [--tenant=slug] [--kind=manual] [--catch-up]` | backup do schema e dos arquivos (agendado de hora em hora com `--catch-up`: o diário de quem ainda não tem um hoje, a partir das 03:00) |
 | `tenants:restore {slug} [--backup=id] [--force]` | sem `--backup`, lista os backups; com ele, restaura |
 | `tenants:prune-backups` | apaga backups fora da retenção (04:30) |
 | `tenants:purge-deleted` | remove de vez quem passou da carência de exclusão (05:00) |
-| `billing:check` | fim de teste, inadimplência, suspensão e reativação (06:00) |
+| `billing:check` | fim de teste, inadimplência, suspensão e reativação (de hora em hora) |
 
 Ordem do deploy: `central:migrate`, `tenants:migrate`, `tenants:seed`. Se a migration falhar em um tenant, os outros seguem, a falha vai para `tenant_events` e o comando termina com erro.
 

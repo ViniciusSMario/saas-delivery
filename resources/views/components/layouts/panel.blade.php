@@ -137,16 +137,33 @@
 
                 {{-- Assinatura: aviso só para o dono --}}
                 @if ($isOwner && ! request()->routeIs('subscription'))
-                    @if ($tenant->subscription_status === 'trialing' && ! $tenant->billing_subscription_id)
+                    @php
+                        $payDeadline = $tenant->billingDeadline();
+                        $trialEndsToday = $tenant->trial_ends_at?->isFuture() && $tenant->trial_ends_at->timezone('America/Sao_Paulo')->isToday();
+                    @endphp
+                    @if ($tenant->subscription_status === 'trialing' && ! $tenant->billing_subscription_id && $tenant->trial_ends_at?->isFuture())
                         <div class="print:hidden mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
                             <x-icon name="clock" class="size-5 text-sky-600" />
-                            <span class="flex-1">Teste grátis: faltam <strong>{{ $tenant->trialDaysLeft() }} dia(s)</strong>. Escolha um plano para continuar sem interrupção.</span>
+                            <span class="flex-1">
+                                @if ($trialEndsToday)
+                                    Seu teste grátis termina <strong>hoje, às {{ $tenant->trial_ends_at->timezone('America/Sao_Paulo')->format('H:i') }}</strong>. Escolha um plano para continuar sem interrupção.
+                                @else
+                                    Teste grátis: {{ $tenant->trialDaysLeft() === 1 ? 'falta' : 'faltam' }} <strong>{{ $tenant->trialDaysLeft() }} {{ $tenant->trialDaysLeft() === 1 ? 'dia' : 'dias' }}</strong> (até {{ $tenant->trial_ends_at->timezone('America/Sao_Paulo')->format('d/m') }}). Escolha um plano para continuar sem interrupção.
+                                @endif
+                            </span>
                             <a href="{{ route('subscription') }}" wire:navigate class="btn-primary btn-sm">Escolher plano</a>
                         </div>
-                    @elseif ($tenant->subscription_status === 'past_due')
+                    @elseif ($payDeadline)
+                        {{-- Devendo: teste acabou sem plano ou fatura vencida. Mostra até quando dá para pagar. --}}
                         <div class="print:hidden mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
                             <x-icon name="alert" class="size-5 text-red-600" />
-                            <span class="flex-1">Assinatura com pagamento pendente. Regularize para evitar a suspensão do acesso.</span>
+                            <span class="flex-1">
+                                @if (! $tenant->billing_subscription_id)
+                                    <strong>Seu teste grátis terminou.</strong> Escolha um plano até <strong>{{ $payDeadline->timezone('America/Sao_Paulo')->format('d/m') }}</strong> para não perder o acesso; depois disso, o painel e o cardápio online ficam bloqueados (nenhum dado é apagado).
+                                @else
+                                    <strong>Fatura em aberto.</strong> Pague até <strong>{{ $payDeadline->timezone('America/Sao_Paulo')->format('d/m') }}</strong> para evitar a suspensão do painel e do cardápio online.
+                                @endif
+                            </span>
                             @if ($payUrl = $tenant->openInvoiceUrl())
                                 <a href="{{ $payUrl }}" target="_blank" class="btn-danger btn-sm">Pagar fatura</a>
                             @else

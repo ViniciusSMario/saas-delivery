@@ -33,6 +33,7 @@ class Portal implements SubscriptionPortal
             'status' => $tenant->subscription_status,
             'status_label' => self::STATUS_LABELS[$tenant->subscription_status] ?? 'Cortesia',
             'trial_days_left' => $tenant->trialDaysLeft(),
+            'pay_deadline' => $tenant->billingDeadline()?->timezone('America/Sao_Paulo')->format('d/m/Y'),
             'trial_ends_at' => $tenant->trial_ends_at?->timezone('America/Sao_Paulo')->format('d/m/Y'),
             'period_ends_at' => $tenant->current_period_ends_at?->timezone('America/Sao_Paulo')->format('d/m/Y'),
             'pay_url' => $tenant->openInvoiceUrl(),

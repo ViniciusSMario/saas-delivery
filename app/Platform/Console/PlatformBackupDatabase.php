@@ -13,13 +13,25 @@ use Illuminate\Support\Facades\Storage;
  */
 class PlatformBackupDatabase extends Command
 {
-    protected $signature = 'platform:backup-database';
+    protected $signature = 'platform:backup-database {--catch-up : só se ainda não tem o backup de hoje (a partir das 02:00)}';
 
     protected $description = 'Faz o backup do banco inteiro (pg_dump) e mantém os mais recentes';
 
     public function handle(Offsite $offsite): int
     {
         $disk = Storage::disk('backups');
+
+        // Agendado de hora em hora com --catch-up: um por dia, recuperando o horário perdido.
+        if ($this->option('catch-up')) {
+            $today = now('America/Sao_Paulo');
+            $sinceMidnight = $today->copy()->startOfDay()->utc();
+            $hasToday = collect($disk->files('database'))->contains(fn ($file) => $disk->lastModified($file) >= $sinceMidnight->getTimestamp());
+
+            if ($today->hour < 2 || $hasToday) {
+                return self::SUCCESS;
+            }
+        }
+
         $path = 'database/database-'.now()->format('Ymd-His').'.dump';
         $disk->makeDirectory('database');
         $db = config('database.connections.central');
