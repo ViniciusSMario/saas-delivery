@@ -11,13 +11,16 @@ beforeEach(fn () => RateLimiter::clear('signup:127.0.0.1'));
 
 function signUp(): Tenant
 {
+    $slug = 'confirma-'.Str::lower(Str::random(5));
+
     test()->post('http://localhost/cadastro', [
-        'name' => 'Lanchonete Confirma', 'slug' => 'confirma-'.Str::lower(Str::random(5)), 'owner_name' => 'Rui',
+        'name' => 'Lanchonete Confirma', 'slug' => $slug, 'owner_name' => 'Rui',
         'email' => 'rui-'.Str::lower(Str::random(5)).'@exemplo.com', 'password' => 'senha-forte-123', 'password_confirmation' => 'senha-forte-123',
         'plan' => 'profissional', 'terms' => '1',
     ])->assertRedirect();
 
-    return Tenant::latest('created_at')->first();
+    // Pelo slug: created_at só tem segundos, e outro estabelecimento pode nascer no mesmo.
+    return Tenant::where('slug', $slug)->sole();
 }
 
 it('o cardápio só vai ao ar depois que o dono confirma o e-mail', function () {
