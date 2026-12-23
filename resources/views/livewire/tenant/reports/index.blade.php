@@ -8,11 +8,11 @@
                 <button type="button" wire:click="preset('{{ $key }}')" class="rounded-lg px-3 py-1.5 font-semibold text-stone-600 transition hover:bg-white hover:text-stone-900 hover:shadow-sm">{{ $label }}</button>
             @endforeach
         </div>
-        <div class="ml-auto flex items-center gap-2 text-sm text-stone-500">
-            <x-icon name="calendar" class="size-4" />
-            <input wire:model.live="from" type="date" class="input w-auto" aria-label="De">
+        <div class="flex w-full flex-wrap items-center gap-2 text-sm text-stone-500 sm:ml-auto sm:w-auto">
+            <x-icon name="calendar" class="hidden size-4 sm:block" />
+            <input wire:model.live="from" type="date" class="input w-auto min-w-32 flex-1 sm:flex-none" aria-label="De">
             <span>até</span>
-            <input wire:model.live="to" type="date" class="input w-auto" aria-label="Até">
+            <input wire:model.live="to" type="date" class="input w-auto min-w-32 flex-1 sm:flex-none" aria-label="Até">
         </div>
     </div>
 
@@ -21,7 +21,7 @@
         <x-ui.stat label="Vendas" :value="$summary['revenue']->format()" icon="trending" tone="brand" />
         <x-ui.stat label="Pedidos / contas" :value="$summary['count']" icon="orders" tone="blue" />
         <x-ui.stat label="Ticket médio" :value="$summary['average']->format()" icon="cash" tone="green" />
-        <x-ui.stat label="Taxa de serviço · descontos" :value="$summary['service_fee']->format().' · '.$summary['discounts']->format()" icon="tag" tone="violet" />
+        <x-ui.stat label="Taxa de serviço" :value="$summary['service_fee']->format()" icon="tag" tone="violet" :hint="'Descontos: '.$summary['discounts']->format()" />
     </div>
 
     <nav class="flex flex-wrap gap-1 border-b border-stone-200">

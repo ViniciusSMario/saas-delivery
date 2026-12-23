@@ -18,9 +18,9 @@
             <x-icon :name="$icon" class="size-5" />
         </span>
     @endif
-    <div class="min-w-0">
+    <div class="stat-body min-w-0 flex-1">
         <p class="stat-label">{{ $label }}</p>
-        <p class="stat-value truncate">{{ $value }}</p>
+        <p class="stat-value">{{ $value }}</p>
         @if ($trend !== null)
             <p @class(['mt-0.5 text-xs font-semibold', 'text-emerald-600' => $trend >= 0, 'text-red-600' => $trend < 0])>
                 {{ $trend >= 0 ? '▲' : '▼' }} {{ abs($trend) }}% <span class="font-normal text-stone-500">{{ $hint }}</span>

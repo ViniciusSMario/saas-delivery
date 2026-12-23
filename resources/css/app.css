@@ -230,10 +230,21 @@
     .stat-value {
         @apply mt-1 text-2xl font-bold tracking-tight text-stone-900 tabular-nums;
     }
+
+    /* No cartão estreito o valor diminui em vez de ser cortado. */
+    .stat-body {
+        container-type: inline-size;
+
+        .stat-value {
+            font-size: clamp(1rem, 14cqi, var(--text-2xl));
+            line-height: 2rem;
+        }
+    }
 }
 
-/* Botão esperando o servidor (resources/js/busy.js): travado na hora; a rodinha só depois de 150 ms. */
-[data-busy] {
+/* Botão esperando o servidor (resources/js/busy.js): travado na hora; a rodinha só depois de 150 ms.
+   data-busy="off" é o botão que nunca trava (produtos do PDV e da comanda). */
+[data-busy]:not([data-busy='off']) {
     pointer-events: none;
     cursor: progress;
 }

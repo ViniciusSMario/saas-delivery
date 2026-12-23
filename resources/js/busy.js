@@ -8,12 +8,15 @@
  *   Com wire:confirm, a trava começa quando a pessoa confirma.
  * - Formulário comum (POST): o botão de enviar trava até a página seguinte.
  * - Erro de validação fora da tela: rola até o primeiro campo com erro.
- * - data-busy="off" no botão desliga tudo isso para ele.
+ * - data-busy="off" no botão desliga tudo isso para ele: quem procura botão travado usa isBusy() ou
+ *   BUSY (e o mesmo seletor no app.css), nunca só [data-busy], que também pega o "off".
  */
 
 const SHOW_AFTER = 150;
 const CLICK_WINDOW = 30_000; // o wire:confirm pode deixar o modal aberto por um tempo
 const NO_REQUEST = 1500; // clique que não virou envio (só Alpine, por exemplo): solta
+
+const BUSY = '[data-busy]:not([data-busy="off"])';
 
 const recent = new WeakMap(); // componente → { el, method, at, release? }
 
@@ -25,8 +28,12 @@ function wireAttr(el, name) {
     return el.getAttributeNames().find((attr) => attr === `wire:${name}` || attr.startsWith(`wire:${name}.`));
 }
 
+function isBusy(el) {
+    return el.matches(BUSY);
+}
+
 function markBusy(el) {
-    if (! el || el.dataset.busy === 'off' || el.hasAttribute('data-busy')) return () => {};
+    if (! el || el.dataset.busy === 'off' || isBusy(el)) return () => {};
 
     el.style.setProperty('--busy-color', getComputedStyle(el).color);
     el.setAttribute('data-busy', '');
@@ -47,7 +54,7 @@ document.addEventListener('click', (event) => {
     const el = event.target.closest?.('button, a, [role="button"]');
     if (! el) return;
 
-    if (el.hasAttribute('data-busy')) {
+    if (isBusy(el)) {
         event.preventDefault();
         event.stopImmediatePropagation();
         return;
@@ -79,7 +86,7 @@ document.addEventListener('submit', (event) => {
     const form = event.target;
     const submitter = event.submitter ?? form.querySelector('button[type="submit"], button:not([type])');
 
-    if (submitter?.hasAttribute('data-busy')) {
+    if (submitter && isBusy(submitter)) {
         event.preventDefault();
         event.stopImmediatePropagation();
         return;
@@ -101,7 +108,7 @@ document.addEventListener('submit', (event) => {
 
 // Voltar pelo navegador com a página em cache: nada fica travado.
 window.addEventListener('pageshow', () => {
-    document.querySelectorAll('[data-busy]').forEach((el) => {
+    document.querySelectorAll(BUSY).forEach((el) => {
         el.removeAttribute('data-busy');
         el.removeAttribute('data-busy-visible');
         el.removeAttribute('aria-busy');
