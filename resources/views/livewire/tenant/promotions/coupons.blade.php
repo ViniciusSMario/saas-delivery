@@ -19,23 +19,23 @@
                         @forelse ($coupons as $coupon)
                             @php($row = $stats->get($coupon->id))
                             @php($expired = $coupon->ends_at?->isPast())
-                            <tr wire:key="coupon-{{ $coupon->id }}" @class(['opacity-50' => ! $coupon->is_active || $expired])>
+                            <tr wire:key="coupon-{{ $coupon->id }}" @class(['dim' => ! $coupon->is_active || $expired])>
                                 <td>
                                     <span class="font-mono font-bold tracking-wide">{{ $coupon->code }}</span>
                                     <span class="mt-0.5 flex flex-wrap gap-1">
                                         @unless ($coupon->is_active)<span class="badge-gray">pausado</span>@endunless
                                         @if ($expired)<span class="badge-gray">expirado</span>@endif
                                         @if ($coupon->is_public)<span class="badge-brand">no cardápio</span>@endif
-                                        @if ($coupon->show_after_order)<span class="badge-violet">volte e ganhe</span>@endif
-                                        @if ($coupon->first_order_only)<span class="badge-blue">1º pedido</span>@endif
+                                        @if ($coupon->show_after_order)<span class="badge-outline">volte e ganhe</span>@endif
+                                        @if ($coupon->first_order_only)<span class="badge-info">1º pedido</span>@endif
                                     </span>
-                                    @if ($coupon->description)<span class="block text-xs text-stone-500">{{ $coupon->description }}</span>@endif
+                                    @if ($coupon->description)<span class="block text-xs text-muted">{{ $coupon->description }}</span>@endif
                                 </td>
                                 <td class="text-sm">
                                     {{ $coupon->benefit() }}
-                                    @if ($coupon->min_order_cents && ! $coupon->min_order_cents->isZero())<span class="block text-xs text-stone-500">mín. {{ $coupon->min_order_cents->format() }}</span>@endif
+                                    @if ($coupon->min_order_cents && ! $coupon->min_order_cents->isZero())<span class="block text-xs text-muted">mín. {{ $coupon->min_order_cents->format() }}</span>@endif
                                 </td>
-                                <td class="text-sm whitespace-nowrap text-stone-600">
+                                <td class="text-sm whitespace-nowrap text-muted">
                                     @if ($coupon->starts_at || $coupon->ends_at)
                                         {{ $coupon->starts_at?->timezone($timezone)->format('d/m/y') ?? 'hoje' }} – {{ $coupon->ends_at?->timezone($timezone)->format('d/m/y') ?? 'sem fim' }}
                                     @else
@@ -44,14 +44,14 @@
                                 </td>
                                 <td class="text-right tabular-nums">
                                     {{ (int) ($row->uses ?? 0) }}{{ $coupon->usage_limit ? ' / '.$coupon->usage_limit : '' }}
-                                    @if ($row?->customers)<span class="block text-xs text-stone-500">{{ $row->customers }} {{ $row->customers == 1 ? 'cliente' : 'clientes' }}</span>@endif
+                                    @if ($row?->customers)<span class="block text-xs text-muted">{{ $row->customers }} {{ $row->customers == 1 ? 'cliente' : 'clientes' }}</span>@endif
                                 </td>
                                 <td class="text-right whitespace-nowrap tabular-nums">{{ \App\Support\Money::cents((int) ($row->discount ?? 0))->format() }}</td>
                                 <td class="text-right whitespace-nowrap tabular-nums">{{ \App\Support\Money::cents((int) ($row->sales ?? 0))->format() }}</td>
                                 <td class="text-right whitespace-nowrap">
                                     <button type="button" wire:click="toggle({{ $coupon->id }})" class="btn-ghost btn-sm">{{ $coupon->is_active ? 'Pausar' : 'Ativar' }}</button>
                                     <button type="button" wire:click="edit({{ $coupon->id }})" class="btn-icon btn-ghost size-8" title="Editar"><x-icon name="edit" class="size-4" /></button>
-                                    <button type="button" wire:click="delete({{ $coupon->id }})" wire:confirm="Excluir o cupom {{ $coupon->code }}? Os pedidos que já usaram continuam mostrando o código." class="btn-icon btn-ghost size-8 text-red-600 hover:bg-red-50" title="Excluir"><x-icon name="trash" class="size-4" /></button>
+                                    <button type="button" wire:click="delete({{ $coupon->id }})" wire:confirm="Excluir o cupom {{ $coupon->code }}? Os pedidos que já usaram continuam mostrando o código." class="btn-icon btn-ghost size-8 text-accent hover:bg-accent-tint" title="Excluir"><x-icon name="trash" class="size-4" /></button>
                                 </td>
                             </tr>
                         @empty
@@ -90,7 +90,7 @@
                     <p class="label">Tipo de desconto</p>
                     <div class="grid grid-cols-3 gap-2">
                         @foreach (\App\Modules\Promotions\CouponType::cases() as $option)
-                            <label @class(['flex cursor-pointer items-center justify-center rounded-xl border-2 px-2 py-2.5 text-center text-sm font-semibold', 'border-brand-600 bg-brand-50 text-brand-800' => $type === $option->value, 'border-stone-200' => $type !== $option->value])>
+                            <label @class(['flex cursor-pointer items-center justify-center rounded-xl border-[1.5px] px-2 py-2.5 text-center text-sm font-semibold', 'border-primary bg-primary-tint text-ink' => $type === $option->value, 'border-line' => $type !== $option->value])>
                                 <input type="radio" wire:model.live="type" value="{{ $option->value }}" class="sr-only"> {{ $option->label() }}
                             </label>
                         @endforeach
@@ -117,7 +117,7 @@
                         @error('amount') <p class="field-error">{{ $message }}</p> @enderror
                     </div>
                 @else
-                    <p class="rounded-xl bg-stone-50 p-3 text-sm text-stone-600">O cliente não paga a taxa de entrega. Só vale para pedidos com entrega. O entregador continua recebendo a taxa nos relatórios.</p>
+                    <p class="rounded-xl bg-surface p-3 text-sm text-muted">O cliente não paga a taxa de entrega. Só vale para pedidos com entrega. O entregador continua recebendo a taxa nos relatórios.</p>
                 @endif
 
                 <div>
@@ -154,10 +154,10 @@
                 </div>
                 <p class="hint -mt-2">O cliente é reconhecido pelo telefone. Pedido cancelado devolve o uso.</p>
 
-                <div class="space-y-2.5 rounded-xl border border-stone-200 p-3">
-                    <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="firstOrderOnly" class="checkbox mt-0.5"> <span><strong>Só no primeiro pedido</strong><span class="block text-xs text-stone-500">Para atrair clientes novos.</span></span></label>
-                    <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="isPublic" class="checkbox mt-0.5"> <span><strong>Divulgar no cardápio</strong><span class="block text-xs text-stone-500">Aparece no topo do cardápio com o botão "Usar".</span></span></label>
-                    <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="showAfterOrder" class="checkbox mt-0.5"> <span><strong>Volte e ganhe</strong><span class="block text-xs text-stone-500">Oferecido na página do pedido assim que ele é entregue, para o próximo pedido.</span></span></label>
+                <div class="space-y-2.5 rounded-xl border border-line p-3">
+                    <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="firstOrderOnly" class="checkbox mt-0.5"> <span><strong>Só no primeiro pedido</strong><span class="block text-xs text-muted">Para atrair clientes novos.</span></span></label>
+                    <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="isPublic" class="checkbox mt-0.5"> <span><strong>Divulgar no cardápio</strong><span class="block text-xs text-muted">Aparece no topo do cardápio com o botão "Usar".</span></span></label>
+                    <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="showAfterOrder" class="checkbox mt-0.5"> <span><strong>Volte e ganhe</strong><span class="block text-xs text-muted">Oferecido na página do pedido assim que ele é entregue, para o próximo pedido.</span></span></label>
                     <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="isActive" class="checkbox mt-0.5"> <span><strong>Ativo</strong></span></label>
                 </div>
 

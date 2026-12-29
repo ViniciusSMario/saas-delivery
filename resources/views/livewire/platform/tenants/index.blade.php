@@ -1,6 +1,6 @@
 @php
     $subscriptionLabels = \App\Platform\Billing\Portal::STATUS_LABELS + ['courtesy' => 'Cortesia'];
-    $subscriptionBadges = ['trialing' => 'badge-blue', 'active' => 'badge-green', 'past_due' => 'badge-red', 'canceled' => 'badge-gray', 'courtesy' => 'badge-violet'];
+    $subscriptionBadges = ['trialing' => 'badge-info', 'active' => 'badge-green', 'past_due' => 'badge-red', 'canceled' => 'badge-gray', 'courtesy' => 'badge-outline'];
     $port = parse_url(config('app.url'), PHP_URL_PORT);
     $tz = 'America/Sao_Paulo';
     $filtered = trim($search) !== '' || $status !== '' || $filtro !== '';
@@ -40,7 +40,7 @@
     </div>
 
     @if (isset($segments[$filtro]))
-        <p class="-mt-2 text-sm text-stone-500"><strong class="text-stone-700">{{ $segments[$filtro][0] }}:</strong> {{ $segments[$filtro][1] }}</p>
+        <p class="-mt-2 text-sm text-muted"><strong class="text-ink">{{ $segments[$filtro][0] }}:</strong> {{ $segments[$filtro][1] }}</p>
     @endif
 
     <div class="card overflow-x-auto">
@@ -65,8 +65,8 @@
                     @endphp
                     <tr wire:key="tenant-{{ $tenant->id }}">
                         <td>
-                            <a href="{{ route('platform.tenants.show', $tenant) }}" class="font-semibold text-stone-900 hover:text-brand-700" wire:navigate>{{ $tenant->name }}</a>
-                            <p class="text-xs text-stone-500">
+                            <a href="{{ route('platform.tenants.show', $tenant) }}" class="font-semibold text-ink hover:text-accent" wire:navigate>{{ $tenant->name }}</a>
+                            <p class="text-xs text-muted">
                                 @if ($domain)
                                     <a href="http://{{ $domain }}{{ $port ? ':'.$port : '' }}" target="_blank" class="hover:underline">{{ $domain }}</a>
                                 @else
@@ -74,7 +74,7 @@
                                 @endif
                             </p>
                             @if ($tenant->billing_email)
-                                <p class="flex items-center gap-1 text-xs text-stone-500">
+                                <p class="flex items-center gap-1 text-xs text-muted">
                                     {{ $tenant->billing_email }}
                                     @if (! $tenant->email_verified_at)<span class="badge-amber">não confirmado</span>@endif
                                 </p>
@@ -82,25 +82,25 @@
                         </td>
                         <td>
                             <span class="{{ $subscriptionBadges[$subscription] ?? 'badge-gray' }}">{{ $subscriptionLabels[$subscription] ?? $subscription }}</span>
-                            <span class="block text-xs text-stone-500">
+                            <span class="block text-xs text-muted">
                                 {{ $tenant->plan?->name ?? 'Sem plano' }}
                                 @if ($subscription === 'trialing' && $tenant->trial_ends_at) · até {{ $tenant->trial_ends_at->timezone($tz)->format('d/m') }}@endif
                             </span>
                         </td>
                         <td>@include('livewire.platform.partials.onboarding-bar', ['activity' => $activity])</td>
                         <td class="text-right tabular-nums">{{ $activity ? number_format($activity->orders_30d, 0, ',', '.') : '—' }}</td>
-                        <td class="whitespace-nowrap text-stone-600">
+                        <td class="whitespace-nowrap text-muted">
                             @if ($activity?->last_order_at)
                                 <span title="{{ $activity->last_order_at->timezone($tz)->format('d/m/Y H:i') }}">{{ $activity->last_order_at->diffForHumans() }}</span>
                             @else
-                                <span class="text-stone-400">nunca</span>
+                                <span class="text-muted">nunca</span>
                             @endif
                         </td>
                         <td><span class="{{ $tenant->status->badge() }}">{{ $tenant->status->label() }}</span></td>
                         <td class="text-right whitespace-nowrap">
                             @can('platform.manage-tenants')
                                 @if ($tenant->status->value === 'active')
-                                    <button type="button" wire:click="suspend('{{ $tenant->id }}')" wire:confirm="Suspender {{ $tenant->name }}? O app e o cardápio ficam bloqueados até a reativação." class="btn-link text-amber-700">Suspender</button>
+                                    <button type="button" wire:click="suspend('{{ $tenant->id }}')" wire:confirm="Suspender {{ $tenant->name }}? O app e o cardápio ficam bloqueados até a reativação." class="btn-link text-warning-ink">Suspender</button>
                                 @elseif ($tenant->status->value === 'suspended')
                                     <button type="button" wire:click="reactivate('{{ $tenant->id }}')" wire:confirm="Reativar {{ $tenant->name }}?" class="btn-link">Reativar</button>
                                 @endif

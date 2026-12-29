@@ -1,39 +1,60 @@
 /*
- * Alarme de pedido novo do painel: toca a cada poucos segundos enquanto houver pedido do
- * cardápio online esperando aceite. É um só por aba e continua tocando ao trocar de tela
- * (wire:navigate). O som fica ligado ou desligado por aparelho (localStorage).
+ * Avisos com som: tocam a cada poucos segundos enquanto houver algo esperando alguém. São um
+ * só por aba e continuam tocando ao trocar de tela (wire:navigate). O som fica ligado ou
+ * desligado por aparelho, e "Silenciar" vale só para o que já estava esperando (localStorage).
+ *
+ * Cada tipo tem o seu toque, para reconhecer sem olhar a tela. O servidor manda, no evento
+ * "order-alarm", a lista do que está esperando em cada um:
+ * - painel (OrderAlarm): online, table (lançado na mesa), bill (conta pedida);
+ * - app do garçom e do entregador (FieldAlarm): serve, deliver. Esses também vibram.
  */
-const STORAGE_KEY = 'order-alarm-sound';
-const REPEAT_MS = 8000;
+const SOUND_KEY = 'order-alarm-sound';
+const SILENCED_KEY = 'order-alarm-silenced';
+
+// notes: [frequência, começo, duração] em segundos.
+const CHANNELS = {
+    online: { every: 8000, volume: 0.35, notes: [[660, 0, 0.18], [880, 0.2, 0.18], [1320, 0.4, 0.35]] },
+    table: { every: 15000, volume: 0.35, notes: [[988, 0, 0.22], [740, 0.24, 0.4]] },
+    bill: { every: 15000, volume: 0.3, notes: [[1047, 0, 0.1], [1319, 0.11, 0.1], [1568, 0.22, 0.1], [2093, 0.33, 0.4]] },
+    serve: { every: 15000, volume: 0.4, notes: [[880, 0, 0.12], [880, 0.16, 0.12], [1175, 0.34, 0.4]], vibrate: [120, 60, 120] },
+    deliver: { every: 15000, volume: 0.4, notes: [[587, 0, 0.16], [784, 0.18, 0.16], [988, 0.36, 0.16], [1175, 0.54, 0.4]], vibrate: [200, 80, 200] },
+};
+const GAP_MS = 1300; // dois avisos ao mesmo tempo tocam um depois do outro
 
 let ctx = null;
-const state = { waiting: 0, newest: 0, silencedUpTo: 0, timer: null };
+let timer = null;
+const keys = {}; // tipo → o que está esperando
+const nextAt = {}; // tipo → quando toca de novo
+let silenced = read(SILENCED_KEY, {});
 
-function soundEnabled() {
+function read(key, fallback) {
     try {
-        return localStorage.getItem(STORAGE_KEY) !== '0';
+        return JSON.parse(localStorage.getItem(key)) ?? fallback;
     } catch (e) {
-        return true;
+        return fallback;
     }
 }
 
-function setSoundEnabled(on) {
+function write(key, value) {
     try {
-        localStorage.setItem(STORAGE_KEY, on ? '1' : '0');
+        localStorage.setItem(key, JSON.stringify(value));
     } catch (e) { /* sem armazenamento: vale só nesta aba */ }
 }
 
+const soundEnabled = () => read(SOUND_KEY, 1) !== 0;
+
 // O navegador só libera som depois de um clique ou tecla na página.
-// Ao liberar, o pedido que já estava esperando toca na hora (o toque anterior foi mudo).
+// Ao liberar, o que já estava esperando toca na hora (o toque anterior foi mudo).
 function unlock() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx || (ctx && ctx.state === 'running')) return Promise.resolve();
     ctx = ctx || new AudioCtx();
 
-    return (ctx.state === 'suspended' ? ctx.resume() : Promise.resolve())
+    // No iPhone o som volta "interrupted" (não "suspended") depois de uma ligação ou da tela apagada.
+    return (ctx.state === 'running' ? Promise.resolve() : ctx.resume())
         .then(() => {
             document.dispatchEvent(new CustomEvent('order-alarm-changed'));
-            tick();
+            ringNow();
         })
         .catch(() => {});
 }
@@ -59,42 +80,67 @@ function tones(notes, volume) {
     });
 }
 
-// Pedido online esperando: três notas subindo, repetidas até alguém aceitar.
-const chime = () => tones([[660, 0, 0.18], [880, 0.2, 0.18], [1320, 0.4, 0.35]], 0.35);
-// Outros pedidos novos (mesa, balcão): bipe curto, uma vez.
-const beep = () => tones([[880, 0, 0.15], [880, 0.25, 0.15]], 0.25);
+const pending = (type) => (keys[type] ?? []).filter((key) => !(silenced[type] ?? []).includes(key));
+const active = () => Object.keys(CHANNELS).filter((type) => pending(type).length > 0);
+const total = () => Object.values(keys).reduce((sum, list) => sum + list.length, 0);
+const allSilenced = () => total() > 0 && active().length === 0;
 
-const silenced = () => state.newest > 0 && state.silencedUpTo >= state.newest;
-
-function tick() {
-    if (state.waiting > 0 && !silenced()) chime();
+function ring(type) {
+    const { notes, volume, vibrate } = CHANNELS[type];
+    tones(notes, volume);
+    if (vibrate) navigator.vibrate?.(vibrate);
 }
 
-function update({ waiting, newest }) {
-    const arrived = newest > state.newest;
-    state.waiting = waiting;
-    state.newest = newest;
+function tick() {
+    const now = Date.now();
+    active()
+        .filter((type) => (nextAt[type] ?? 0) <= now)
+        .forEach((type, i) => {
+            nextAt[type] = now + CHANNELS[type].every;
+            setTimeout(() => pending(type).length && ring(type), i * GAP_MS);
+        });
+}
 
-    if (waiting > 0 && !state.timer) state.timer = setInterval(tick, REPEAT_MS);
-    if (waiting === 0 && state.timer) {
-        clearInterval(state.timer);
-        state.timer = null;
+function ringNow() {
+    active().forEach((type) => { nextAt[type] = 0; });
+    tick();
+}
+
+function update(detail) {
+    Object.keys(CHANNELS).filter((type) => Array.isArray(detail?.[type])).forEach((type) => {
+        const list = detail[type].map(String);
+        const arrived = list.some((key) => !(keys[type] ?? []).includes(key));
+        keys[type] = list;
+        if (arrived) nextAt[type] = 0;
+
+        // O que já foi resolvido sai da lista de silenciados.
+        const kept = (silenced[type] ?? []).filter((key) => list.includes(key));
+        if (kept.length !== (silenced[type] ?? []).length) {
+            silenced = { ...silenced, [type]: kept };
+            write(SILENCED_KEY, silenced);
+        }
+    });
+
+    if (active().length && !timer) timer = setInterval(tick, 1000);
+    if (!active().length && timer) {
+        clearInterval(timer);
+        timer = null;
     }
-    if (arrived) tick();
+    tick();
 
     // "(2) Painel de pedidos": dá para ver na aba mesmo com outra janela na frente.
     const title = document.title.replace(/^\(\d+\) /, '');
-    document.title = waiting > 0 ? `(${waiting}) ${title}` : title;
+    document.title = total() > 0 ? `(${total()}) ${title}` : title;
 }
 
 window.orderAlarm = {
-    beep,
-    chime,
+    // Venda nova no balcão: bipe curto, uma vez (painel de pedidos).
+    beep: () => tones([[880, 0, 0.15], [880, 0.25, 0.15]], 0.25),
     isBlocked,
     soundEnabled,
     unlock,
     toggleSound() {
-        setSoundEnabled(!soundEnabled());
+        write(SOUND_KEY, soundEnabled() ? 0 : 1);
         unlock();
         document.dispatchEvent(new CustomEvent('order-alarm-changed'));
         return soundEnabled();
@@ -105,7 +151,7 @@ document.addEventListener('alpine:init', () => {
     window.Alpine.data('orderAlarm', () => ({
         sound: soundEnabled(),
         blocked: isBlocked(),
-        silenced: silenced(),
+        silenced: allSilenced(),
 
         init() {
             this.sync = () => this.refresh();
@@ -117,7 +163,7 @@ document.addEventListener('alpine:init', () => {
         refresh() {
             this.sound = soundEnabled();
             this.blocked = isBlocked();
-            this.silenced = silenced();
+            this.silenced = allSilenced();
         },
         update(detail) {
             update(detail);
@@ -125,15 +171,25 @@ document.addEventListener('alpine:init', () => {
         },
         toggleSound() {
             // Ligou com o som já liberado: toca uma vez para confirmar (se ainda estava
-            // bloqueado, o desbloqueio já toca o alarme).
-            if (window.orderAlarm.toggleSound() && !isBlocked()) chime();
+            // bloqueado, o desbloqueio já toca o aviso).
+            if (window.orderAlarm.toggleSound() && !isBlocked()) {
+                const [first = 'online'] = Object.keys(CHANNELS).filter((type) => keys[type]?.length);
+                ring(first);
+            }
             this.refresh();
         },
         unlockSound() {
             unlock().then(() => this.refresh());
         },
+        /** Já foi atender (tocou em "Receber"): este para de tocar aqui, sem calar os outros. */
+        seen(type, key) {
+            silenced = { ...silenced, [type]: [...(silenced[type] ?? []), String(key)] };
+            write(SILENCED_KEY, silenced);
+            this.refresh();
+        },
         silence() {
-            state.silencedUpTo = state.newest;
+            silenced = { ...silenced, ...Object.fromEntries(Object.entries(keys).map(([type, list]) => [type, [...list]])) };
+            write(SILENCED_KEY, silenced);
             this.refresh();
         },
     }));

@@ -11,9 +11,9 @@
 @endphp
 <x-layouts.public :title="$title">
     <main class="flex min-h-screen flex-col items-center justify-center px-6 py-16 text-center">
-        <span class="flex size-16 items-center justify-center rounded-2xl bg-brand-50 text-brand-600"><x-icon :name="$icon" class="size-8" /></span>
-        <h1 class="mt-5 text-2xl font-extrabold tracking-tight">{{ $title }}</h1>
-        <p class="mt-3 max-w-sm text-stone-600">{{ $text }}</p>
+        <span class="flex size-16 items-center justify-center rounded-2xl bg-primary-tint text-ink"><x-icon :name="$icon" class="size-8" /></span>
+        <h1 class="mt-5 text-2xl font-extrabold tracking-[-0.018em]">{{ $title }}</h1>
+        <p class="mt-3 max-w-sm text-muted">{{ $text }}</p>
         @if ($payUrl)
             <a href="{{ $payUrl }}" class="btn-primary btn-lg mt-6"><x-icon name="wallet" class="size-5" /> Pagar fatura</a>
         @endif

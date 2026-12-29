@@ -3,13 +3,13 @@
 <div {{ $attributes->merge(['class' => 'flex flex-wrap items-end justify-between gap-4']) }}>
     <div class="min-w-0">
         @if ($back)
-            <a href="{{ $back }}" wire:navigate class="mb-1 inline-flex items-center gap-1 text-sm font-medium text-stone-500 hover:text-stone-800">
+            <a href="{{ $back }}" wire:navigate class="mb-1 inline-flex items-center gap-1 text-sm font-bold text-muted hover:text-ink">
                 <x-icon name="chevron-left" class="size-4" /> {{ $backLabel }}
             </a>
         @endif
-        <h1 class="page-title truncate">{{ $title }}</h1>
+        <h1 class="page-title break-words">{{ $title }}</h1>
         @if ($subtitle)
-            <p class="mt-1 text-sm text-stone-500">{{ $subtitle }}</p>
+            <p class="mt-1 text-sm text-muted">{{ $subtitle }}</p>
         @endif
     </div>
     @if (trim($slot) !== '')

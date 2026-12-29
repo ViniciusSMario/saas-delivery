@@ -1,9 +1,9 @@
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <a href="{{ route('stock.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-stone-500 hover:text-stone-800" wire:navigate><x-icon name="chevron-left" class="size-4" /> Estoque</a>
+            <a href="{{ route('stock.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Estoque</a>
             <h1 class="page-title mt-1">Fichas técnicas</h1>
-            <p class="text-sm text-stone-500">{{ $withRecipe }} de {{ $products->count() }} produtos com ficha. Sem ficha, a venda não baixa estoque.</p>
+            <p class="text-sm text-muted">{{ $withRecipe }} de {{ $products->count() }} produtos com ficha. Sem ficha, a venda não baixa estoque.</p>
         </div>
         <a href="{{ route('imports.index', ['tipo' => 'fichas']) }}" class="btn-secondary" wire:navigate><x-icon name="file" class="size-4" /> Importar fichas</a>
     </div>
@@ -15,12 +15,12 @@
                 @forelse ($products as $row)
                     <tr wire:key="p-{{ $row['product']->id }}">
                         <td>
-                            <p class="font-medium text-stone-900">{{ $row['product']->name }}</p>
-                            <p class="text-xs text-stone-500">{{ $row['product']->category->name }}</p>
+                            <p class="font-medium text-ink">{{ $row['product']->name }}</p>
+                            <p class="text-xs text-muted">{{ $row['product']->category->name }}</p>
                         </td>
                         <td class="text-right whitespace-nowrap">{{ $row['product']->price_cents->format() }}</td>
                         <td class="text-right whitespace-nowrap">{{ $row['cost']?->format() ?? '—' }}</td>
-                        <td @class(['text-right whitespace-nowrap font-medium', 'text-red-700' => $row['margin'] !== null && $row['margin'] < 50, 'text-green-700' => $row['margin'] !== null && $row['margin'] >= 65])>
+                        <td @class(['text-right whitespace-nowrap font-medium', 'text-accent-deep' => $row['margin'] !== null && $row['margin'] < 50, 'text-success-ink' => $row['margin'] !== null && $row['margin'] >= 65])>
                             {{ $row['margin'] !== null ? number_format($row['margin'], 1, ',', '.').'%' : '—' }}
                         </td>
                         <td class="text-right"><a href="{{ route('stock.recipe.product', $row['product']) }}" class="btn-link" wire:navigate>{{ $row['recipe'] ? 'Editar ficha' : 'Criar ficha' }}</a></td>
@@ -46,7 +46,7 @@
                     <ul class="mt-1 space-y-1 text-sm">
                         @foreach ($group->addons as $addon)
                             <li class="flex justify-between gap-2" wire:key="a-{{ $addon->id }}">
-                                <span>{{ $addon->name }} <span class="text-xs text-stone-500">{{ isset($addonCosts[$addon->id]) ? '· custo '.$addonCosts[$addon->id]->format() : '' }}</span></span>
+                                <span>{{ $addon->name }} <span class="text-xs text-muted">{{ isset($addonCosts[$addon->id]) ? '· custo '.$addonCosts[$addon->id]->format() : '' }}</span></span>
                                 <a href="{{ route('stock.recipe.addon', $addon) }}" class="btn-link text-xs" wire:navigate>{{ isset($addonCosts[$addon->id]) ? 'Editar' : 'Ficha' }}</a>
                             </li>
                         @endforeach

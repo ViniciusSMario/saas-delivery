@@ -4,13 +4,13 @@
 @endphp
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <a href="{{ route('cash.current') }}" class="inline-flex items-center gap-1 text-sm font-medium text-stone-500 hover:text-stone-800" wire:navigate><x-icon name="chevron-left" class="size-4" /> Caixa</a>
+        <a href="{{ route('cash.current') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Caixa</a>
         <button type="button" onclick="window.print()" class="btn-secondary"><x-icon name="printer" class="size-4" /> Imprimir</button>
     </div>
 
     <section class="card card-body">
         <h1 class="page-title">{{ $session->register->name }} · {{ $session->isOpen() ? 'aberto' : 'fechado' }}</h1>
-        <p class="mt-1 text-sm text-stone-600">
+        <p class="mt-1 text-sm text-muted">
             Operador: {{ $session->operator->name }} ·
             {{ $session->opened_at->timezone($tz)->format('d/m/Y H:i') }}
             @if ($session->closed_at) até {{ $session->closed_at->timezone($tz)->format('d/m/Y H:i') }} @endif
@@ -18,6 +18,7 @@
         </p>
         @if ($session->notes)<p class="mt-2 text-sm">Obs.: {{ $session->notes }}</p>@endif
 
+        <div class="overflow-x-auto">
         <table class="table mt-4">
             <thead><tr><th>Forma de pagamento</th><th class="text-right">Esperado</th><th class="text-right">Contado</th><th class="text-right">Diferença</th></tr></thead>
             <tbody>
@@ -32,7 +33,7 @@
                         <td>{{ $method->name }}</td>
                         <td class="text-right">{{ $exp->format() }}</td>
                         <td class="text-right">{{ $cnt?->format() ?? '—' }}</td>
-                        <td @class(['text-right font-medium', 'text-red-700' => $diff?->cents < 0, 'text-green-700' => $diff?->cents > 0])>{{ $diff?->format() ?? '—' }}</td>
+                        <td @class(['text-right font-medium', 'text-accent-deep' => $diff?->cents < 0, 'text-success-ink' => $diff?->cents > 0])>{{ $diff?->format() ?? '—' }}</td>
                     </tr>
                 @endforeach
             </tbody>
@@ -40,8 +41,9 @@
                 <tfoot><tr><td colspan="3" class="font-semibold">Diferença total (sobra + / falta −)</td><td class="text-right font-semibold">{{ $session->difference_cents->format() }}</td></tr></tfoot>
             @endif
         </table>
+        </div>
 
-        <p class="mt-3 text-sm text-stone-600">
+        <p class="mt-3 text-sm text-muted">
             Fundo {{ $session->opening_cents->format() }} · Recebimentos {{ $totals['sale']->format() }} · Sangrias {{ $totals['withdrawal']->format() }} · Suprimentos {{ $totals['deposit']->format() }} · Estornos {{ $totals['refund']->format() }}
         </p>
     </section>
@@ -53,16 +55,16 @@
             <tbody>
                 @foreach ($movements as $movement)
                     <tr>
-                        <td class="text-stone-500">{{ $movement->created_at->timezone($tz)->format('H:i') }}</td>
+                        <td class="text-muted">{{ $movement->created_at->timezone($tz)->format('H:i') }}</td>
                         <td>{{ $movement->type->label() }}</td>
                         <td>{{ $movement->method->name }}</td>
-                        <td class="text-stone-600">
+                        <td class="text-muted">
                             @if ($movement->order) Pedido #{{ $movement->order->number }}
                             @elseif ($movement->command) {{ $movement->command->displayName() }} (#{{ $movement->command->number }})
                             @else {{ $movement->reason }} @endif
                         </td>
-                        <td class="text-stone-500">{{ $movement->user?->name }}</td>
-                        <td @class(['text-right whitespace-nowrap', 'text-red-700' => $movement->type->sign() < 0])>{{ $movement->type->sign() < 0 ? '- ' : '' }}{{ $movement->amount_cents->format() }}</td>
+                        <td class="text-muted">{{ $movement->user?->name }}</td>
+                        <td @class(['text-right whitespace-nowrap', 'text-accent-deep' => $movement->type->sign() < 0])>{{ $movement->type->sign() < 0 ? '- ' : '' }}{{ $movement->amount_cents->format() }}</td>
                     </tr>
                 @endforeach
             </tbody>

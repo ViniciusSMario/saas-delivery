@@ -11,6 +11,7 @@ use App\Modules\Push\Listeners\AlertCustomer;
 use App\Modules\Push\Listeners\AlertStaff;
 use App\Modules\Push\Transports\FakePushTransport;
 use App\Modules\Push\Transports\WebPushTransport;
+use App\Modules\Tables\Events\BillRequested;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
@@ -27,6 +28,7 @@ class PushServiceProvider extends ServiceProvider
         Event::listen(OrderStatusChanged::class, AlertStaff::class);
         Event::listen(CourierAssigned::class, AlertStaff::class);
         Event::listen(OrderReviewed::class, AlertStaff::class);
+        Event::listen(BillRequested::class, AlertStaff::class);
         Event::listen(OrderStatusChanged::class, AlertCustomer::class);
 
         if ($this->app->runningInConsole()) {

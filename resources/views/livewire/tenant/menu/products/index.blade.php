@@ -16,9 +16,9 @@
     @endif
 
     <div class="card overflow-hidden">
-        <div class="flex flex-wrap gap-2 border-b border-stone-100 p-3">
+        <div class="flex flex-wrap gap-2 border-b border-line p-3">
             <label class="relative min-w-56 flex-1">
-                <x-icon name="search" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-stone-400" />
+                <x-icon name="search" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
                 <input wire:model.live.debounce.300ms="search" type="search" placeholder="Buscar por nome ou código" class="input pl-9" aria-label="Buscar">
             </label>
             <select wire:model.live="categoryId" class="input w-auto" aria-label="Categoria">
@@ -48,11 +48,11 @@
                                     @if ($product->cover)
                                         <img src="{{ route('menu.images.show', $product->cover) }}" alt="" class="size-11 rounded-xl object-cover" loading="lazy">
                                     @else
-                                        <div class="flex size-11 items-center justify-center rounded-xl bg-brand-50 text-brand-400"><x-icon name="utensils" class="size-5" /></div>
+                                        <div class="flex size-11 items-center justify-center rounded-full bg-primary-tint text-primary"><x-icon name="utensils" class="size-5" /></div>
                                     @endif
                                     <div class="min-w-0">
-                                        <p class="font-semibold text-stone-900">
-                                            @if ($product->code)<span class="mr-1 font-mono text-xs font-normal text-stone-400">{{ $product->code }}</span>@endif
+                                        <p class="font-semibold text-ink">
+                                            @if ($product->code)<span class="mr-1 font-mono text-xs font-normal text-muted">{{ $product->code }}</span>@endif
                                             {{ $product->name }}
                                         </p>
                                         <p class="mt-0.5 flex flex-wrap gap-1">
@@ -63,15 +63,15 @@
                                     </div>
                                 </div>
                             </td>
-                            <td class="text-stone-500">{{ $product->category->name }}</td>
+                            <td class="text-muted">{{ $product->category->name }}</td>
                             <td class="text-right font-semibold whitespace-nowrap tabular-nums">{{ $product->price_cents->format() }}</td>
                             <td class="text-right whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1">
-                                    <button type="button" wire:click="toggleAvailability({{ $product->id }})" @class(['btn-sm', 'btn-ghost text-amber-700 hover:bg-amber-50' => $product->is_available, 'btn-secondary' => ! $product->is_available])>
+                                    <button type="button" wire:click="toggleAvailability({{ $product->id }})" @class(['btn-sm', 'btn-ghost text-warning-ink hover:bg-primary-tint' => $product->is_available, 'btn-secondary' => ! $product->is_available])>
                                         {{ $product->is_available ? 'Marcar esgotado' : 'Voltou' }}
                                     </button>
                                     <a href="{{ route('menu.products.edit', $product) }}" class="btn-icon btn-ghost size-8" wire:navigate title="Editar" aria-label="Editar {{ $product->name }}"><x-icon name="edit" class="size-4" /></a>
-                                    <button type="button" wire:click="delete({{ $product->id }})" wire:confirm="Excluir {{ $product->name }}? Ele sai do cardápio; pedidos antigos não são afetados." class="btn-icon btn-ghost size-8 text-red-600 hover:bg-red-50 hover:text-red-700" title="Excluir" aria-label="Excluir {{ $product->name }}"><x-icon name="trash" class="size-4" /></button>
+                                    <button type="button" wire:click="delete({{ $product->id }})" wire:confirm="Excluir {{ $product->name }}? Ele sai do cardápio; pedidos antigos não são afetados." class="btn-icon btn-ghost size-8 text-accent hover:bg-accent-tint hover:text-accent-deep" title="Excluir" aria-label="Excluir {{ $product->name }}"><x-icon name="trash" class="size-4" /></button>
                                 </div>
                             </td>
                         </tr>

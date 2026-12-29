@@ -10,10 +10,10 @@
         @endif
 
         <div class="card overflow-hidden">
-            <div class="border-b border-stone-100 bg-stone-50 p-6 text-center">
-                <p class="text-sm text-stone-500">{{ $invoice->tenant->name }}</p>
-                <p class="mt-1 text-3xl font-extrabold tracking-tight">{{ $invoice->amount()->format() }}</p>
-                <p class="mt-1 text-sm text-stone-500">{{ $invoice->description }} · vence {{ $invoice->due_date->format('d/m/Y') }}</p>
+            <div class="border-b border-line bg-surface p-6 text-center">
+                <p class="text-sm text-muted">{{ $invoice->tenant->name }}</p>
+                <p class="mt-1 text-3xl font-extrabold tracking-[-0.018em]">{{ $invoice->amount()->format() }}</p>
+                <p class="mt-1 text-sm text-muted">{{ $invoice->description }} · vence {{ $invoice->due_date->format('d/m/Y') }}</p>
                 <span class="{{ $invoice->statusBadge() }} mt-3">{{ $invoice->statusLabel() }}</span>
             </div>
             @if (in_array($invoice->status, ['pending', 'overdue'], true))

@@ -149,8 +149,8 @@ class PublicMenuController
             'start_url' => $base,
             'scope' => $base.'/',
             'display' => 'standalone',
-            'background_color' => '#f5f5f4',
-            'theme_color' => '#d4461b',
+            'background_color' => '#ffffff',
+            'theme_color' => '#ffc72c',
             'icons' => $establishment->logo_path
                 ? [['src' => $base.'/logo', 'sizes' => '512x512', 'purpose' => 'any']]
                 : [],

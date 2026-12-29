@@ -8,7 +8,7 @@
             <tbody>
                 @forelse ($sales as $sale)
                     <tr wire:key="{{ $sale['kind'] }}-{{ $sale['id'] }}">
-                        <td class="font-medium text-stone-900">{{ $sale['name'] }}</td>
+                        <td class="font-medium text-ink">{{ $sale['name'] }}</td>
                         <td>{{ $sale['type'] }}</td>
                         <td class="whitespace-nowrap">{{ $sale['date']->timezone($timezone)->format('d/m/Y H:i') }}</td>
                         <td class="text-right whitespace-nowrap tabular-nums">{{ $sale['total']->format() }}</td>

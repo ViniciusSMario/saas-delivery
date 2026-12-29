@@ -112,7 +112,7 @@ Route::middleware(['auth', AuthenticateSession::class, EnsureUserIsActive::class
     Route::get('/mesas/prontos', Tables\ReadyToServe::class)->middleware('can:tables.manage')->name('tables.ready');
     Route::get('/mesas/qrcodes', Tables\QrCodes::class)->middleware('can:establishment.manage')->name('tables.qr');
     Route::get('/mesas/cadastro', Tables\Manage::class)->middleware('can:establishment.manage')->name('tables.manage');
-    Route::get('/comandas/{command}', Tables\CommandPage::class)->whereNumber('command')->middleware('can:tables.manage')->name('tables.command');
+    Route::get('/comandas/{command}', Tables\CommandPage::class)->whereNumber('command')->name('tables.command'); // garçom ou caixa: conferido no componente
 
     Route::middleware('can:stock.manage')->name('stock.')->group(function () {
         Route::get('/estoque', Stock\Index::class)->name('index');

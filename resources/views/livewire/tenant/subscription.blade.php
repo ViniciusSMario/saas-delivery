@@ -1,10 +1,10 @@
 @php
     $statusBadge = match ($data['status']) {
-        'trialing' => 'badge-blue',
+        'trialing' => 'badge-info',
         'active' => 'badge-green',
         'past_due' => 'badge-red',
         'canceled' => 'badge-gray',
-        default => 'badge-violet',
+        default => 'badge-outline',
     };
     $current = collect($data['plans'])->firstWhere('current', true);
 @endphp
@@ -16,13 +16,13 @@
     {{-- Situação --}}
     <section class="card overflow-hidden">
         <div class="flex flex-wrap items-center gap-4 p-5 sm:p-6">
-            <span class="flex size-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600"><x-icon name="card" class="size-6" /></span>
+            <span class="flex size-12 items-center justify-center rounded-full bg-primary-tint text-ink"><x-icon name="card" class="size-6" /></span>
             <div class="min-w-0 flex-1">
                 <p class="flex flex-wrap items-center gap-2">
                     <span class="text-lg font-bold">{{ $current['name'] ?? 'Sem plano' }}</span>
                     <span class="{{ $statusBadge }}">{{ $data['status_label'] }}</span>
                 </p>
-                <p class="text-sm text-stone-500">
+                <p class="text-sm text-muted">
                     @switch($data['status'])
                         @case('trialing') Teste grátis: faltam <strong>{{ $data['trial_days_left'] }} dia(s)</strong> (até {{ $data['trial_ends_at'] }}). @break
                         @case('active') {{ $current['price'] ?? '' }}/mês · próximo vencimento {{ $data['period_ends_at'] }}. @break
@@ -39,15 +39,15 @@
             @endif
         </div>
 
-        <div class="grid gap-px border-t border-stone-100 bg-stone-100 sm:grid-cols-4">
+        <div class="grid gap-px border-t border-line bg-surface sm:grid-cols-4">
             @foreach ($data['usage'] as $item)
                 @php($pct = $item['limit'] ? min(100, round($item['used'] / max(1, $item['limit']) * 100)) : 0)
                 <div class="bg-white p-4">
                     <p class="stat-label">{{ $item['label'] }}</p>
-                    <p class="mt-1 text-lg font-bold tabular-nums">{{ $item['used'] }}<span class="text-sm font-medium text-stone-400"> / {{ $item['limit'] ?? '∞' }}</span></p>
+                    <p class="mt-1 text-lg font-bold tabular-nums">{{ $item['used'] }}<span class="text-sm font-medium text-muted"> / {{ $item['limit'] ?? '∞' }}</span></p>
                     @if ($item['limit'])
-                        <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-100">
-                            <div @class(['h-full rounded-full', 'bg-red-500' => $pct >= 100, 'bg-amber-500' => $pct >= 80 && $pct < 100, 'bg-emerald-500' => $pct < 80]) style="width: {{ $pct }}%"></div>
+                        <div class="meter mt-2">
+                            <div @class(['h-full rounded-full', 'bg-accent' => $pct >= 100, 'bg-primary' => $pct >= 80 && $pct < 100, 'bg-success-strong' => $pct < 80]) style="width: {{ $pct }}%"></div>
                         </div>
                     @endif
                 </div>
@@ -58,7 +58,7 @@
     {{-- Planos --}}
     <section>
         <h2 class="section-title">{{ in_array($data['status'], ['active', 'past_due'], true) ? 'Trocar de plano' : 'Escolha seu plano' }}</h2>
-        <p class="text-sm text-stone-500">Pagamento mensal por Pix, boleto ou cartão.{{ $data['status'] === 'trialing' ? ' A primeira cobrança vence no fim do teste.' : '' }}</p>
+        <p class="text-sm text-muted">Pagamento mensal por Pix, boleto ou cartão.{{ $data['status'] === 'trialing' ? ' A primeira cobrança vence no fim do teste.' : '' }}</p>
         @if ($data['needs_document'])
             <div class="mt-4 max-w-xs">
                 <label for="document" class="label">CPF ou CNPJ de quem vai pagar</label>
@@ -69,16 +69,16 @@
         @endif
         <div class="mt-4 grid gap-4 lg:grid-cols-3">
             @foreach ($data['plans'] as $plan)
-                <div @class(['flex flex-col rounded-2xl border bg-white p-5', 'border-brand-500 ring-1 ring-brand-500' => $plan['current'], 'border-stone-200' => ! $plan['current']])>
+                <div @class(['flex flex-col rounded-2xl border bg-white p-5', 'border-primary ring-1 ring-primary' => $plan['current'], 'border-line' => ! $plan['current']])>
                     <div class="flex items-start justify-between gap-2">
                         <h3 class="font-bold">{{ $plan['name'] }}</h3>
                         @if ($plan['current'])<span class="badge-brand">Atual</span>@endif
                     </div>
-                    <p class="mt-1 text-sm text-stone-500">{{ $plan['description'] }}</p>
-                    <p class="mt-3"><span class="text-2xl font-extrabold tracking-tight">{{ $plan['price'] }}</span><span class="text-sm text-stone-500">/mês</span></p>
+                    <p class="mt-1 text-sm text-muted">{{ $plan['description'] }}</p>
+                    <p class="mt-3"><span class="text-2xl font-extrabold tracking-[-0.018em]">{{ $plan['price'] }}</span><span class="text-sm text-muted">/mês</span></p>
                     <ul class="mt-4 flex-1 space-y-1.5 text-sm">
                         @foreach ($plan['highlights'] as $line)
-                            <li class="flex items-start gap-2"><x-icon name="check" class="mt-0.5 size-4 text-emerald-600" stroke="2.6" /> {{ $line }}</li>
+                            <li class="flex items-start gap-2"><x-icon name="check" class="mt-0.5 size-4 text-success-ink" stroke="2.6" /> {{ $line }}</li>
                         @endforeach
                     </ul>
                     @php($subscribed = in_array($data['status'], ['active', 'past_due'], true) || ($data['status'] === 'trialing' && $data['pay_url']))
@@ -104,7 +104,7 @@
                     @forelse ($data['invoices'] as $invoice)
                         <tr>
                             <td class="whitespace-nowrap">{{ $invoice['due'] }}</td>
-                            <td class="text-stone-600">{{ $invoice['description'] }}</td>
+                            <td class="text-muted">{{ $invoice['description'] }}</td>
                             <td><span class="{{ $invoice['badge'] }}">{{ $invoice['status'] }}</span></td>
                             <td class="text-right font-semibold whitespace-nowrap tabular-nums">{{ $invoice['amount'] }}</td>
                             <td class="text-right">
@@ -120,12 +120,12 @@
     </section>
 
     @if (in_array($data['status'], ['trialing', 'active', 'past_due'], true) && ($data['status'] !== 'trialing' || $data['pay_url']))
-        <section class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 p-5">
+        <section class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line p-5">
             <div>
                 <p class="font-semibold">Cancelar assinatura</p>
-                <p class="text-sm text-stone-500">O acesso continua até o fim do período pago. Seus dados ficam guardados.</p>
+                <p class="text-sm text-muted">O acesso continua até o fim do período pago. Seus dados ficam guardados.</p>
             </div>
-            <button type="button" wire:click="cancel" wire:confirm="Cancelar a assinatura?" class="btn-ghost text-red-600 hover:bg-red-50 hover:text-red-700">Cancelar assinatura</button>
+            <button type="button" wire:click="cancel" wire:confirm="Cancelar a assinatura?" class="btn-ghost text-accent hover:bg-accent-tint hover:text-accent-deep">Cancelar assinatura</button>
         </section>
     @endif
 </div>

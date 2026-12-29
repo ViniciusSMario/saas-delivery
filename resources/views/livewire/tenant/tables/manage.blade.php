@@ -36,7 +36,7 @@
 
         <form wire:submit="createRange" class="card card-body space-y-3">
             <h2 class="section-title">Criar várias</h2>
-            <p class="text-sm text-stone-500">Usa os lugares e a área do formulário ao lado. Mesas que já existem são mantidas.</p>
+            <p class="text-sm text-muted">Usa os lugares e a área do formulário ao lado. Mesas que já existem são mantidas.</p>
             <div class="flex gap-2">
                 <input wire:model="range" type="text" class="input max-w-40" placeholder="1-20" aria-label="Intervalo">
                 <button type="submit" class="btn-secondary">Criar mesas</button>
@@ -51,7 +51,7 @@
             <tbody>
                 @forelse ($tables as $table)
                     <tr wire:key="tb-{{ $table->id }}">
-                        <td class="font-medium">{{ $table->name }} @unless ($table->is_active)<span class="badge ml-1 bg-stone-200 text-stone-600">inativa</span>@endunless</td>
+                        <td class="font-medium">{{ $table->name }} @unless ($table->is_active)<span class="badge ml-1 bg-surface-2 text-muted">inativa</span>@endunless</td>
                         <td>{{ $table->seats }}</td>
                         <td>{{ $table->area ?? '—' }}</td>
                         <td>{{ $table->commands_count }}</td>

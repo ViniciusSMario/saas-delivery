@@ -244,6 +244,10 @@
     white-space: normal;
 }
 
+.site .btn-primary:disabled {
+    opacity: 0.5;
+}
+
 .site .btn-primary:focus-visible,
 .site .botao:focus-visible,
 .site a:focus-visible,

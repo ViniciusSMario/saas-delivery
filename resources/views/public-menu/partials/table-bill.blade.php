@@ -1,7 +1,7 @@
 {{-- Aba "Conta" do cardápio aberto pelo QR code da mesa: pedidos, total e chamar o garçom. --}}
 @php
     $statusStyle = [
-        'received' => ['Recebido', 'badge-blue'],
+        'received' => ['Recebido', 'badge-info'],
         'preparing' => ['Em preparo', 'badge-amber'],
         'ready' => ['Pronto', 'badge-green'],
         'completed' => ['Servido', 'badge-gray'],
@@ -9,8 +9,8 @@
     $called = session('table_call');
 @endphp
 <div>
-    <h1 class="text-2xl font-extrabold tracking-tight">Mesa {{ $table->name }}</h1>
-    <p class="mt-1 text-sm text-stone-500">Pedidos desta mesa. O pagamento é com o garçom ou no caixa.</p>
+    <h1 class="page-title">Mesa {{ $table->name }}</h1>
+    <p class="mt-1 text-sm text-muted">Pedidos desta mesa. O pagamento é com o garçom ou no caixa.</p>
 </div>
 
 @if ($tableSent)
@@ -43,32 +43,32 @@
 
 @if ($tableBill && $tableBill['orders']->isNotEmpty())
     <section class="card">
-        <ul class="divide-y divide-stone-100">
+        <ul class="divide-y divide-line">
             @foreach ($tableBill['orders'] as $order)
                 @php([$label, $badge] = $statusStyle[$order->status->value] ?? [$order->status->label(), 'badge-gray'])
                 <li class="px-4 py-3">
-                    <p class="flex items-center gap-2 text-xs text-stone-500">
-                        <span class="font-semibold text-stone-700">#{{ $order->number }}</span>
+                    <p class="flex items-center gap-2 text-xs text-muted">
+                        <span class="font-semibold text-ink">#{{ $order->number }}</span>
                         <span>{{ $order->created_at->timezone($timezone)->format('H:i') }}</span>
                         <span class="{{ $badge }} ml-auto">{{ $label }}</span>
                     </p>
                     <ul class="mt-1.5 space-y-1 text-sm">
                         @foreach ($order->items as $item)
                             <li class="flex justify-between gap-3">
-                                <span class="min-w-0"><span class="font-semibold text-brand-600">{{ $item->quantity }}×</span> {{ $item->name }}
-                                    @if ($item->addons->isNotEmpty())<span class="block text-xs text-stone-500">{{ $item->addons->pluck('name')->implode(', ') }}</span>@endif
+                                <span class="min-w-0"><span class="font-semibold text-ink">{{ $item->quantity }}×</span> {{ $item->name }}
+                                    @if ($item->addons->isNotEmpty())<span class="block text-xs text-muted">{{ $item->addons->pluck('name')->implode(', ') }}</span>@endif
                                 </span>
-                                <span class="whitespace-nowrap text-stone-700">{{ $item->total_cents->format() }}</span>
+                                <span class="whitespace-nowrap text-ink">{{ $item->total_cents->format() }}</span>
                             </li>
                         @endforeach
                     </ul>
                 </li>
             @endforeach
         </ul>
-        <div class="space-y-1.5 border-t border-stone-100 px-4 py-4 text-sm">
-            <div class="flex justify-between text-stone-600"><span>Consumo</span><span>{{ $tableBill['subtotal']->format() }}</span></div>
+        <div class="space-y-1.5 border-t border-line px-4 py-4 text-sm">
+            <div class="flex justify-between text-muted"><span>Consumo</span><span>{{ $tableBill['subtotal']->format() }}</span></div>
             @unless ($tableBill['service']->isZero())
-                <div class="flex justify-between text-stone-600"><span>Serviço ({{ \App\Modules\Tables\Models\Command::serviceFeePercent() }}%)</span><span>{{ $tableBill['service']->format() }}</span></div>
+                <div class="flex justify-between text-muted"><span>Serviço ({{ \App\Modules\Tables\Models\Command::serviceFeePercent() }}%)</span><span>{{ $tableBill['service']->format() }}</span></div>
             @endunless
             <div class="flex justify-between text-base font-bold"><span>Total</span><span>{{ $tableBill['total']->format() }}</span></div>
         </div>

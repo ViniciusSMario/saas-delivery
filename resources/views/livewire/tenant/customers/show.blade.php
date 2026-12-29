@@ -1,9 +1,9 @@
 @php $tz = \App\Modules\Establishment\Models\Setting::read('timezone', 'America/Sao_Paulo'); @endphp
 <div class="space-y-6">
     <div>
-        <a href="{{ route('customers.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-stone-500 hover:text-stone-800" wire:navigate><x-icon name="chevron-left" class="size-4" /> Clientes</a>
+        <a href="{{ route('customers.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Clientes</a>
         <h1 class="page-title mt-1">{{ $customer->name }}</h1>
-        <p class="text-sm text-stone-500">{{ $count }} pedido(s) · {{ $spent->format() }} no total · ticket médio {{ $average->format() }}
+        <p class="text-sm text-muted">{{ $count }} pedido(s) · {{ $spent->format() }} no total · ticket médio {{ $average->format() }}
             @if ($favorite->isNotEmpty()) · mais pede: {{ $favorite->pluck('name')->implode(', ') }} @endif
         </p>
     </div>
@@ -37,9 +37,9 @@
         <div class="space-y-6 lg:col-span-2">
             @if ($loyalty)
                 <section class="card card-body">
-                    <h2 class="section-title flex items-center gap-2"><x-icon name="star" class="size-5 text-brand-600" /> Cartão fidelidade</h2>
+                    <h2 class="section-title flex items-center gap-2"><x-icon name="star" class="size-5 text-ink" /> Cartão fidelidade</h2>
                     <x-loyalty-stamps :stamps="$loyalty['stamps']" :goal="$loyalty['goal']" class="mt-3" />
-                    <p class="mt-2 text-sm text-stone-600">{{ $loyalty['stamps'] }} de {{ $loyalty['goal'] }} pedidos · {{ $loyalty['missing'] === 1 ? 'falta 1' : 'faltam '.$loyalty['missing'] }} para o próximo prêmio.</p>
+                    <p class="mt-2 text-sm text-muted">{{ $loyalty['stamps'] }} de {{ $loyalty['goal'] }} pedidos · {{ $loyalty['missing'] === 1 ? 'falta 1' : 'faltam '.$loyalty['missing'] }} para o próximo prêmio.</p>
                     @foreach ($loyalty['rewards'] as $reward)
                         <p class="mt-2 text-sm"><span class="badge-amber">Prêmio disponível</span> <strong class="font-mono">{{ $reward->code }}</strong> · {{ $reward->benefit() }}{{ $reward->ends_at ? ' · até '.$reward->ends_at->timezone($tz)->format('d/m') : '' }}</p>
                     @endforeach
@@ -47,17 +47,17 @@
             @endif
             <section class="card card-body">
                 <h2 class="section-title">Endereços</h2>
-                <ul class="mt-2 divide-y divide-stone-100 text-sm">
+                <ul class="mt-2 divide-y divide-line text-sm">
                     @forelse ($customer->addresses as $address)
                         <li class="flex justify-between gap-3 py-2" wire:key="ad-{{ $address->id }}">
                             <span>
                                 {{ $address->street }}, {{ $address->number }}{{ $address->complement ? ' · '.$address->complement : '' }} · {{ $address->district }}{{ $address->city ? ' · '.collect([$address->city, $address->state])->filter()->implode('/') : '' }}
-                                @if ($address->reference)<span class="block text-xs text-stone-500">Ref.: {{ $address->reference }}</span>@endif
+                                @if ($address->reference)<span class="block text-xs text-muted">Ref.: {{ $address->reference }}</span>@endif
                             </span>
-                            <button type="button" wire:click="removeAddress({{ $address->id }})" class="text-xs text-red-700 hover:underline">Remover</button>
+                            <button type="button" wire:click="removeAddress({{ $address->id }})" class="text-xs text-accent-deep hover:underline">Remover</button>
                         </li>
                     @empty
-                        <li class="py-2 text-stone-500">Nenhum endereço salvo.</li>
+                        <li class="py-2 text-muted">Nenhum endereço salvo.</li>
                     @endforelse
                 </ul>
             </section>
@@ -70,7 +70,7 @@
                         @forelse ($orders as $order)
                             <tr wire:key="o-{{ $order->id }}">
                                 <td>@can('orders.view')<a href="{{ route('orders.show', $order) }}" class="font-medium hover:underline" wire:navigate>#{{ $order->number }}</a>@else #{{ $order->number }} @endcan</td>
-                                <td class="text-stone-500">{{ $order->created_at->timezone($tz)->format('d/m/Y H:i') }} · {{ $order->fulfillment->label() }}</td>
+                                <td class="text-muted">{{ $order->created_at->timezone($tz)->format('d/m/Y H:i') }} · {{ $order->fulfillment->label() }}</td>
                                 <td>{{ $order->status->label() }}</td>
                                 <td class="text-right whitespace-nowrap">{{ $order->total_cents->format() }}</td>
                             </tr>
@@ -84,7 +84,7 @@
 
             <section class="card card-body">
                 <h2 class="section-title">Exclusão de dados (LGPD)</h2>
-                <p class="mt-1 text-sm text-stone-600">Apaga nome, telefone, e-mail, endereços e observações do cliente e dos pedidos dele. Os pedidos continuam no histórico financeiro, sem identificação. Não dá para desfazer.</p>
+                <p class="mt-1 text-sm text-muted">Apaga nome, telefone, e-mail, endereços e observações do cliente e dos pedidos dele. Os pedidos continuam no histórico financeiro, sem identificação. Não dá para desfazer.</p>
                 <button type="button" wire:click="anonymize" wire:confirm="Apagar os dados pessoais de {{ $customer->name }}? Não dá para desfazer." class="btn-danger mt-3">Apagar dados pessoais</button>
             </section>
         </div>

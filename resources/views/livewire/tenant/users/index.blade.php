@@ -29,23 +29,23 @@
                 @forelse ($users as $user)
                     <tr wire:key="user-{{ $user->id }}">
                         <td>
-                            <p class="font-medium text-stone-900">{{ $user->name }}</p>
-                            <p class="text-xs text-stone-500">{{ $user->email }}</p>
+                            <p class="font-medium text-ink">{{ $user->name }}</p>
+                            <p class="text-xs text-muted">{{ $user->email }}</p>
                         </td>
                         <td>
                             <div class="flex flex-wrap gap-1">
                                 @foreach ($user->roles as $role)
-                                    <span @class(['badge', 'bg-brand-100 text-brand-700' => $role->is_owner, 'bg-stone-100 text-stone-700' => ! $role->is_owner])>{{ $role->name }}</span>
+                                    <span @class(['badge', 'bg-primary-tint text-ink' => $role->is_owner, 'bg-surface text-ink' => ! $role->is_owner])>{{ $role->name }}</span>
                                 @endforeach
                                 @unless ($user->is_active)
-                                    <span class="badge bg-red-100 text-red-700">Desativado</span>
+                                    <span class="badge bg-accent-tint text-accent-deep">Desativado</span>
                                 @endunless
                                 @if (! $user->password)
-                                    <span class="badge bg-amber-100 text-amber-800">Convite pendente</span>
+                                    <span class="badge bg-primary-tint text-warning-ink">Convite pendente</span>
                                 @endif
                             </div>
                         </td>
-                        <td class="text-stone-500">{{ $user->last_login_at?->timezone('America/Sao_Paulo')->format('d/m/Y H:i') ?? '—' }}</td>
+                        <td class="text-muted">{{ $user->last_login_at?->timezone('America/Sao_Paulo')->format('d/m/Y H:i') ?? '—' }}</td>
                         <td class="text-right whitespace-nowrap">
                             @can('users.manage')
                                 @if (! $user->password && $user->is_active)

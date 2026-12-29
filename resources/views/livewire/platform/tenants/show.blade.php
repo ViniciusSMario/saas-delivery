@@ -50,7 +50,7 @@
                     <p class="hint">Recebe a confirmação, as faturas e os avisos da plataforma. {{ $tenant->email_verified_at ? '' : 'Ao trocar, o link de confirmação vai para o endereço novo.' }}</p>
                 </div>
             </div>
-            <p class="text-xs text-stone-500">O login do dono no painel não muda: ele troca o próprio e-mail em Minha conta.</p>
+            <p class="text-xs text-muted">O login do dono no painel não muda: ele troca o próprio e-mail em Minha conta.</p>
             <div class="flex justify-end gap-2">
                 <button type="button" wire:click="$set('editing', false)" class="btn-secondary">Cancelar</button>
                 <button type="submit" class="btn-primary"><x-icon name="check" class="size-4" /> Salvar</button>
@@ -75,7 +75,7 @@
                 <dt class="stat-label">Domínios</dt>
                 <dd class="mt-1">
                     @forelse ($tenant->domains as $domain)
-                        <a href="http://{{ $domain->domain }}{{ $port ? ':'.$port : '' }}" target="_blank" class="mr-3 font-medium text-brand-700 hover:underline">{{ $domain->domain }}</a>
+                        <a href="http://{{ $domain->domain }}{{ $port ? ':'.$port : '' }}" target="_blank" class="mr-3 font-medium text-accent hover:underline">{{ $domain->domain }}</a>
                     @empty
                         —
                     @endforelse
@@ -89,7 +89,7 @@
         <section class="card overflow-hidden">
             <div class="card-header">
                 <h2 class="section-title">Como está indo</h2>
-                <span class="text-xs text-stone-500">Lido {{ $activity->collected_at->diffInSeconds(now()) < 60 ? 'agora há pouco' : $activity->collected_at->diffForHumans() }}</span>
+                <span class="text-xs text-muted">Lido {{ $activity->collected_at->diffInSeconds(now()) < 60 ? 'agora há pouco' : $activity->collected_at->diffForHumans() }}</span>
             </div>
             <div class="grid gap-4 p-5 text-sm sm:grid-cols-3 sm:p-6 lg:grid-cols-6">
                 <div><p class="stat-label">Pedidos (30 dias)</p><p class="mt-1 text-lg font-bold tabular-nums">{{ number_format($activity->orders_30d, 0, ',', '.') }}</p></div>
@@ -100,18 +100,18 @@
                 <div><p class="stat-label">Usuários ativos</p><p class="mt-1 font-medium tabular-nums">{{ $activity->active_users }}</p></div>
             </div>
             @if ($steps)
-                <div class="border-t border-stone-100 px-5 py-4 sm:px-6">
+                <div class="border-t border-line px-5 py-4 sm:px-6">
                     <div class="flex items-center justify-between gap-3">
-                        <p class="text-sm font-semibold text-stone-800">Primeiros passos: {{ $activity->onboarding_done }} de {{ $activity->onboarding_total }}</p>
+                        <p class="text-sm font-semibold text-ink">Primeiros passos: {{ $activity->onboarding_done }} de {{ $activity->onboarding_total }}</p>
                         @include('livewire.platform.partials.onboarding-bar', ['activity' => $activity])
                     </div>
                     <ul class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                         @foreach ($steps as $step)
-                            <li @class(['flex items-start gap-2 rounded-xl border px-3 py-2 text-sm', 'border-emerald-200 bg-emerald-50/60' => $step['done'], 'border-stone-200 bg-stone-50' => $step['skipped'], 'border-amber-200 bg-amber-50/60' => ! $step['done'] && ! $step['skipped']])>
-                                <x-icon :name="$step['done'] ? 'check' : ($step['skipped'] ? 'minus' : 'clock')" @class(['mt-0.5 size-4 shrink-0', 'text-emerald-600' => $step['done'], 'text-stone-400' => $step['skipped'], 'text-amber-600' => ! $step['done'] && ! $step['skipped']]) />
+                            <li @class(['flex items-start gap-2 rounded-xl border px-3 py-2 text-sm', 'border-success bg-success-tint' => $step['done'], 'border-line bg-surface' => $step['skipped'], 'border-primary bg-primary-tint ring-1 ring-primary' => ! $step['done'] && ! $step['skipped']])>
+                                <x-icon :name="$step['done'] ? 'check' : ($step['skipped'] ? 'minus' : 'clock')" @class(['mt-0.5 size-4 shrink-0', 'text-success-ink' => $step['done'], 'text-muted' => $step['skipped'], 'text-warning-ink' => ! $step['done'] && ! $step['skipped']]) />
                                 <span class="min-w-0">
-                                    <span class="block font-medium text-stone-900">{{ $step['title'] }}</span>
-                                    <span class="block text-xs text-stone-500">{{ $step['done'] ? 'Feito' : ($step['skipped'] ? 'Pulado' : 'Falta') }}{{ $step['optional'] ? ' · opcional' : '' }}</span>
+                                    <span class="block font-medium text-ink">{{ $step['title'] }}</span>
+                                    <span class="block text-xs text-muted">{{ $step['done'] ? 'Feito' : ($step['skipped'] ? 'Pulado' : 'Falta') }}{{ $step['optional'] ? ' · opcional' : '' }}</span>
                                 </span>
                             </li>
                         @endforeach
@@ -127,7 +127,7 @@
             <section class="card card-body">
                 <h2 class="section-title">Situação</h2>
                 @if ($tenant->status === TenantStatus::Active)
-                    <p class="mt-1 text-sm text-stone-500">Suspender bloqueia o app e o cardápio; nenhum dado é apagado.</p>
+                    <p class="mt-1 text-sm text-muted">Suspender bloqueia o app e o cardápio; nenhum dado é apagado.</p>
                     <div class="mt-4 flex flex-wrap items-end gap-3">
                         <div class="min-w-64 flex-1">
                             <label for="reason" class="label">Motivo (opcional)</label>
@@ -136,7 +136,7 @@
                         <button type="button" wire:click="suspend" wire:confirm="Suspender {{ $tenant->name }}?" class="btn-danger">Suspender</button>
                     </div>
                 @else
-                    <p class="mt-1 text-sm text-stone-500">
+                    <p class="mt-1 text-sm text-muted">
                         Suspenso desde {{ $tenant->suspended_at?->timezone($tz)->format('d/m/Y H:i') }}{{ $tenant->suspension_reason === 'billing' ? ' por falta de pagamento (reativa sozinho quando a fatura for paga)' : '' }}.
                     </p>
                     <button type="button" wire:click="reactivate" wire:confirm="Reativar {{ $tenant->name }}?" class="btn-primary mt-4">Reativar</button>
@@ -150,8 +150,8 @@
         <section class="card overflow-hidden">
             <div class="card-header">
                 <div>
-                    <h2 class="section-title flex items-center gap-2"><x-icon name="shield" class="size-5 text-violet-600" /> Entrar como suporte</h2>
-                    <p class="text-xs text-stone-500">Abre o sistema do estabelecimento logado como o usuário escolhido. O acesso, o motivo e cada ação ficam na auditoria dele e aqui.</p>
+                    <h2 class="section-title flex items-center gap-2"><x-icon name="shield" class="size-5 text-ink" /> Entrar como suporte</h2>
+                    <p class="text-xs text-muted">Abre o sistema do estabelecimento logado como o usuário escolhido. O acesso, o motivo e cada ação ficam na auditoria dele e aqui.</p>
                 </div>
             </div>
             <form wire:submit="impersonate" class="flex flex-wrap items-end gap-3 p-5 sm:px-6">
@@ -170,23 +170,23 @@
                     <input wire:model="supportReason" id="supportReason" type="text" class="input" placeholder="Ex.: chamado #123, ajuda para montar o cardápio" maxlength="300">
                     @error('supportReason') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
-                <button type="submit" class="btn bg-violet-700 text-white hover:bg-violet-800"><x-icon name="external" class="size-4" /> Entrar</button>
+                <button type="submit" class="btn bg-night-1 text-white hover:bg-night-1"><x-icon name="external" class="size-4" /> Entrar</button>
             </form>
             @if ($supportAccesses->isNotEmpty())
-                <div class="overflow-x-auto border-t border-stone-100">
+                <div class="overflow-x-auto border-t border-line">
                     <table class="table table-cards">
                         <thead><tr><th>Quando</th><th>Equipe</th><th>Como</th><th>Motivo</th><th>Duração</th></tr></thead>
                         <tbody>
                             @foreach ($supportAccesses as $access)
                                 <tr>
-                                    <td class="whitespace-nowrap text-stone-500">{{ $access->created_at->timezone($tz)->format('d/m H:i') }}</td>
+                                    <td class="whitespace-nowrap text-muted">{{ $access->created_at->timezone($tz)->format('d/m H:i') }}</td>
                                     <td>{{ $access->platform_email }}</td>
                                     <td>{{ $access->tenant_user_name }}</td>
-                                    <td class="max-w-xs truncate text-stone-600" title="{{ $access->reason }}">{{ $access->reason }}</td>
-                                    <td class="whitespace-nowrap text-stone-500">
+                                    <td class="max-w-xs truncate text-muted" title="{{ $access->reason }}">{{ $access->reason }}</td>
+                                    <td class="whitespace-nowrap text-muted">
                                         @if (! $access->used_at) <span class="badge-gray">link não usado</span>
                                         @elseif ($access->ended_at) {{ $access->used_at->diffForHumans($access->ended_at, true) }}
-                                        @else <span class="badge-violet">em andamento</span> @endif
+                                        @else <span class="badge-outline">em andamento</span> @endif
                                     </td>
                                 </tr>
                             @endforeach
@@ -200,12 +200,12 @@
     {{-- Assinatura --}}
     @php
         $subLabels = \App\Platform\Billing\Portal::STATUS_LABELS;
-        $subBadges = ['trialing' => 'badge-blue', 'active' => 'badge-green', 'past_due' => 'badge-red', 'canceled' => 'badge-gray'];
+        $subBadges = ['trialing' => 'badge-info', 'active' => 'badge-green', 'past_due' => 'badge-red', 'canceled' => 'badge-gray'];
     @endphp
     <section class="card overflow-hidden">
         <div class="card-header">
             <h2 class="section-title">Assinatura</h2>
-            <span class="{{ $subBadges[$tenant->subscription_status] ?? 'badge-violet' }}">{{ $subLabels[$tenant->subscription_status] ?? 'Cortesia (sem cobrança)' }}</span>
+            <span class="{{ $subBadges[$tenant->subscription_status] ?? 'badge-outline' }}">{{ $subLabels[$tenant->subscription_status] ?? 'Cortesia (sem cobrança)' }}</span>
         </div>
         <div class="grid gap-4 p-5 text-sm sm:grid-cols-4 sm:p-6">
             <div><p class="stat-label">Teste até</p><p class="mt-1 font-medium">{{ $tenant->trial_ends_at?->timezone($tz)->format('d/m/Y') ?? '—' }}</p></div>
@@ -214,14 +214,14 @@
             <div><p class="stat-label">Assinatura no gateway</p><p class="mt-1 truncate font-mono text-xs">{{ $tenant->billing_subscription_id ?? '—' }}</p></div>
         </div>
         @if ($invoices->isNotEmpty())
-            <div class="overflow-x-auto border-t border-stone-100">
+            <div class="overflow-x-auto border-t border-line">
                 <table class="table table-cards">
                     <thead><tr><th>Vencimento</th><th>Descrição</th><th>Situação</th><th class="text-right">Valor</th></tr></thead>
                     <tbody>
                         @foreach ($invoices as $invoice)
                             <tr>
                                 <td class="whitespace-nowrap">{{ $invoice->due_date->format('d/m/Y') }}</td>
-                                <td class="text-stone-600">{{ $invoice->description }}</td>
+                                <td class="text-muted">{{ $invoice->description }}</td>
                                 <td><span class="{{ $invoice->statusBadge() }}">{{ $invoice->statusLabel() }}</span></td>
                                 <td class="text-right font-semibold tabular-nums">{{ $invoice->amount()->format() }}</td>
                             </tr>
@@ -232,7 +232,7 @@
         @endif
         @can('platform.manage-tenants')
             @if ($operable)
-                <div class="flex flex-wrap items-end gap-3 border-t border-stone-100 bg-stone-50/60 p-5 sm:px-6">
+                <div class="flex flex-wrap items-end gap-3 border-t border-line bg-surface p-5 sm:px-6">
                     <div>
                         <label for="planId" class="label">Plano</label>
                         <div class="flex gap-2">
@@ -259,7 +259,7 @@
         <div class="card-header">
             <div>
                 <h2 class="section-title">Backups</h2>
-                <p class="text-xs text-stone-500">Diário às 03:00. Ficam {{ config('platform.backups.keep_daily') }} diários, o de domingo das últimas {{ config('platform.backups.keep_weekly') }} semanas e os demais por {{ config('platform.backups.keep_other_days') }} dias.</p>
+                <p class="text-xs text-muted">Diário às 03:00. Ficam {{ config('platform.backups.keep_daily') }} diários, o de domingo das últimas {{ config('platform.backups.keep_weekly') }} semanas e os demais por {{ config('platform.backups.keep_other_days') }} dias.</p>
             </div>
             @can('platform.manage-tenants')
                 @if ($operable)
@@ -278,15 +278,15 @@
                     @forelse ($backups as $backup)
                         <tr wire:key="backup-{{ $backup->id }}">
                             <td class="whitespace-nowrap">{{ $backup->created_at->timezone($tz)->format('d/m/Y H:i') }}</td>
-                            <td><span @class(['badge-gray' => $backup->kind === 'daily', 'badge-blue' => $backup->kind === 'manual', 'badge-amber' => $backup->kind === 'pre_restore', 'badge-violet' => $backup->kind === 'final'])>{{ $backup->kindLabel() }}</span></td>
+                            <td><span @class(['badge-gray' => $backup->kind === 'daily', 'badge-info' => $backup->kind === 'manual', 'badge-amber' => $backup->kind === 'pre_restore', 'badge-outline' => $backup->kind === 'final'])>{{ $backup->kindLabel() }}</span></td>
                             <td>
                                 @if ($backup->status === 'done') <span class="badge-green">Concluído</span>
-                                    @if ($backup->offsite_at)<span class="badge-blue ml-1" title="Cópia fora do servidor em {{ $backup->offsite_at->timezone($tz)->format('d/m H:i') }}">no bucket</span>@endif
+                                    @if ($backup->offsite_at)<span class="badge-info ml-1" title="Cópia fora do servidor em {{ $backup->offsite_at->timezone($tz)->format('d/m H:i') }}">no bucket</span>@endif
                                 @elseif ($backup->status === 'running') <span class="badge-amber">Em andamento</span>
                                 @else <span class="badge-red" title="{{ $backup->error }}">Falhou</span> @endif
                             </td>
                             <td class="text-right whitespace-nowrap tabular-nums">{{ $backup->status === 'done' ? $backup->humanSize() : '—' }}</td>
-                            <td class="text-xs text-stone-500">{{ $backup->created_by ?? 'agendado' }}</td>
+                            <td class="text-xs text-muted">{{ $backup->created_by ?? 'agendado' }}</td>
                             <td class="text-right whitespace-nowrap">
                                 @can('platform.manage-tenants')
                                     @if ($backup->status === 'done')
@@ -294,7 +294,7 @@
                                         @if ($operable)
                                             <button type="button" wire:click="restore({{ $backup->id }})"
                                                     wire:confirm="Restaurar {{ $tenant->name }} para {{ $backup->created_at->timezone($tz)->format('d/m/Y H:i') }}? O app fica em manutenção por alguns instantes e o estado atual vira um backup &quot;antes da restauração&quot;."
-                                                    class="btn-ghost btn-sm text-amber-700 hover:bg-amber-50"><x-icon name="refresh" class="size-4" /> Restaurar</button>
+                                                    class="btn-ghost btn-sm text-warning-ink hover:bg-primary-tint"><x-icon name="refresh" class="size-4" /> Restaurar</button>
                                         @endif
                                     @endif
                                 @endcan
@@ -311,10 +311,10 @@
     {{-- Exclusão --}}
     @can('platform.manage-tenants')
         @if ($operable)
-            <section class="card border-red-200">
-                <div class="card-header border-red-100 bg-red-50/50"><h2 class="section-title text-red-800">Excluir estabelecimento</h2></div>
+            <section class="card border-accent">
+                <div class="card-header border-line bg-accent-tint"><h2 class="section-title text-accent-deep">Excluir estabelecimento</h2></div>
                 <div class="space-y-3 p-5 sm:p-6">
-                    <p class="text-sm text-stone-600">
+                    <p class="text-sm text-muted">
                         O acesso é bloqueado na hora e o dono recebe um e-mail. Os dados são apagados de vez em {{ config('platform.deletion_grace_days') }} dias (com um backup final);
                         até lá dá para cancelar.
                     </p>
@@ -347,10 +347,10 @@
                 <tbody>
                     @foreach ($events as $event)
                         <tr wire:key="event-{{ $event->id }}">
-                            <td class="whitespace-nowrap text-stone-500">{{ $event->created_at->timezone($tz)->format('d/m/Y H:i') }}</td>
+                            <td class="whitespace-nowrap text-muted">{{ $event->created_at->timezone($tz)->format('d/m/Y H:i') }}</td>
                             <td class="font-medium">{{ \App\Platform\Models\PlatformAuditLog::LABELS[$event->type] ?? $event->type }}</td>
                             <td>{{ $event->actor ?? '—' }}</td>
-                            <td class="max-w-md truncate text-xs text-stone-500">{{ $event->payload ? json_encode($event->payload, JSON_UNESCAPED_UNICODE) : '' }}</td>
+                            <td class="max-w-md truncate text-xs text-muted">{{ $event->payload ? json_encode($event->payload, JSON_UNESCAPED_UNICODE) : '' }}</td>
                         </tr>
                     @endforeach
                 </tbody>

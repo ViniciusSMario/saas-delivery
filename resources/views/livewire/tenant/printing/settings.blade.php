@@ -18,20 +18,20 @@
                                         <p class="font-semibold">{{ $station->name }}</p>
                                         <p class="mt-0.5 flex flex-wrap gap-1">
                                             @if ($station->is_default)<span class="badge-brand">padrão</span>@endif
-                                            @if ($station->prints_full_order)<span class="badge-blue">pedido completo</span>@endif
+                                            @if ($station->prints_full_order)<span class="badge-info">pedido completo</span>@endif
                                             @unless ($station->is_active)<span class="badge-gray">inativo</span>@endunless
                                             <span class="badge-gray">{{ $station->categories_count }} categoria(s)</span>
                                         </p>
                                     </td>
-                                    <td class="text-stone-600">
+                                    <td class="text-muted">
                                         {{ $station->isNetwork() ? 'Rede · '.$station->host.':'.$station->port : 'Estação no navegador' }}
                                         @if ($station->pending_count)<span class="badge-amber ml-1">{{ $station->pending_count }} na fila</span>@endif
                                     </td>
-                                    <td class="whitespace-nowrap text-stone-600">{{ $station->columns === 32 ? '58 mm' : '80 mm' }}{{ $station->copies > 1 ? ' · '.$station->copies.' vias' : '' }}</td>
+                                    <td class="whitespace-nowrap text-muted">{{ $station->columns === 32 ? '58 mm' : '80 mm' }}{{ $station->copies > 1 ? ' · '.$station->copies.' vias' : '' }}</td>
                                     <td class="text-right whitespace-nowrap">
                                         <button type="button" wire:click="test({{ $station->id }})" class="btn-ghost btn-sm"><x-icon name="printer" class="size-4" /> Testar</button>
                                         <button type="button" wire:click="edit({{ $station->id }})" class="btn-icon btn-ghost size-8" title="Editar"><x-icon name="edit" class="size-4" /></button>
-                                        <button type="button" wire:click="delete({{ $station->id }})" wire:confirm="Excluir o setor {{ $station->name }}? As categorias dele passam para o setor padrão." class="btn-icon btn-ghost size-8 text-red-600 hover:bg-red-50" title="Excluir"><x-icon name="trash" class="size-4" /></button>
+                                        <button type="button" wire:click="delete({{ $station->id }})" wire:confirm="Excluir o setor {{ $station->name }}? As categorias dele passam para o setor padrão." class="btn-icon btn-ghost size-8 text-accent hover:bg-accent-tint" title="Excluir"><x-icon name="trash" class="size-4" /></button>
                                     </td>
                                 </tr>
                             @empty
@@ -48,10 +48,10 @@
                     <div class="card-header">
                         <div>
                             <h2 class="section-title">Onde sai cada categoria</h2>
-                            <p class="text-xs text-stone-500">Ex.: Bebidas no bar, Pizzas na cozinha. Sem setor = setor padrão.</p>
+                            <p class="text-xs text-muted">Ex.: Bebidas no bar, Pizzas na cozinha. Sem setor = setor padrão.</p>
                         </div>
                     </div>
-                    <ul class="divide-y divide-stone-100">
+                    <ul class="divide-y divide-line">
                         @forelse ($categories as $category)
                             <li class="flex items-center justify-between gap-3 px-5 py-2.5" wire:key="cat-{{ $category->id }}">
                                 <span class="font-medium">{{ $category->name }}</span>
@@ -95,13 +95,13 @@
             <div>
                 <label class="label">Como imprime</label>
                 <div class="grid gap-2">
-                    <label @class(['flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3', 'border-brand-600 bg-brand-50' => $mode === 'browser', 'border-stone-200' => $mode !== 'browser'])>
-                        <input type="radio" wire:model.live="mode" value="browser" class="mt-1 accent-brand-600">
-                        <span><span class="block text-sm font-semibold">Estação no navegador</span><span class="text-xs text-stone-500">Um computador com a impressora deixa a “estação de impressão” aberta. Funciona com qualquer impressora.</span></span>
+                    <label @class(['flex cursor-pointer items-start gap-3 rounded-xl border-[1.5px] p-3', 'border-primary bg-primary-tint ring-1 ring-primary' => $mode === 'browser', 'border-line' => $mode !== 'browser'])>
+                        <input type="radio" wire:model.live="mode" value="browser" class="mt-1 size-4 shrink-0 accent-ink">
+                        <span><span class="block text-sm font-semibold">Estação no navegador</span><span class="text-xs text-muted">Um computador com a impressora deixa a “estação de impressão” aberta. Funciona com qualquer impressora.</span></span>
                     </label>
-                    <label @class(['flex items-start gap-3 rounded-xl border-2 p-3', 'cursor-pointer' => $networkEnabled, 'opacity-60' => ! $networkEnabled, 'border-brand-600 bg-brand-50' => $mode === 'network', 'border-stone-200' => $mode !== 'network'])>
-                        <input type="radio" wire:model.live="mode" value="network" class="mt-1 accent-brand-600" @disabled(! $networkEnabled)>
-                        <span><span class="block text-sm font-semibold">Impressora de rede (IP)</span><span class="text-xs text-stone-500">{{ $networkEnabled ? 'Envia direto para a impressora térmica na porta 9100.' : 'Disponível só com o sistema instalado na rede do restaurante.' }}</span></span>
+                    <label @class(['flex items-start gap-3 rounded-xl border-[1.5px] p-3', 'cursor-pointer' => $networkEnabled, 'bg-surface' => ! $networkEnabled, 'border-primary bg-primary-tint ring-1 ring-primary' => $mode === 'network', 'border-line' => $mode !== 'network'])>
+                        <input type="radio" wire:model.live="mode" value="network" class="mt-1 size-4 shrink-0 accent-ink" @disabled(! $networkEnabled)>
+                        <span><span class="block text-sm font-semibold">Impressora de rede (IP)</span><span class="text-xs text-muted">{{ $networkEnabled ? 'Envia direto para a impressora térmica na porta 9100.' : 'Disponível só com o sistema instalado na rede do restaurante.' }}</span></span>
                     </label>
                 </div>
                 @error('mode') <p class="field-error">{{ $message }}</p> @enderror
@@ -136,7 +136,7 @@
                     </select>
                 </div>
             </div>
-            <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="printsFullOrder" class="checkbox mt-0.5"> <span><span class="font-medium">Pedido completo, com valores</span><span class="block text-xs text-stone-500">Para expedição/caixa: conferir, embalar e cobrar (troco, endereço).</span></span></label>
+            <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="printsFullOrder" class="checkbox mt-0.5"> <span><span class="font-medium">Pedido completo, com valores</span><span class="block text-xs text-muted">Para expedição/caixa: conferir, embalar e cobrar (troco, endereço).</span></span></label>
             <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model="isDefault" class="checkbox"> Setor padrão (itens de categorias sem setor)</label>
             <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model="isActive" class="checkbox"> Ativo</label>
             <div class="flex justify-end gap-2">

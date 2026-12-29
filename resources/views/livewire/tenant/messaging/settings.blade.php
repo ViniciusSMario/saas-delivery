@@ -11,7 +11,7 @@
             <label class="flex items-center justify-between gap-4">
                 <span>
                     <span class="block font-semibold">Avisos pelo WhatsApp</span>
-                    <span class="text-sm text-stone-500">Liga os avisos para os pedidos com telefone (online, balcão e entrega).</span>
+                    <span class="text-sm text-muted">Liga os avisos para os pedidos com telefone (online, balcão e entrega).</span>
                 </span>
                 <input type="checkbox" wire:model.live="enabled" class="checkbox size-5">
             </label>
@@ -20,11 +20,11 @@
                 <p class="label">Como enviar</p>
                 <div class="grid gap-3 lg:grid-cols-3">
                     @foreach (WhatsAppSettings::PROVIDERS as $value => $label)
-                        <label @class(['flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4', 'border-brand-600 bg-brand-50' => $provider === $value, 'border-stone-200' => $provider !== $value])>
-                            <input type="radio" wire:model.live="provider" value="{{ $value }}" class="mt-1 accent-brand-600">
+                        <label @class(['flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4', 'border-primary bg-primary-tint ring-1 ring-primary' => $provider === $value, 'border-line' => $provider !== $value])>
+                            <input type="radio" wire:model.live="provider" value="{{ $value }}" class="mt-1 size-4 shrink-0 accent-ink">
                             <span>
                                 <span class="block text-sm font-semibold">{{ $label }}</span>
-                                <span class="text-xs text-stone-500">
+                                <span class="text-xs text-muted">
                                     @switch($value)
                                         @case('manual') Grátis. No pedido aparece o botão com a mensagem pronta; a equipe só toca em enviar. @break
                                         @case('evolution') Automático com o seu número, conectado por QR code. Precisa de um servidor da Evolution API. @break
@@ -85,10 +85,10 @@
             <div class="card-header">
                 <div>
                     <h2 class="section-title">Avisos</h2>
-                    <p class="text-xs text-stone-500">Use {{ implode(', ', array_keys(OrderMessages::PLACEHOLDERS)) }}.</p>
+                    <p class="text-xs text-muted">Use {{ implode(', ', array_keys(OrderMessages::PLACEHOLDERS)) }}.</p>
                 </div>
             </div>
-            <div class="divide-y divide-stone-100">
+            <div class="divide-y divide-line">
                 @foreach (WhatsAppSettings::EVENTS as $event => [$label])
                     <div class="grid gap-3 p-5 lg:grid-cols-[14rem_1fr]" wire:key="ev-{{ $event }}">
                         <label class="flex items-start gap-2">
@@ -102,7 +102,7 @@
                     </div>
                 @endforeach
             </div>
-            <div class="flex justify-end border-t border-stone-100 bg-stone-50/60 px-5 py-4">
+            <div class="flex justify-end border-t border-line bg-surface px-5 py-4">
                 <button type="submit" class="btn-primary"><x-icon name="check" class="size-4" /> Salvar</button>
             </div>
         </section>
@@ -129,10 +129,10 @@
                 <tbody>
                     @forelse ($recent as $message)
                         <tr>
-                            <td class="whitespace-nowrap text-stone-500">{{ $message->created_at->timezone('America/Sao_Paulo')->format('d/m H:i') }}</td>
+                            <td class="whitespace-nowrap text-muted">{{ $message->created_at->timezone('America/Sao_Paulo')->format('d/m H:i') }}</td>
                             <td>{{ $message->order ? '#'.$message->order->number : '—' }}</td>
                             <td>{{ WhatsAppSettings::EVENTS[$message->event][0] ?? 'Teste' }}</td>
-                            <td class="text-stone-600">{{ Customer::formatPhone($message->phone) }}</td>
+                            <td class="text-muted">{{ Customer::formatPhone($message->phone) }}</td>
                             <td>
                                 @switch($message->status)
                                     @case('sent') <span class="badge-green">Enviado</span> @break

@@ -50,13 +50,13 @@ export function confirmDialog(options) {
         root.setAttribute('role', 'alertdialog');
         root.setAttribute('aria-modal', 'true');
         root.innerHTML = `
-            <div data-backdrop class="absolute inset-0 bg-stone-950/50 opacity-0 backdrop-blur-sm transition-opacity duration-200"></div>
-            <div data-panel class="relative w-full max-w-sm translate-y-6 rounded-t-3xl bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center opacity-0 shadow-2xl transition duration-200 sm:translate-y-0 sm:scale-95 sm:rounded-3xl">
-                <span class="mx-auto flex size-14 items-center justify-center rounded-full ${tone === 'danger' ? 'bg-red-50 text-red-600' : 'bg-brand-50 text-brand-600'}">
+            <div data-backdrop class="absolute inset-0 bg-ink/50 opacity-0 transition-opacity duration-200"></div>
+            <div data-panel class="relative w-full max-w-sm translate-y-6 rounded-t-3xl bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center opacity-0 shadow-sheet transition duration-200 sm:translate-y-0 sm:scale-95 sm:rounded-3xl">
+                <span class="mx-auto flex size-14 items-center justify-center rounded-full ${tone === 'danger' ? 'bg-accent-tint text-accent' : 'bg-primary text-on-primary'}">
                     <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[tone]}</svg>
                 </span>
-                <h2 data-title class="mt-4 text-lg leading-snug font-bold text-stone-900"></h2>
-                <p data-text class="mt-2 text-sm text-stone-600"></p>
+                <h2 data-title class="mt-4 text-xl leading-snug font-black tracking-[-0.018em] text-ink"></h2>
+                <p data-text class="mt-2 text-sm text-muted"></p>
                 <div class="mt-6 grid grid-cols-2 gap-2">
                     <button type="button" data-cancel class="btn-secondary h-11 justify-center"></button>
                     <button type="button" data-confirm class="${tone === 'danger' ? 'btn-danger' : 'btn-primary'} h-11 justify-center"></button>

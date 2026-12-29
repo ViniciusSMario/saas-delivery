@@ -1,6 +1,6 @@
 <div>
     <h2 class="section-title text-lg">Entrar</h2>
-    <p class="mt-1 text-sm text-stone-500">Acesso restrito à equipe. Depois da senha, vamos pedir o código do autenticador.</p>
+    <p class="mt-1 text-sm text-muted">Acesso restrito à equipe. Depois da senha, vamos pedir o código do autenticador.</p>
 
     @if (session('status'))
         <div class="alert-success mt-4"><x-icon name="check" class="mt-0.5 size-4" /> {{ session('status') }}</div>

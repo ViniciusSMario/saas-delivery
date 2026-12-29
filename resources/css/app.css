@@ -1,43 +1,109 @@
 @import 'tailwindcss';
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../vendor/livewire/livewire/src/Features/SupportPagination/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 @source '../**/*.blade.php';
 @source '../**/*.js';
 
 /*
- * Design system do SaaS Delivery.
- * Marca: laranja-tomate (apetite, ação). Neutros: stone (quente, combina com comida).
- * As classes de componente abaixo (card, btn-*, input, badge-*, table...) são usadas
- * em todas as telas; mudar aqui muda o sistema inteiro.
+ * Design system do painel, do garçom, do entregador e do cardápio. Regras e porquês: docs/DESIGN-PAINEL.md.
+ * Amarelo é a ação principal, vermelho é oferta e urgência, o resto é neutro. Sobre o amarelo, só texto escuro.
+ * Nenhuma tela usa cor, letra ou canto fora destas variáveis: a paleta padrão do Tailwind está desligada.
  */
+@font-face {
+    font-family: 'Archivo UI';
+    src: url('../fonts/archivo-ui.woff2') format('woff2');
+    font-weight: 400 900;
+    font-display: swap;
+}
+
 @theme {
-    --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+    --font-sans: 'Archivo UI', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: var(--font-sans);
 
-    --color-brand-50: oklch(0.975 0.018 45);
-    --color-brand-100: oklch(0.945 0.045 45);
-    --color-brand-200: oklch(0.89 0.09 44);
-    --color-brand-300: oklch(0.82 0.13 42);
-    --color-brand-400: oklch(0.73 0.17 40);
-    --color-brand-500: oklch(0.665 0.195 38);
-    --color-brand-600: oklch(0.6 0.19 36);
-    --color-brand-700: oklch(0.51 0.165 34);
-    --color-brand-800: oklch(0.43 0.135 33);
-    --color-brand-900: oklch(0.36 0.105 33);
+    --color-*: initial;
+    --color-white: #ffffff;
+    --color-surface: #f4f4f5;
+    --color-surface-2: #eaeaeb;
+    --color-line: #e3e3e5;
+    --color-ink: #1a1a1a;
+    --color-muted: #5c5c5c;
+    --color-faint: #8a8a8a; /* desativado e enfeite: não passa no contraste para texto */
 
-    --shadow-card: 0 1px 2px 0 rgb(28 25 23 / 0.04), 0 1px 3px 0 rgb(28 25 23 / 0.06);
-    --shadow-float: 0 10px 30px -10px rgb(28 25 23 / 0.25), 0 4px 10px -6px rgb(28 25 23 / 0.12);
+    --color-primary: #ffc72c;
+    --color-primary-press: #e6b015;
+    --color-primary-light: #ffd75e;
+    --color-primary-tint: #fffbee; /* 8% de amarelo */
+    --color-on-primary: #1a1a1a;
+
+    --color-accent: #da291c;
+    --color-accent-press: #b71f14;
+    --color-accent-deep: #b0210e;
+    --color-accent-tint: #fceeed;
+
+    --color-success: #2b8a3e;
+    --color-success-strong: #237a36; /* fundo de texto branco */
+    --color-success-ink: #1f6a2e; /* texto */
+    --color-success-tint: #eef6f0;
+    --color-warning: #e6a700;
+    --color-warning-ink: #765f21; /* o amarelo quando vira texto */
+    --color-info: #2e6db4;
+    --color-info-tint: #eef3f9;
+
+    --color-night: #121212;
+    --color-night-1: #1c1c1e;
+    --color-night-2: #2a2a2a;
+    --color-night-muted: #a0a0a0;
+
+    --text-2xs: 0.6875rem;
+    --text-2xs--line-height: 1.3;
+    --text-xs: 0.75rem;
+    --text-xs--line-height: calc(1 / 0.75);
+    --text-sm: 0.875rem;
+    --text-sm--line-height: calc(1.25 / 0.875);
+    --text-btn: 0.9375rem;
+    --text-btn--line-height: 1.2;
+    --text-base: 1rem;
+    --text-base--line-height: 1.5;
+    --text-lg: 1.125rem;
+    --text-lg--line-height: 1.3;
+    --text-xl: 1.375rem;
+    --text-xl--line-height: 1.25;
+    --text-2xl: 1.75rem;
+    --text-2xl--line-height: 1.1;
+    --text-3xl: 2rem;
+    --text-3xl--line-height: 1.15;
+
+    --radius-sm: 6px; /* bandeirinhas */
+    --radius-md: 8px; /* chips */
+    --radius-lg: 8px;
+    --radius-xl: 12px; /* campos e opções */
+    --radius-2xl: 16px; /* cartões */
+    --radius-3xl: 20px; /* folhas que sobem de baixo */
+
+    --shadow-*: initial;
+    --shadow-lifted: 0 2px 8px rgb(0 0 0 / 0.1);
+    --shadow-order: 0 6px 16px rgb(255 199 44 / 0.4);
+    --shadow-sheet: 0 -4px 24px rgb(0 0 0 / 0.12);
 }
 
 /* Base dos botões; @utility para poder ser usada em @apply (Tailwind 4). */
 @utility btn {
-    @apply inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold whitespace-nowrap transition select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 text-btn font-extrabold whitespace-nowrap transition duration-150 select-none active:scale-[0.98] disabled:pointer-events-none disabled:border-line disabled:bg-line disabled:text-faint;
 }
 
 /* Base dos selos (badge-*). */
 @utility badge {
-    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap;
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs leading-none font-extrabold tracking-[0.02em] whitespace-nowrap uppercase;
+}
+
+/* Bandeirinha de oferta sobre a foto. */
+@utility flag {
+    @apply inline-flex items-center gap-1 rounded-sm bg-accent px-2 py-1 text-xs leading-none font-extrabold tracking-[0.02em] text-white uppercase;
+}
+
+/* Ícone num círculo. */
+@utility disc {
+    @apply flex shrink-0 items-center justify-center rounded-full bg-surface text-ink;
 }
 
 [x-cloak] {
@@ -50,15 +116,19 @@
     }
 
     body {
-        @apply bg-stone-100 text-stone-900 antialiased;
-        font-feature-settings: 'cv11', 'ss01';
+        @apply bg-white text-ink antialiased;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--color-ink);
+        outline-offset: 2px;
     }
 }
 
 @layer components {
-    /* Cartões e seções */
+    /* Cartões e seções: planos, separados pela linha. */
     .card {
-        @apply rounded-2xl border border-stone-200/80 bg-white shadow-(--shadow-card);
+        @apply rounded-2xl border border-line bg-white;
     }
 
     .card-body {
@@ -66,25 +136,48 @@
     }
 
     .card-header {
-        @apply flex items-center justify-between gap-3 border-b border-stone-100 px-5 py-4 sm:px-6;
+        @apply flex items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6;
     }
 
     .section-title {
-        @apply text-base font-semibold text-stone-900;
+        @apply text-lg font-extrabold tracking-[-0.015em] text-ink;
     }
 
     .page-title {
-        @apply text-2xl font-bold tracking-tight text-stone-900;
+        @apply text-2xl font-black tracking-[-0.013em] text-ink sm:text-3xl;
     }
 
     /* Formulários */
     .label {
-        @apply mb-1.5 block text-sm font-medium text-stone-700;
+        @apply mb-1.5 block text-sm font-bold text-ink;
     }
 
     /* 16px no celular: abaixo disso o iPhone dá zoom ao tocar no campo. */
     .input {
-        @apply block min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-base text-stone-900 sm:text-sm shadow-xs transition placeholder:text-stone-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none disabled:bg-stone-100 disabled:text-stone-500;
+        @apply block min-h-13 w-full rounded-xl border-[1.5px] border-transparent bg-surface px-4 py-2 text-base text-ink transition duration-150 placeholder:text-muted placeholder:opacity-100 hover:bg-surface-2 focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none disabled:bg-surface-2 disabled:text-faint sm:min-h-11 sm:text-btn;
+    }
+
+    .input[type='search'] {
+        @apply rounded-full;
+
+        &::-webkit-search-cancel-button {
+            @apply size-4 cursor-pointer appearance-none bg-ink;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M5 5l14 14M19 5 5 19'/%3E%3C/svg%3E") center / contain no-repeat;
+        }
+    }
+
+    /* Data em celular estreito: sem folga dos lados, o ano cabe inteiro. */
+    .input[type='date'] {
+        @apply px-2.5 sm:px-4;
+
+        &::-webkit-calendar-picker-indicator {
+            @apply m-0 p-0;
+        }
+    }
+
+    /* Campo com erro: a mensagem vem logo depois dele. */
+    .input:has(~ .field-error) {
+        @apply border-accent;
     }
 
     select.input {
@@ -92,143 +185,172 @@
     }
 
     .checkbox {
-        @apply size-4 rounded border-stone-300 accent-brand-600;
+        @apply size-5 shrink-0 accent-primary;
     }
 
     .field-error {
-        @apply mt-1.5 text-sm font-medium text-red-600;
+        @apply mt-1.5 text-sm font-semibold text-accent;
     }
 
     .hint {
-        @apply mt-1.5 text-xs text-stone-500;
+        @apply mt-1.5 text-xs text-muted;
     }
 
     /* Botões */
     .btn-primary {
-        @apply btn bg-brand-600 text-white shadow-sm hover:bg-brand-700 focus-visible:ring-brand-500;
+        @apply btn bg-primary text-on-primary hover:bg-primary-light active:bg-primary-press;
     }
 
     .btn-secondary {
-        @apply btn border border-stone-300 bg-white text-stone-700 shadow-xs hover:border-stone-400 hover:bg-stone-50 focus-visible:ring-stone-300;
+        @apply btn border-[1.5px] border-ink bg-transparent px-5 text-sm font-bold text-ink hover:bg-surface active:bg-surface-2 disabled:bg-transparent;
     }
 
     .btn-ghost {
-        @apply btn text-stone-600 hover:bg-stone-100 hover:text-stone-900 focus-visible:ring-stone-300;
+        @apply btn px-4 text-sm font-bold text-ink hover:bg-surface active:bg-surface-2 disabled:bg-transparent;
     }
 
     .btn-danger {
-        @apply btn bg-red-600 text-white shadow-sm hover:bg-red-700 focus-visible:ring-red-500;
+        @apply btn bg-accent text-white hover:bg-accent-press active:bg-accent-press;
     }
 
     .btn-success {
-        @apply btn bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 focus-visible:ring-emerald-500;
+        @apply btn bg-success-strong text-white hover:bg-success-ink active:bg-success-ink;
     }
 
     .btn-sm {
-        @apply h-8 rounded-lg px-3 text-xs;
+        @apply h-9 px-4 text-sm;
     }
 
     .btn-lg {
-        @apply h-12 rounded-2xl px-6 text-base;
+        @apply h-13 px-7 text-base;
     }
 
     /* Toque com o polegar: botão principal das telas de garçom e entregador. */
     .btn-xl {
-        @apply h-14 w-full rounded-2xl px-4 text-base font-bold sm:px-6;
+        @apply h-14 w-full px-5 text-base font-extrabold sm:px-7;
     }
 
     .btn-icon {
-        @apply btn size-10 px-0;
+        @apply btn size-10 bg-surface px-0 hover:bg-surface-2;
     }
 
     .btn-link {
-        @apply text-sm font-semibold text-brand-700 hover:text-brand-800 hover:underline;
+        @apply text-sm font-extrabold text-accent hover:underline active:opacity-60;
+    }
+
+    /* Dentro de tabela a ação é neutra; só excluir fica vermelho. */
+    .table .btn-link {
+        @apply text-ink;
+    }
+
+    .file-input {
+        @apply block w-full max-w-md cursor-pointer text-sm text-muted file:mr-3 file:h-10 file:cursor-pointer file:rounded-full file:border-[1.5px] file:border-solid file:border-ink file:bg-transparent file:px-5 file:text-sm file:font-bold file:text-ink hover:file:bg-surface;
     }
 
     /* Selos */
-    .badge-gray { @apply badge bg-stone-100 text-stone-700; }
-    .badge-brand { @apply badge bg-brand-100 text-brand-800; }
-    .badge-green { @apply badge bg-emerald-100 text-emerald-800; }
-    .badge-amber { @apply badge bg-amber-100 text-amber-800; }
-    .badge-red { @apply badge bg-red-100 text-red-700; }
-    .badge-blue { @apply badge bg-sky-100 text-sky-800; }
-    .badge-violet { @apply badge bg-violet-100 text-violet-800; }
+    .badge-gray { @apply badge bg-surface-2 text-ink; }
+    .badge-brand { @apply badge bg-primary text-on-primary; }
+    .badge-green { @apply badge bg-success-tint text-success-ink; }
+    .badge-amber { @apply badge bg-primary-tint text-warning-ink inset-ring inset-ring-primary; }
+    .badge-red { @apply badge bg-accent text-white; }
+    .badge-info { @apply badge bg-info-tint text-info; }
+    .badge-outline { @apply badge text-ink inset-ring inset-ring-ink; }
 
     /* Tabelas */
     .table {
-        @apply min-w-full text-sm;
-    }
-
-    .table thead {
-        @apply bg-stone-50/80;
+        @apply min-w-full text-sm tabular-nums;
     }
 
     .table th {
-        @apply border-b border-stone-200 px-4 py-3 text-left text-xs font-semibold tracking-wide text-stone-500 uppercase first:pl-5 last:pr-5;
+        @apply border-b border-line px-4 py-3 text-left text-xs font-bold text-muted first:pl-5 last:pr-5;
     }
 
     .table td {
-        @apply px-4 py-3.5 align-middle text-stone-700 first:pl-5 last:pr-5;
+        @apply px-4 py-3.5 align-middle text-ink first:pl-5 last:pr-5;
+    }
+
+    .table td.text-right {
+        @apply whitespace-nowrap;
     }
 
     .table tbody tr {
-        @apply transition-colors hover:bg-stone-50/70;
+        @apply transition-colors hover:bg-surface;
     }
 
     .table tbody tr + tr td {
-        @apply border-t border-stone-100;
+        @apply border-t border-line;
+    }
+
+    /* Item desligado, cancelado ou esgotado: apaga a foto e tira a força do texto, que continua legível. */
+    .dim,
+    .dim :is(td, p, h3, span, strong):not([class*='badge']) {
+        @apply text-muted!;
+    }
+
+    .dim img {
+        @apply opacity-60 grayscale;
     }
 
     /* Avisos */
     .alert-success {
-        @apply flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800;
+        @apply flex items-start gap-2 rounded-xl bg-success-tint px-4 py-3 text-sm font-medium text-success-ink;
     }
 
     .alert-error {
-        @apply flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800;
+        @apply flex items-start gap-2 rounded-xl bg-accent-tint px-4 py-3 text-sm font-medium text-accent-deep;
     }
 
     .alert-warning {
-        @apply flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900;
+        @apply flex items-start gap-2 rounded-xl border-[1.5px] border-primary bg-primary-tint px-4 py-3 text-sm font-medium text-ink;
     }
 
     /* Abas e chips */
     .tab {
-        @apply -mb-px border-b-2 border-transparent px-3 py-2.5 text-sm font-semibold text-stone-500 transition hover:text-stone-800;
+        @apply -mb-px border-b-3 border-transparent px-3 py-2.5 text-sm font-bold text-muted transition duration-150 hover:text-ink;
     }
 
     .tab-active {
-        @apply border-brand-600 text-brand-700;
+        @apply border-primary font-extrabold text-ink;
     }
 
     .chip {
-        @apply inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-4 text-sm font-medium whitespace-nowrap text-stone-700 transition hover:border-stone-300;
+        @apply inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md bg-surface px-4 text-sm font-bold whitespace-nowrap text-ink transition duration-150 hover:bg-surface-2;
     }
 
     .chip-active {
-        @apply border-stone-900 bg-stone-900 text-white hover:border-stone-900;
+        @apply bg-primary font-extrabold text-on-primary hover:bg-primary;
     }
 
-    /* Seletor segmentado (abas grandes no celular) */
+    /* Escolha entre poucas opções lado a lado: a ativa ganha o contorno amarelo. */
     .segmented {
-        @apply grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-stone-200/70 p-1;
+        @apply grid auto-cols-fr grid-flow-col gap-2;
     }
 
     .segment {
-        @apply flex h-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-stone-600 transition;
+        @apply flex min-h-12 items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-line px-2 text-sm font-bold text-ink transition duration-150 hover:bg-surface;
     }
 
     .segment-active {
-        @apply bg-white text-stone-900 shadow-sm;
+        @apply border-primary bg-primary-tint font-extrabold ring-1 ring-primary hover:bg-primary-tint;
     }
 
     /* Indicadores */
     .stat-label {
-        @apply text-xs font-semibold tracking-wide text-stone-500 uppercase;
+        @apply text-xs font-bold tracking-[0.02em] text-muted uppercase;
     }
 
     .stat-value {
-        @apply mt-1 text-2xl font-bold tracking-tight text-stone-900 tabular-nums;
+        @apply mt-1 text-2xl font-black tracking-[-0.018em] text-ink tabular-nums;
+    }
+
+    /* Barra de proporção (vendas por canal, limites, primeiros passos). */
+    .meter {
+        @apply h-2 overflow-hidden rounded-full bg-line;
+    }
+
+    .meter > * {
+        @apply h-full rounded-full;
+        background: linear-gradient(90deg, var(--color-primary), var(--color-primary-light));
     }
 
     /* No cartão estreito o valor diminui em vez de ser cortado. */
@@ -238,6 +360,12 @@
         .stat-value {
             font-size: clamp(1rem, 14cqi, var(--text-2xl));
             line-height: 2rem;
+        }
+
+        .stat-hero {
+            font-size: clamp(1.5rem, 15cqi, 2.75rem);
+            line-height: 1.1;
+            color: var(--color-primary);
         }
     }
 }
@@ -301,7 +429,7 @@
     }
 
     .table-cards tbody tr + tr {
-        border-top: 1px solid var(--color-stone-100);
+        border-top: 1px solid var(--color-line);
     }
 
     .table.table-cards td {
@@ -324,7 +452,7 @@
         font-size: 0.75rem;
         line-height: 1.25rem;
         font-weight: 500;
-        color: var(--color-stone-500);
+        color: var(--color-muted);
         text-overflow: ellipsis;
         white-space: nowrap;
     }
@@ -363,7 +491,7 @@
 
 /* Tecla de atalho ao lado do botão: só com teclado/mouse (no celular não faz sentido). */
 .kbd {
-    @apply hidden min-w-5 items-center justify-center rounded-md border border-current/25 px-1 font-sans text-[11px] leading-[1.15rem] font-semibold opacity-75;
+    @apply hidden min-w-5 items-center justify-center rounded-md border border-current/30 px-1 font-sans text-2xs leading-[1.15rem] font-bold;
 }
 
 @media (pointer: fine) {

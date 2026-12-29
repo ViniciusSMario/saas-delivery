@@ -1,7 +1,7 @@
 <form wire:submit="save" class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <a href="{{ route('menu.products.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-stone-500 hover:text-stone-800" wire:navigate><x-icon name="chevron-left" class="size-4" /> Produtos</a>
+            <a href="{{ route('menu.products.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Produtos</a>
             <h1 class="page-title mt-1">{{ $productId ? 'Editar produto' : 'Novo produto' }}</h1>
         </div>
         <button type="submit" class="btn-primary" wire:loading.attr="disabled"><x-icon name="check" class="size-4" /> Salvar</button>
@@ -51,14 +51,14 @@
         <div class="mt-4 flex flex-wrap gap-3">
             @foreach ($images as $image)
                 <div wire:key="img-{{ $image->id }}" class="relative w-28">
-                    <img src="{{ route('menu.images.show', $image) }}" alt="" class="aspect-square w-full rounded-lg border border-stone-200 object-cover">
+                    <img src="{{ route('menu.images.show', $image) }}" alt="" class="aspect-square w-full rounded-lg border border-line object-cover">
                     <div class="mt-1 flex justify-between text-xs">
                         @if ($loop->first)
-                            <span class="font-medium text-brand-700">Capa</span>
+                            <span class="font-medium text-accent">Capa</span>
                         @else
                             <button type="button" wire:click="makeCover({{ $image->id }})" class="btn-link text-xs">Usar como capa</button>
                         @endif
-                        <button type="button" wire:click="removeImage({{ $image->id }})" wire:confirm="Remover esta foto?" class="text-red-700 hover:underline">Remover</button>
+                        <button type="button" wire:click="removeImage({{ $image->id }})" wire:confirm="Remover esta foto?" class="text-accent-deep hover:underline">Remover</button>
                     </div>
                 </div>
             @endforeach
@@ -66,17 +66,17 @@
             @foreach ($newImages as $index => $file)
                 <div wire:key="new-{{ $index }}" class="w-28">
                     @if ($file->isPreviewable() && ! $errors->has('newImages.'.$index))
-                        <img src="{{ $file->temporaryUrl() }}" alt="" class="aspect-square w-full rounded-lg border-2 border-dashed border-brand-500 object-cover">
+                        <img src="{{ $file->temporaryUrl() }}" alt="" class="aspect-square w-full rounded-lg border-[1.5px] border-dashed border-primary object-cover">
                     @else
-                        <div class="flex aspect-square w-full items-center justify-center rounded-lg border-2 border-dashed border-red-300 text-xs text-red-700">inválida</div>
+                        <div class="flex aspect-square w-full items-center justify-center rounded-lg border-[1.5px] border-dashed border-accent text-xs text-accent-deep">inválida</div>
                     @endif
-                    <button type="button" wire:click="removeNewImage({{ $index }})" class="mt-1 text-xs text-red-700 hover:underline">Remover</button>
+                    <button type="button" wire:click="removeNewImage({{ $index }})" class="mt-1 text-xs text-accent-deep hover:underline">Remover</button>
                 </div>
             @endforeach
         </div>
 
         @if ($images->count() + count($newImages) < $maxImages)
-            <input wire:model="newImages" type="file" multiple accept="image/jpeg,image/png,image/webp" class="mt-4 text-sm">
+            <input wire:model="newImages" type="file" multiple accept="image/jpeg,image/png,image/webp" class="mt-4 file-input">
         @endif
         <div wire:loading wire:target="newImages" class="hint">Enviando…</div>
         @error('newImages') <p class="field-error">{{ $message }}</p> @enderror
@@ -88,17 +88,17 @@
         <p class="hint">Grupos como "Escolha a borda" ou "Adicionais". Crie e edite os grupos em <a href="{{ route('menu.addon-groups.index') }}" class="btn-link text-xs" wire:navigate>Adicionais</a>.</p>
 
         @if ($selectedGroups->isNotEmpty())
-            <ul class="mt-4 divide-y divide-stone-100 rounded-lg border border-stone-200">
+            <ul class="mt-4 divide-y divide-line rounded-lg border border-line">
                 @foreach ($selectedGroups as $group)
                     <li wire:key="sel-{{ $group->id }}" class="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                         <span>
                             <span class="font-medium">{{ $group->name }}</span>
-                            <span class="text-xs text-stone-500">· {{ $group->rule() }} · {{ $group->addons_count }} opções{{ $group->is_active ? '' : ' · inativo' }}</span>
+                            <span class="text-xs text-muted">· {{ $group->rule() }} · {{ $group->addons_count }} opções{{ $group->is_active ? '' : ' · inativo' }}</span>
                         </span>
                         <span class="flex gap-1 whitespace-nowrap">
-                            <button type="button" wire:click="moveAddonGroup({{ $group->id }}, -1)" class="btn-secondary px-2 py-1" @disabled($loop->first) aria-label="Subir">↑</button>
-                            <button type="button" wire:click="moveAddonGroup({{ $group->id }}, 1)" class="btn-secondary px-2 py-1" @disabled($loop->last) aria-label="Descer">↓</button>
-                            <button type="button" wire:click="$set('addonGroupIds', {{ json_encode(array_values(array_diff($addonGroupIds, [$group->id]))) }})" class="btn-secondary px-2 py-1 text-red-700">Tirar</button>
+                            <button type="button" wire:click="moveAddonGroup({{ $group->id }}, -1)" class="btn-icon size-9" @disabled($loop->first) aria-label="Subir"><x-icon name="chevron-down" class="size-4 rotate-180" /></button>
+                            <button type="button" wire:click="moveAddonGroup({{ $group->id }}, 1)" class="btn-icon size-9" @disabled($loop->last) aria-label="Descer"><x-icon name="chevron-down" class="size-4" /></button>
+                            <button type="button" wire:click="$set('addonGroupIds', {{ json_encode(array_values(array_diff($addonGroupIds, [$group->id]))) }})" class="btn-secondary px-2 py-1 text-accent-deep">Tirar</button>
                         </span>
                     </li>
                 @endforeach
@@ -109,11 +109,11 @@
             <div class="mt-4 flex flex-wrap gap-2">
                 @foreach ($availableGroups as $group)
                     <button type="button" wire:key="av-{{ $group->id }}" wire:click="$set('addonGroupIds', {{ json_encode([...$addonGroupIds, $group->id]) }})"
-                            class="rounded-full border border-dashed border-stone-300 px-3 py-1 text-sm hover:border-brand-500 hover:text-brand-700">+ {{ $group->name }}</button>
+                            class="rounded-full border border-dashed border-faint px-3 py-1 text-sm hover:border-primary hover:text-accent">+ {{ $group->name }}</button>
                 @endforeach
             </div>
         @elseif ($selectedGroups->isEmpty())
-            <p class="mt-4 text-sm text-stone-500">Nenhum grupo de adicionais criado ainda.</p>
+            <p class="mt-4 text-sm text-muted">Nenhum grupo de adicionais criado ainda.</p>
         @endif
         @error('addonGroupIds') <p class="field-error">{{ $message }}</p> @enderror
     </section>

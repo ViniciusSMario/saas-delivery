@@ -1,7 +1,7 @@
 <form wire:submit="save" class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <a href="{{ route('menu.addon-groups.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-stone-500 hover:text-stone-800" wire:navigate><x-icon name="chevron-left" class="size-4" /> Adicionais</a>
+            <a href="{{ route('menu.addon-groups.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Adicionais</a>
             <h1 class="page-title mt-1">{{ $groupId ? 'Editar grupo' : 'Novo grupo de adicionais' }}</h1>
         </div>
         <button type="submit" class="btn-primary" wire:loading.attr="disabled"><x-icon name="check" class="size-4" /> Salvar</button>
@@ -42,8 +42,8 @@
                         <input wire:model="addons.{{ $index }}.price" type="text" inputmode="decimal" class="input" aria-label="Preço adicional">
                         @error("addons.$index.price") <p class="field-error">{{ $message }}</p> @enderror
                     </div>
-                    <label class="flex h-9 items-center gap-1 text-xs text-stone-600"><input type="checkbox" wire:model="addons.{{ $index }}.is_active" class="checkbox"> ativa</label>
-                    <button type="button" wire:click="removeOption({{ $index }})" class="btn-secondary h-9 px-3 text-red-700" aria-label="Remover opção" @disabled(count($addons) === 1)>×</button>
+                    <label class="flex h-9 items-center gap-1 text-xs text-muted"><input type="checkbox" wire:model="addons.{{ $index }}.is_active" class="checkbox"> ativa</label>
+                    <button type="button" wire:click="removeOption({{ $index }})" class="btn-secondary h-9 px-3 text-accent-deep" aria-label="Remover opção" @disabled(count($addons) === 1)>×</button>
                 </div>
             @endforeach
         </div>

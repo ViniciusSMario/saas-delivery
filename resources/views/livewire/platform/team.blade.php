@@ -28,13 +28,13 @@
             <fieldset class="grid gap-2 sm:grid-cols-2">
                 <legend class="label">Perfil</legend>
                 @foreach (\App\Livewire\Platform\Team::ROLES as $key => [$label, $text])
-                    <label @class(['flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 text-sm', 'border-brand-500 bg-brand-50/50' => $role === $key, 'border-stone-200' => $role !== $key])>
-                        <input wire:model.live="role" type="radio" value="{{ $key }}" class="mt-1 accent-brand-600">
-                        <span><span class="font-semibold">{{ $label }}</span><span class="block text-xs text-stone-500">{{ $text }}</span></span>
+                    <label @class(['flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 text-sm', 'border-primary bg-primary-tint ring-1 ring-primary' => $role === $key, 'border-line' => $role !== $key])>
+                        <input wire:model.live="role" type="radio" value="{{ $key }}" class="mt-1 size-4 shrink-0 accent-ink">
+                        <span><span class="font-semibold">{{ $label }}</span><span class="block text-xs text-muted">{{ $text }}</span></span>
                     </label>
                 @endforeach
             </fieldset>
-            <p class="text-xs text-stone-500">A pessoa recebe um e-mail com um link para escolher a senha (vale por {{ \App\Platform\TeamInvites::HOURS }} horas).</p>
+            <p class="text-xs text-muted">A pessoa recebe um e-mail com um link para escolher a senha (vale por {{ \App\Platform\TeamInvites::HOURS }} horas).</p>
             <div class="flex justify-end gap-2">
                 <button type="button" wire:click="$set('inviting', false)" class="btn-secondary">Cancelar</button>
                 <button type="submit" class="btn-primary"><x-icon name="mail" class="size-4" /> Enviar convite</button>
@@ -50,10 +50,10 @@
                     @php
                         $pending = \App\Platform\TeamInvites::pending($member);
                     @endphp
-                    <tr wire:key="m-{{ $member->id }}" @class(['opacity-60' => ! $member->is_active])>
+                    <tr wire:key="m-{{ $member->id }}" @class(['dim' => ! $member->is_active])>
                         <td>
-                            <p class="font-semibold text-stone-900">{{ $member->name }} @if ($member->id === $me)<span class="badge-gray">você</span>@endif</p>
-                            <p class="text-xs text-stone-500">{{ $member->email }}</p>
+                            <p class="font-semibold text-ink">{{ $member->name }} @if ($member->id === $me)<span class="badge-gray">você</span>@endif</p>
+                            <p class="text-xs text-muted">{{ $member->email }}</p>
                         </td>
                         <td>
                             @if ($member->id === $me)
@@ -73,9 +73,9 @@
                                 <span class="badge-amber">configura no próximo login</span>
                             @endif
                         </td>
-                        <td class="whitespace-nowrap text-stone-600">
+                        <td class="whitespace-nowrap text-muted">
                             @if ($pending)
-                                <span class="badge-blue">convite pendente</span>
+                                <span class="badge-info">convite pendente</span>
                             @else
                                 <span title="{{ $member->last_login_at->timezone($tz)->format('d/m/Y H:i') }}">{{ $member->last_login_at->diffForHumans() }}</span>
                             @endif
@@ -91,7 +91,7 @@
                             @if ($member->id !== $me)
                                 <button type="button" wire:click="toggleActive({{ $member->id }})"
                                         @if ($member->is_active) wire:confirm="Desativar o acesso de {{ $member->name }}? A pessoa não entra mais no admin." @endif
-                                        @class(['btn-link ml-3', 'text-red-700' => $member->is_active])>{{ $member->is_active ? 'Desativar' : 'Reativar' }}</button>
+                                        @class(['btn-link ml-3', 'text-accent-deep' => $member->is_active])>{{ $member->is_active ? 'Desativar' : 'Reativar' }}</button>
                             @endif
                         </td>
                     </tr>

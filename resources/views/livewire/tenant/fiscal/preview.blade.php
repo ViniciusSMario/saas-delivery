@@ -22,7 +22,7 @@
     </x-ui.page-header>
 
     {{-- Sai também na impressão: ninguém pode confundir a prévia com a nota. --}}
-    <div class="flex items-start gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+    <div class="flex items-start gap-3 rounded-2xl border border-info bg-info-tint px-4 py-3 text-sm text-ink">
         <x-icon name="info" class="mt-0.5 size-5 shrink-0" />
         <p><strong>Sem valor fiscal.</strong> Esta tela só mostra como a NFC-e sairia: nada foi emitido nem enviado à SEFAZ. Os valores dos impostos ainda não são calculados.</p>
     </div>
@@ -33,14 +33,14 @@
                 <h2 class="section-title">O que falta</h2>
                 <span class="badge-{{ $draft->problems ? 'amber' : 'green' }}">{{ $draft->problems ? count($draft->problems) : 'Nada' }}</span>
             </div>
-            <ul class="divide-y divide-stone-100 text-sm">
+            <ul class="divide-y divide-line text-sm">
                 @forelse ($draft->problems as $problem)
                     <li class="flex items-start gap-3 px-5 py-3" wire:key="problem-{{ $loop->index }}">
-                        <x-icon name="alert" class="mt-0.5 size-4 shrink-0 text-amber-600" />
+                        <x-icon name="alert" class="mt-0.5 size-4 shrink-0 text-warning-ink" />
                         <div class="min-w-0">
                             <p>{{ $problem['message'] }}</p>
                             @if ($problem['details'])
-                                <ul class="mt-1 list-disc pl-4 text-stone-600">@foreach ($problem['details'] as $detail)<li>{{ $detail }}</li>@endforeach</ul>
+                                <ul class="mt-1 list-disc pl-4 text-muted">@foreach ($problem['details'] as $detail)<li>{{ $detail }}</li>@endforeach</ul>
                             @endif
                             @if ($fix = $fixes[$problem['fix']] ?? null)
                                 <a href="{{ $fix[0] }}" class="btn-link mt-1 inline-block print:hidden" wire:navigate>{{ $fix[1] }}</a>
@@ -48,7 +48,7 @@
                         </div>
                     </li>
                 @empty
-                    <li class="flex items-start gap-3 px-5 py-3"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-emerald-600" /> <p>Os dados desta venda estão completos para a nota.</p></li>
+                    <li class="flex items-start gap-3 px-5 py-3"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-success-ink" /> <p>Os dados desta venda estão completos para a nota.</p></li>
                 @endforelse
             </ul>
         </section>
@@ -56,12 +56,12 @@
         @if ($draft->notices)
             <section class="card">
                 <div class="card-header"><h2 class="section-title">Confirme com o contador</h2></div>
-                <ul class="divide-y divide-stone-100 text-sm text-stone-700">
+                <ul class="divide-y divide-line text-sm text-ink">
                     @foreach ($draft->notices as $notice)
                         <li class="px-5 py-3" wire:key="notice-{{ $loop->index }}">
                             <p>{{ $notice['message'] }}</p>
                             @if ($notice['details'])
-                                <ul class="mt-1 list-disc pl-4 text-stone-600">@foreach ($notice['details'] as $detail)<li>{{ $detail }}</li>@endforeach</ul>
+                                <ul class="mt-1 list-disc pl-4 text-muted">@foreach ($notice['details'] as $detail)<li>{{ $detail }}</li>@endforeach</ul>
                             @endif
                         </li>
                     @endforeach
@@ -83,7 +83,7 @@
                     </div>
                 </div>
             @elseif ($xmlKey)
-                <div class="mt-4 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status">
+                <div class="mt-4 flex items-start gap-3 rounded-2xl border border-success bg-success-tint px-4 py-3 text-sm text-success-ink" role="status">
                     <x-icon name="check" class="mt-0.5 size-5 shrink-0" />
                     <p class="min-w-0 break-words"><strong>O XML passou nas regras oficiais e foi baixado.</strong> Chave de teste: <span class="tabular-nums">{{ implode(' ', str_split($xmlKey, 4)) }}</span></p>
                 </div>
@@ -100,8 +100,8 @@
                 <h2 class="section-title">Quem vende</h2>
                 <p class="mt-1 font-medium">{{ $establishment->legal_name ?: $establishment->trade_name }}</p>
                 <p>CNPJ {{ $establishment->document ? TaxId::format($establishment->document) : 'não informado' }} · IE {{ $settings->state_registration ?: 'não informada' }}</p>
-                <p class="text-stone-600">{{ collect([$establishment->street, $establishment->number, $establishment->district, collect([$establishment->city, $establishment->state])->filter()->implode('/')])->filter()->implode(', ') }}</p>
-                <p class="text-stone-600">{{ $regime?->label() ?? 'Regime tributário não informado' }}</p>
+                <p class="text-muted">{{ collect([$establishment->street, $establishment->number, $establishment->district, collect([$establishment->city, $establishment->state])->filter()->implode('/')])->filter()->implode(', ') }}</p>
+                <p class="text-muted">{{ $regime?->label() ?? 'Regime tributário não informado' }}</p>
             </div>
             <div>
                 <h2 class="section-title">Quem compra</h2>
@@ -112,14 +112,14 @@
                     <p class="mt-1">Consumidor não identificado</p>
                 @endif
                 @if ($draft->isDelivery)
-                    <p class="text-stone-600">{{ collect([$address['street'], $address['number'], $address['complement'], $address['district'], collect([$address['city'], $address['state']])->filter()->implode('/')])->filter()->implode(', ') }}</p>
-                    <p class="text-stone-600">Código do município: {{ $address['city_code'] ?? 'não informado' }}</p>
+                    <p class="text-muted">{{ collect([$address['street'], $address['number'], $address['complement'], $address['district'], collect([$address['city'], $address['state']])->filter()->implode('/')])->filter()->implode(', ') }}</p>
+                    <p class="text-muted">Código do município: {{ $address['city_code'] ?? 'não informado' }}</p>
                 @endif
-                <p class="text-stone-600">{{ $draft->isDelivery ? 'Entrega em domicílio (indPres 4)' : 'Venda presencial (indPres 1)' }}</p>
+                <p class="text-muted">{{ $draft->isDelivery ? 'Entrega em domicílio (indPres 4)' : 'Venda presencial (indPres 1)' }}</p>
             </div>
         </div>
 
-        <div class="overflow-x-auto border-t border-stone-100">
+        <div class="overflow-x-auto border-t border-line">
             <table class="table table-cards">
                 <thead>
                     <tr>
@@ -132,10 +132,10 @@
                     @foreach ($draft->lines as $line)
                         <tr wire:key="line-{{ $loop->index }}" class="tabular-nums">
                             <td class="min-w-56">
-                                <p class="font-medium text-stone-900">{{ implode(' + ', [$line->name, ...$line->extras]) }}</p>
-                                @if ($line->combo)<p class="text-xs text-stone-500">Do combo: {{ $line->combo }}</p>@endif
+                                <p class="font-medium text-ink">{{ implode(' + ', [$line->name, ...$line->extras]) }}</p>
+                                @if ($line->combo)<p class="text-xs text-muted">Do combo: {{ $line->combo }}</p>@endif
                                 @if ($profile = $line->profile)
-                                    <p class="text-xs font-normal text-stone-500">{{ collect([
+                                    <p class="text-xs font-normal text-muted">{{ collect([
                                         'NCM '.preg_replace('/^(\d{4})(\d{2})(\d{2})$/', '$1.$2.$3', $profile->ncm),
                                         $profile->cest ? "CEST {$profile->cest}" : null,
                                         "CFOP {$profile->cfop}",
@@ -145,7 +145,7 @@
                                         $profile->ibs_cbs_class ? "IBS/CBS {$profile->ibs_cbs_class}" : null,
                                     ])->filter()->implode(' · ') }}</p>
                                 @else
-                                    <p class="text-xs font-medium text-amber-700">Sem grupo fiscal</p>
+                                    <p class="text-xs font-medium text-warning-ink">Sem grupo fiscal</p>
                                 @endif
                             </td>
                             <td class="text-right">{{ $line->quantity }}</td>
@@ -159,13 +159,13 @@
             </table>
         </div>
 
-        <div class="grid gap-4 border-t border-stone-100 p-5 text-sm sm:grid-cols-2">
+        <div class="grid gap-4 border-t border-line p-5 text-sm sm:grid-cols-2">
             <div>
                 <h2 class="section-title">Pagamento</h2>
                 @forelse ($draft->payments as $payment)
                     <p class="mt-1 flex justify-between gap-3"><span>{{ $payment['code'] }} · {{ $payment['label'] }}</span><span class="tabular-nums">{{ $payment['amount']->format() }}</span></p>
                 @empty
-                    <p class="mt-1 text-stone-600">Nenhum pagamento registrado.</p>
+                    <p class="mt-1 text-muted">Nenhum pagamento registrado.</p>
                 @endforelse
             </div>
             <div class="space-y-1 tabular-nums">

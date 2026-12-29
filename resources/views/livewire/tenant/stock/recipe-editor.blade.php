@@ -1,9 +1,9 @@
 <form wire:submit="save" class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <a href="{{ route('stock.recipes') }}" class="inline-flex items-center gap-1 text-sm font-medium text-stone-500 hover:text-stone-800" wire:navigate><x-icon name="chevron-left" class="size-4" /> Fichas técnicas</a>
+            <a href="{{ route('stock.recipes') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Fichas técnicas</a>
             <h1 class="page-title mt-1">Ficha técnica · {{ $owner->name }}</h1>
-            <p class="text-sm text-stone-500">{{ $ownerType === 'addon' ? 'Adicional: consumo extra por unidade do item.' : 'O que uma unidade do produto consome.' }}</p>
+            <p class="text-sm text-muted">{{ $ownerType === 'addon' ? 'Adicional: consumo extra por unidade do item.' : 'O que uma unidade do produto consome.' }}</p>
         </div>
         <button type="submit" class="btn-primary"><x-icon name="check" class="size-4" /> Salvar ficha</button>
     </div>
@@ -31,7 +31,7 @@
                             @endif
                         @endforeach
                     </select>
-                    <button type="button" wire:click="removeLine({{ $i }})" class="btn-secondary h-9 px-3 text-red-700" aria-label="Remover">×</button>
+                    <button type="button" wire:click="removeLine({{ $i }})" class="btn-secondary h-9 px-3 text-accent-deep" aria-label="Remover">×</button>
                     @error("lines.$i") <p class="field-error col-span-4">{{ $message }}</p> @enderror
                 </div>
             @endforeach
@@ -40,9 +40,9 @@
     </section>
 
     <section class="card card-body grid gap-4 text-sm sm:grid-cols-3">
-        <div><p class="text-stone-500">Custo pela ficha</p><p class="text-lg font-semibold">{{ $cost->format() }}</p></div>
-        <div><p class="text-stone-500">Preço de venda</p><p class="text-lg font-semibold">{{ $price->format() }}</p></div>
-        <div><p class="text-stone-500">Margem</p><p class="text-lg font-semibold">{{ $margin !== null ? number_format($margin, 1, ',', '.').'%' : '—' }}</p></div>
+        <div><p class="text-muted">Custo pela ficha</p><p class="text-lg font-semibold">{{ $cost->format() }}</p></div>
+        <div><p class="text-muted">Preço de venda</p><p class="text-lg font-semibold">{{ $price->format() }}</p></div>
+        <div><p class="text-muted">Margem</p><p class="text-lg font-semibold">{{ $margin !== null ? number_format($margin, 1, ',', '.').'%' : '—' }}</p></div>
         <p class="hint sm:col-span-3">Custo calculado pelo custo médio atual de cada insumo (atualizado a cada entrada).</p>
     </section>
 </form>

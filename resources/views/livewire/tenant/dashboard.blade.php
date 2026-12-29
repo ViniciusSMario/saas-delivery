@@ -7,10 +7,10 @@
         return round(($current - $previous) / $previous * 100);
     };
     $shortcuts = [
-        ['can' => 'orders.view', 'route' => 'orders.board', 'label' => 'Painel de pedidos', 'text' => 'Cozinha e expedição', 'icon' => 'flame', 'tone' => 'bg-brand-50 text-brand-600'],
-        ['can' => 'pos.use', 'route' => 'orders.counter', 'label' => 'PDV', 'text' => 'Venda no balcão', 'icon' => 'pos', 'tone' => 'bg-sky-50 text-sky-600'],
-        ['can' => 'tables.manage', 'route' => 'tables.map', 'label' => 'Mesas', 'text' => 'Comandas e contas', 'icon' => 'table', 'tone' => 'bg-violet-50 text-violet-600'],
-        ['can' => 'cash.operate', 'route' => 'cash.current', 'label' => 'Caixa', 'text' => 'Abertura e sangrias', 'icon' => 'wallet', 'tone' => 'bg-emerald-50 text-emerald-600'],
+        ['can' => 'orders.view', 'route' => 'orders.board', 'label' => 'Painel de pedidos', 'text' => 'Cozinha e expedição', 'icon' => 'flame', 'tone' => 'bg-surface text-ink'],
+        ['can' => 'pos.use', 'route' => 'orders.counter', 'label' => 'PDV', 'text' => 'Venda no balcão', 'icon' => 'pos', 'tone' => 'bg-surface text-ink'],
+        ['can' => 'tables.manage', 'route' => 'tables.map', 'label' => 'Mesas', 'text' => 'Comandas e contas', 'icon' => 'table', 'tone' => 'bg-surface text-ink'],
+        ['can' => 'cash.operate', 'route' => 'cash.current', 'label' => 'Caixa', 'text' => 'Abertura e sangrias', 'icon' => 'wallet', 'tone' => 'bg-surface text-ink'],
     ];
 @endphp
 <div class="space-y-6" wire:poll.60s>
@@ -25,11 +25,11 @@
         @endcan
     </x-ui.page-header>
 
-    <p class="-mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-stone-500">
+    <p class="-mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
         <span>{{ $establishment->trade_name }}</span>
-        <span class="text-stone-300">•</span>
+        <span class="text-muted">•</span>
         <span>{{ ucfirst($now->locale('pt_BR')->isoFormat('dddd, D [de] MMMM')) }}</span>
-        <span class="text-stone-300">•</span>
+        <span class="text-muted">•</span>
         @if (! $today || $today->is_closed)
             <span class="badge-gray">Fechado hoje</span>
         @else
@@ -43,15 +43,15 @@
             $pending = collect($onboarding['steps'])->first(fn ($s) => ! $s['done'] && ! $s['skipped']);
         @endphp
         <section class="card overflow-hidden" aria-label="Primeiros passos">
-            <div class="flex flex-wrap items-center gap-4 border-b border-stone-100 px-5 py-4">
+            <div class="flex flex-wrap items-center gap-4 border-b border-line px-5 py-4">
                 <div class="min-w-0 flex-1">
                     <h2 class="font-bold">Primeiros passos: {{ $onboarding['progress']['done'] }} de {{ $onboarding['progress']['total'] }}</h2>
-                    <div class="mt-2 h-2 max-w-md overflow-hidden rounded-full bg-stone-200"><div class="h-full rounded-full bg-brand-600" style="width: {{ $onboarding['progress']['percent'] }}%"></div></div>
+                    <div class="meter mt-2 max-w-md"><div style="width: {{ $onboarding['progress']['percent'] }}%"></div></div>
                 </div>
                 <a href="{{ route('onboarding', $pending ? ['step' => $pending['key']] : []) }}" class="btn-primary" wire:navigate>
                     {{ $pending ? 'Continuar: '.$pending['title'] : 'Revisar e concluir' }} <x-icon name="chevron-right" class="size-4" />
                 </a>
-                <button type="button" wire:click="dismissOnboarding" class="btn-ghost btn-sm text-stone-500"
+                <button type="button" wire:click="dismissOnboarding" class="btn-ghost btn-sm text-muted"
                         wire:confirm="Esconder os primeiros passos? Dá para configurar tudo pelas telas do menu quando quiser." data-confirm-button="Esconder" data-confirm-tone="default">Esconder</button>
             </div>
             <ul class="grid gap-x-6 gap-y-1 px-5 py-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -59,11 +59,11 @@
                     <li>
                         <a href="{{ route('onboarding', ['step' => $item['key']]) }}" wire:navigate class="flex items-center gap-2 py-1 text-sm hover:underline">
                             @if ($item['done'])
-                                <x-icon name="check" class="size-4 text-emerald-600" stroke="3" /> <span class="text-stone-500 line-through">{{ $item['title'] }}</span>
+                                <x-icon name="check" class="size-4 text-success-ink" stroke="3" /> <span class="text-muted line-through">{{ $item['title'] }}</span>
                             @elseif ($item['skipped'])
-                                <x-icon name="minus" class="size-4 text-stone-400" /> <span class="text-stone-400">{{ $item['title'] }} (pulado)</span>
+                                <x-icon name="minus" class="size-4 text-faint" /> <span class="text-muted">{{ $item['title'] }} (pulado)</span>
                             @else
-                                <span class="size-4 rounded-full border-2 border-stone-300"></span> <span class="font-medium">{{ $item['title'] }}</span>
+                                <span class="size-4 rounded-full border-2 border-faint"></span> <span class="font-medium">{{ $item['title'] }}</span>
                             @endif
                         </a>
                     </li>
@@ -74,7 +74,7 @@
 
     {{-- Alertas --}}
     @if ($lowStock->isNotEmpty())
-        <a href="{{ route('stock.index', ['onlyLow' => 1]) }}" wire:navigate class="alert-warning transition hover:border-amber-300">
+        <a href="{{ route('stock.index', ['onlyLow' => 1]) }}" wire:navigate class="alert-warning transition hover:border-primary">
             <x-icon name="alert" class="mt-0.5 size-4" />
             <span>
                 <span class="font-semibold">Estoque baixo:</span>
@@ -86,7 +86,7 @@
 
     @isset($overdue)
         @unless ($overdue->isZero() && $dueToday->isZero())
-            <a href="{{ route('finance.index', ['status' => 'overdue']) }}" wire:navigate class="alert-error transition hover:border-red-300">
+            <a href="{{ route('finance.index', ['status' => 'overdue']) }}" wire:navigate class="alert-error transition hover:border-accent">
                 <x-icon name="calendar" class="mt-0.5 size-4" />
                 <span>
                     <span class="font-semibold">Contas a pagar:</span>
@@ -107,24 +107,24 @@
             $channelTotal = max(1, collect($sales['channels'])->sum(fn ($c) => $c['total']->cents));
             $methodTotal = max(1, collect($methods)->sum(fn ($m) => $m['total']->cents));
         @endphp
-        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <x-ui.stat label="Vendas hoje" :value="$sales['revenue']->format()" icon="trending" tone="brand"
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_1.35fr]">
+            <x-ui.stat hero label="Vendas hoje" :value="$sales['revenue']->format()" icon="trending" tone="brand"
                        :trend="$revenueVar" :hint="$revenueVar !== null ? 'vs. semana passada' : 'Semana passada: '.$lastWeek['revenue']->format()" />
-            <x-ui.stat label="Pedidos / contas" :value="$sales['count']" icon="orders" tone="blue" :trend="$countVar" :hint="$countVar !== null ? 'vs. semana passada' : 'Semana passada: '.$lastWeek['count']" />
-            <x-ui.stat label="Ticket médio" :value="$sales['average']->format()" icon="cash" tone="green" :hint="'Semana passada: '.$lastWeek['average']->format()" />
+            <x-ui.stat label="Pedidos / contas" :value="$sales['count']" icon="orders" tone="gray" :trend="$countVar" :hint="$countVar !== null ? 'vs. semana passada' : 'Semana passada: '.$lastWeek['count']" />
+            <x-ui.stat label="Ticket médio" :value="$sales['average']->format()" icon="cash" tone="gray" :hint="'Semana passada: '.$lastWeek['average']->format()" />
             <div class="card card-body">
                 <p class="stat-label">Agora</p>
                 <div class="mt-3 space-y-2">
                     @isset($openOrders)
-                        <a href="{{ route('orders.board') }}" wire:navigate class="flex items-center gap-3 rounded-xl bg-brand-50 px-3 py-2 hover:bg-brand-100">
-                            <x-icon name="flame" class="size-5 text-brand-600" />
-                            <span class="text-sm"><strong class="text-lg">{{ $openOrders }}</strong> pedido(s) em andamento</span>
+                        <a href="{{ route('orders.board') }}" wire:navigate class="flex items-center gap-3 rounded-xl bg-surface px-3 py-2 transition duration-150 hover:bg-surface-2">
+                            <x-icon name="flame" class="size-5 text-ink" />
+                            <span class="text-sm"><strong class="text-lg font-black tabular-nums">{{ $openOrders }}</strong> pedido(s) em andamento</span>
                         </a>
                     @endisset
                     @isset($openTables)
-                        <a href="{{ route('tables.map') }}" wire:navigate class="flex items-center gap-3 rounded-xl bg-violet-50 px-3 py-2 hover:bg-violet-100">
-                            <x-icon name="table" class="size-5 text-violet-600" />
-                            <span class="text-sm"><strong class="text-lg">{{ $openTables }}</strong> mesa(s) ocupada(s)</span>
+                        <a href="{{ route('tables.map') }}" wire:navigate class="flex items-center gap-3 rounded-xl bg-surface px-3 py-2 hover:bg-surface">
+                            <x-icon name="table" class="size-5 text-ink" />
+                            <span class="text-sm"><strong class="text-lg font-black tabular-nums">{{ $openTables }}</strong> mesa(s) ocupada(s)</span>
                         </a>
                     @endisset
                 </div>
@@ -138,11 +138,11 @@
                     @foreach ($sales['channels'] as $channel)
                         <li>
                             <div class="flex justify-between text-sm">
-                                <span class="font-medium">{{ $channel['label'] }} <span class="text-stone-400">· {{ $channel['count'] }}</span></span>
+                                <span class="font-medium">{{ $channel['label'] }} <span class="text-muted">· {{ $channel['count'] }}</span></span>
                                 <span class="font-semibold tabular-nums">{{ $channel['total']->format() }}</span>
                             </div>
-                            <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-stone-100">
-                                <div class="h-full rounded-full bg-brand-500" style="width: {{ round($channel['total']->cents / $channelTotal * 100) }}%"></div>
+                            <div class="meter mt-2">
+                                <div style="width: {{ round($channel['total']->cents / $channelTotal * 100) }}%"></div>
                             </div>
                         </li>
                     @endforeach
@@ -161,8 +161,8 @@
                                     <span class="font-medium">{{ $row['method'] }}</span>
                                     <span class="font-semibold tabular-nums">{{ $row['total']->format() }}</span>
                                 </div>
-                                <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-stone-100">
-                                    <div class="h-full rounded-full bg-emerald-500" style="width: {{ round($row['total']->cents / $methodTotal * 100) }}%"></div>
+                                <div class="meter mt-2">
+                                    <div style="width: {{ round($row['total']->cents / $methodTotal * 100) }}%"></div>
                                 </div>
                             </li>
                         @endforeach
@@ -181,7 +181,7 @@
                 <x-ui.stat label="Mesas ocupadas" :value="$openTables" icon="table" tone="violet" :href="route('tables.map')" />
             @endisset
         </div>
-        <p class="text-sm text-stone-500">Seus perfis: {{ auth()->user()->roles->pluck('name')->implode(', ') ?: 'nenhum (peça ao dono para atribuir um)' }}.</p>
+        <p class="text-sm text-muted">Seus perfis: {{ auth()->user()->roles->pluck('name')->implode(', ') ?: 'nenhum (peça ao dono para atribuir um)' }}.</p>
     @endif
 
     {{-- Atalhos --}}
@@ -191,18 +191,18 @@
             <h2 class="stat-label mb-3">Acesso rápido</h2>
             <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 @foreach ($available as $shortcut)
-                    <a href="{{ route($shortcut['route']) }}" wire:navigate class="card group flex items-center gap-3 p-4 transition hover:border-brand-300 hover:shadow-md">
-                        <span class="flex size-11 items-center justify-center rounded-xl {{ $shortcut['tone'] }}"><x-icon :name="$shortcut['icon']" class="size-5" /></span>
+                    <a href="{{ route($shortcut['route']) }}" wire:navigate class="card group flex items-center gap-3 p-4 transition hover:border-primary">
+                        <span class="flex size-11 items-center justify-center rounded-full {{ $shortcut['tone'] }}"><x-icon :name="$shortcut['icon']" class="size-5" /></span>
                         <span class="min-w-0 flex-1">
                             <span class="block font-semibold">{{ $shortcut['label'] }}</span>
-                            <span class="block text-xs text-stone-500">{{ $shortcut['text'] }}</span>
+                            <span class="block text-xs text-muted">{{ $shortcut['text'] }}</span>
                         </span>
-                        <x-icon name="chevron-right" class="size-4 text-stone-300 transition group-hover:translate-x-0.5 group-hover:text-brand-500" />
+                        <x-icon name="chevron-right" class="size-4 text-faint transition group-hover:translate-x-0.5 group-hover:text-ink" />
                     </a>
                 @endforeach
             </div>
         </section>
     @endif
 
-    <p class="text-xs text-stone-400">Cardápio público: <a href="{{ url('/cardapio') }}" target="_blank" class="hover:underline">{{ request()->getHttpHost() }}/cardapio</a></p>
+    <p class="text-xs text-muted">Cardápio público: <a href="{{ url('/cardapio') }}" target="_blank" class="hover:underline">{{ request()->getHttpHost() }}/cardapio</a></p>
 </div>

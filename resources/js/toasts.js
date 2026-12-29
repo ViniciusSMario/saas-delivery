@@ -10,10 +10,10 @@
  */
 
 const TONES = {
-    success: { icon: 'M20 6 9 17l-5-5', color: 'text-emerald-400', duration: 4000 },
-    error: { icon: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', color: 'text-red-400', duration: 7000 },
-    warning: { icon: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', color: 'text-amber-400', duration: 6000 },
-    info: { icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01', color: 'text-sky-400', duration: 4500 },
+    success: { icon: 'M20 6 9 17l-5-5', color: 'text-primary', duration: 4000 },
+    error: { icon: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', color: 'text-white', duration: 7000 },
+    warning: { icon: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', color: 'text-primary', duration: 6000 },
+    info: { icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01', color: 'text-white', duration: 4500 },
 };
 
 const MAX_VISIBLE = 4;
@@ -60,13 +60,14 @@ export function toast(message, options = {}) {
     const el = document.createElement('div');
     el.dataset.text = text;
     el.dataset.tone = tone;
-    el.className = 'pointer-events-auto flex w-full max-w-sm -translate-y-2 items-start gap-3 rounded-2xl bg-stone-900 py-3 pr-2 pl-4 text-sm text-white opacity-0 shadow-float transition duration-200 sm:w-80 sm:translate-y-2 lg:w-96';
+    el.className = 'pointer-events-auto flex w-full max-w-sm -translate-y-2 items-start gap-3 rounded-2xl py-3 pr-2 pl-4 text-sm text-white opacity-0 shadow-lifted transition duration-200 sm:w-80 sm:translate-y-2 lg:w-96';
+    el.classList.add(tone === 'error' ? 'bg-accent' : 'bg-ink');
     if (tone === 'error') el.setAttribute('role', 'alert');
     el.innerHTML = `
         <svg class="mt-0.5 size-5 shrink-0 ${config.color}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${config.icon}" /></svg>
-        <p data-message class="min-w-0 flex-1 py-px leading-snug font-medium"></p>
-        <button type="button" data-action class="-my-1 shrink-0 rounded-lg px-2.5 py-1 text-sm font-bold text-brand-300 hover:bg-white/10" hidden></button>
-        <button type="button" data-close class="-my-1 shrink-0 rounded-lg p-1 text-stone-400 hover:bg-white/10 hover:text-white" aria-label="Fechar aviso">
+        <p data-message class="min-w-0 flex-1 py-px leading-snug font-bold"></p>
+        <button type="button" data-action class="-my-1 shrink-0 rounded-full px-2.5 py-1 text-sm font-extrabold text-primary hover:bg-white/10" hidden></button>
+        <button type="button" data-close class="-my-1 shrink-0 rounded-full p-1 text-white hover:bg-white/15" aria-label="Fechar aviso">
             <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>`;
     el.querySelector('[data-message]').textContent = text;

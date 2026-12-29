@@ -1,10 +1,10 @@
 {{-- Faixa de um aviso da plataforma. Espera: $announcement (ou objeto com title, body, tone, link_url, link_label) e $dismiss (ação Livewire ou null). --}}
 @php
     $toneClass = [
-        'info' => 'border-sky-200 bg-sky-50 text-sky-950',
-        'success' => 'border-emerald-200 bg-emerald-50 text-emerald-950',
-        'warning' => 'border-amber-200 bg-amber-50 text-amber-950',
-    ][$announcement->tone] ?? 'border-sky-200 bg-sky-50 text-sky-950';
+        'info' => 'border-info bg-info-tint text-ink',
+        'success' => 'border-success bg-success-tint text-success-ink',
+        'warning' => 'border-primary bg-primary-tint text-ink',
+    ][$announcement->tone] ?? 'border-info bg-info-tint text-ink';
     $toneIcon = ['info' => 'info', 'success' => 'star', 'warning' => 'alert'][$announcement->tone] ?? 'info';
 @endphp
 <div class="flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 text-sm {{ $toneClass }}">

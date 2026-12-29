@@ -1,4 +1,5 @@
-Archivo (archivo.woff2), recortada: latim, largura 64 a 100, peso 400 a 850
+Archivo (archivo.woff2, no site), recortada: latim, largura 64 a 100, peso 400 a 850
+Archivo (archivo-ui.woff2, no painel e no cardápio), recortada: latim, largura 100, peso 400 a 900
 
 Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
 

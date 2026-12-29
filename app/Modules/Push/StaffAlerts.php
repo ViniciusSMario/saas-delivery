@@ -14,6 +14,7 @@ use App\Modules\Orders\Models\OrderReview;
 use App\Modules\Push\Jobs\SendPush;
 use App\Modules\Push\Jobs\WarnWaitingOrder;
 use App\Modules\Push\Models\PushSubscription;
+use App\Modules\Tables\Actions\ManageCommand;
 use App\Modules\Tables\Models\Command;
 use App\Modules\Tables\Models\DiningTable;
 use Illuminate\Support\Str;
@@ -23,7 +24,9 @@ use Illuminate\Support\Str;
  * - Modo app: entrega pronta → entregadores; prato de mesa pronto → garçons;
  *   entrega mandada pela gerência → aquele entregador.
  * - Painel: pedido novo do cardápio online → quem atende pedidos (cozinha, caixa, gerência);
- *   pedido ainda sem aceite depois de X minutos → gerência. Cada um escolhe em Minha conta.
+ *   conta pedida → quem recebe no caixa; pedido ainda sem aceite depois de X minutos → gerência;
+ *   pedido lançado na mesa → só quem ligar (são muitos por noite, e o painel aberto já toca).
+ *   Cada um escolhe em Minha conta.
  */
 class StaffAlerts
 {
@@ -32,6 +35,13 @@ class StaffAlerts
     public const WAITING_ORDER = 'waiting_order';
 
     public const BAD_REVIEW = 'bad_review';
+
+    public const BILL = 'bill_requested';
+
+    public const TABLE_ORDER = 'table_order';
+
+    /** Avisos que começam desligados: a pessoa liga em Minha conta. */
+    private const OFF_BY_DEFAULT = [self::TABLE_ORDER];
 
     /** Nota que gera aviso para a gerência (1 ou 2 estrelas). */
     public const BAD_REVIEW_MAX = 2;
@@ -61,6 +71,8 @@ class StaffAlerts
 
         return array_filter([
             self::NEW_ORDER => 'Pedido novo do cardápio online',
+            self::BILL => $user->hasPermission(Permission::CashOperate) ? 'Conta pedida na mesa' : null,
+            self::TABLE_ORDER => 'Pedido lançado na mesa pelo garçom',
             self::WAITING_ORDER => $minutes && $user->hasPermission(Permission::OrdersCancel)
                 ? "Pedido sem aceite depois de {$minutes} min"
                 : null,
@@ -70,7 +82,7 @@ class StaffAlerts
 
     public static function wants(User $user, string $type): bool
     {
-        return ($user->alert_preferences[$type] ?? true) !== false;
+        return (bool) ($user->alert_preferences[$type] ?? ! in_array($type, self::OFF_BY_DEFAULT, true));
     }
 
     public static function waitingMinutes(): int
@@ -83,8 +95,10 @@ class StaffAlerts
     {
         if ($order->via_qr) {
             $this->tableOrder($order);
+        }
 
-            return;
+        if ($order->source === OrderSource::Table && $order->status === OrderStatus::Received) {
+            $this->tableOrderToPanel($order);
         }
 
         if ($order->source !== OrderSource::Online || $order->status !== OrderStatus::Received) {
@@ -185,6 +199,31 @@ class StaffAlerts
         ]);
     }
 
+    /** Pedido lançado na mesa (pelo garçom ou pelo cliente): para quem do painel ligou esse aviso. */
+    private function tableOrderToPanel(Order $order): void
+    {
+        $this->send($this->panelUsers(Permission::OrdersManage, self::TABLE_ORDER, except: $order->created_by), [
+            'title' => "{$order->customer_name} · pedido #{$order->number}",
+            'body' => Str::limit($order->items()->get()->map(fn ($item) => "{$item->quantity}× {$item->name}")->implode(', '), 120),
+            'url' => "/pedidos/{$order->id}",
+            'tag' => "pedido-{$order->id}",
+        ]);
+    }
+
+    /** Pediram a conta: quem recebe no caixa fica sabendo, menos quem pediu. */
+    public function billRequested(Command $command, ?User $actor): void
+    {
+        $total = app(ManageCommand::class)->totals($command)['total'];
+
+        $this->send($this->panelUsers(Permission::CashOperate, self::BILL, except: $actor?->id), [
+            'title' => "{$command->displayName()} pediu a conta · {$total->format()}",
+            'body' => $actor ? "Pedida por {$actor->name}." : 'Pelo celular do cliente.',
+            'url' => "/comandas/{$command->id}",
+            'tag' => "conta-{$command->id}",
+            'sticky' => true,
+        ]);
+    }
+
     /** "Mesa 5 · Chamando o garçom" / "Mesa 5 · Pediu a conta". */
     public function tableCall(DiningTable $table, string $label): void
     {
@@ -250,9 +289,10 @@ class StaffAlerts
     }
 
     /** @return list<int> usuários do painel completo com a permissão e com o aviso ligado */
-    private function panelUsers(Permission $permission, string $type): array
+    private function panelUsers(Permission $permission, string $type, ?int $except = null): array
     {
         return $this->subscribedUsers(fn (User $user) => ! $user->usesFieldMode()
+            && $user->id !== $except
             && $user->hasPermission($permission)
             && self::wants($user, $type));
     }

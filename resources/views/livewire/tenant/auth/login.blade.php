@@ -1,6 +1,6 @@
 <div>
     <h2 class="section-title text-lg">Entrar</h2>
-    <p class="mt-1 text-sm text-stone-500">Use o e-mail cadastrado neste estabelecimento.</p>
+    <p class="mt-1 text-sm text-muted">Use o e-mail cadastrado neste estabelecimento.</p>
 
     @if (session('status'))
         <div class="alert-success mt-4">{{ session('status') }}</div>
@@ -22,7 +22,7 @@
             @error('password') <p class="field-error">{{ $message }}</p> @enderror
         </div>
 
-        <label class="flex items-center gap-2 text-sm text-stone-600">
+        <label class="flex items-center gap-2 text-sm text-muted">
             <input wire:model="remember" type="checkbox" class="checkbox"> Manter conectado
         </label>
 

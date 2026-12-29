@@ -18,6 +18,7 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\PaymentMethod;
 use App\Modules\Tables\Models\Command;
 use App\Modules\Tables\CommandStatus;
+use App\Modules\Tables\Events\BillRequested;
 use App\Modules\Tables\Models\DiningTable;
 use App\Support\Money;
 use Illuminate\Database\QueryException;
@@ -91,7 +92,15 @@ class ManageCommand
     public function requestBill(Command $command, ?User $actor): void
     {
         $this->assertOpen($command);
-        $command->update(['status' => CommandStatus::Closing]);
+
+        // Só quem muda a situação avisa: toque duplo (ou garçom e cliente juntos) conta uma vez.
+        $asked = Command::whereKey($command->id)->where('status', CommandStatus::Open->value)->update(['status' => CommandStatus::Closing->value]);
+        $command->refresh();
+
+        if ($asked) {
+            Audit::record('command.bill_requested', $command, ['conta' => $command->displayName()], $actor);
+            BillRequested::dispatch($command, $actor);
+        }
     }
 
     public function reopen(Command $command): void

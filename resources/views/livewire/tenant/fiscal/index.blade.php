@@ -17,7 +17,7 @@
     <x-ui.page-header title="Dados fiscais" subtitle="O que a nota fiscal do consumidor (NFC-e) precisa saber da empresa e do cardápio." />
     @include('livewire.tenant.fiscal.tabs', ['current' => 'fiscal.index'])
 
-    <div @class(['flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm', 'border-emerald-200 bg-emerald-50 text-emerald-900' => $pending === 0, 'border-amber-200 bg-amber-50 text-amber-900' => $pending > 0])>
+    <div @class(['flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm', 'border-success bg-success-tint text-success-ink' => $pending === 0, 'border-primary bg-primary-tint text-ink' => $pending > 0])>
         <x-icon :name="$pending ? 'alert' : 'check'" class="mt-0.5 size-5 shrink-0" />
         <p>
             <strong>{{ $pending === 0 ? 'Cadastro completo.' : ($pending === 1 ? 'Falta 1 item.' : "Faltam {$pending} itens.") }}</strong>
@@ -29,7 +29,7 @@
         @foreach (['establishment' => 'Empresa', 'menu' => 'Cardápio'] as $group => $title)
             <section class="card" wire:key="group-{{ $group }}">
                 <div class="card-header"><h2 class="section-title">{{ $title }}</h2></div>
-                <ul class="divide-y divide-stone-100">
+                <ul class="divide-y divide-line">
                     @foreach ($items[$group] as $item)
                         @php
                             [$icon, $tone, $label] = $style[$item['status']];
@@ -39,10 +39,10 @@
                             <x-ui.icon-badge :icon="$icon" :tone="$tone" class="size-9" />
                             <div class="min-w-0 flex-1 text-sm">
                                 <div class="flex items-center justify-between gap-2">
-                                    <h3 class="font-semibold text-stone-900">{{ $item['title'] }}</h3>
+                                    <h3 class="font-semibold text-ink">{{ $item['title'] }}</h3>
                                     <span class="badge-{{ $tone }}">{{ $label }}</span>
                                 </div>
-                                <p class="mt-0.5 text-stone-600">{{ $item['message'] }}</p>
+                                <p class="mt-0.5 text-muted">{{ $item['message'] }}</p>
                                 @if ($item['details'])
                                     <p class="mt-1.5 flex flex-wrap gap-1">
                                         @foreach ($item['details'] as $name)

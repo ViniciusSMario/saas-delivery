@@ -15,9 +15,9 @@
 
             @unless ($editingId)
                 <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                    <span class="text-stone-500">Começar por um modelo:</span>
+                    <span class="text-muted">Começar por um modelo:</span>
                     @foreach ($templates as $key => $template)
-                        <button type="button" wire:key="tpl-{{ $key }}" wire:click="useTemplate('{{ $key }}')" class="rounded-full border border-dashed border-stone-300 px-3 py-1 hover:border-brand-500 hover:text-brand-700">{{ $template['name'] }}</button>
+                        <button type="button" wire:key="tpl-{{ $key }}" wire:click="useTemplate('{{ $key }}')" class="rounded-full border border-dashed border-faint px-3 py-1 hover:border-primary hover:text-accent">{{ $template['name'] }}</button>
                     @endforeach
                 </div>
             @endunless
@@ -136,17 +136,17 @@
                     @endphp
                     <tr wire:key="profile-{{ $profile->id }}">
                         <td>
-                            <p class="font-medium text-stone-900">{{ $profile->name }}</p>
-                            @if ($issues)<p class="text-xs text-amber-700">Revise: {{ implode('; ', $issues) }}.</p>@endif
+                            <p class="font-medium text-ink">{{ $profile->name }}</p>
+                            @if ($issues)<p class="text-xs text-warning-ink">Revise: {{ implode('; ', $issues) }}.</p>@endif
                         </td>
                         <td class="font-mono text-xs">{{ $ncmMask($profile->ncm) }}</td>
                         <td class="font-mono text-xs">{{ $profile->cfop }}</td>
                         <td class="font-mono text-xs">{{ $profile->icms_code }}</td>
                         <td class="font-mono text-xs">{{ $profile->ibs_cbs_class ?? '—' }}</td>
-                        <td class="text-sm text-stone-600">{{ $usage ? implode(', ', $usage) : 'Ainda não usado' }}</td>
+                        <td class="text-sm text-muted">{{ $usage ? implode(', ', $usage) : 'Ainda não usado' }}</td>
                         <td class="text-right whitespace-nowrap">
                             <button type="button" wire:click="edit({{ $profile->id }})" class="btn-link">Editar</button>
-                            <button type="button" wire:click="delete({{ $profile->id }})" wire:confirm="Excluir o grupo {{ $profile->name }}?" class="btn-link ml-3 text-red-700">Excluir</button>
+                            <button type="button" wire:click="delete({{ $profile->id }})" wire:confirm="Excluir o grupo {{ $profile->name }}?" class="btn-link ml-3 text-accent-deep">Excluir</button>
                         </td>
                     </tr>
                 @empty

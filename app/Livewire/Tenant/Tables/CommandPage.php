@@ -19,6 +19,7 @@ use App\Support\Money;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 class CommandPage extends Component
@@ -54,19 +55,29 @@ class CommandPage extends Component
 
     public ?string $change = null;
 
+    /** O garçom lança e pede a conta; o caixa (sem a permissão de mesas) abre para receber. */
+    public function boot(): void
+    {
+        abort_unless($this->user()->canAny(['tables.manage', 'cash.operate']), 403);
+    }
+
     public function mount(Command $command): void
     {
         $this->commandId = $command->id;
         $this->serviceFee = $command->service_fee_enabled;
-        $this->adding = $command->status->isOpen() && $command->orders()->doesntExist();
+        $this->adding = $command->status->isOpen() && $command->orders()->doesntExist() && $this->user()->can('tables.manage');
         $this->payments = [['method' => (string) PaymentMethod::active()->value('code'), 'amount' => '']];
 
         // Itens escolhidos e ainda não enviados à cozinha voltam se a página recarregar.
-        if ($command->status->isOpen()) {
+        if ($command->status->isOpen() && $this->user()->can('tables.manage')) {
             $this->restoreDraft();
             $this->adding = $this->adding || $this->draftRestored;
         }
     }
+
+    /** Pegou um pedido pronto pelo aviso (FieldAlarm): a lista mostra na hora a situação nova. */
+    #[On('field-refresh')]
+    public function refresh(): void {}
 
     protected function draftKey(): string
     {

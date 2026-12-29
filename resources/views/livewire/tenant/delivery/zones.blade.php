@@ -6,18 +6,18 @@
     <section class="card card-body space-y-3">
         <h2 class="section-title">Como cobrar a entrega</h2>
         <div class="grid gap-3 sm:grid-cols-2">
-            <label @class(['flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4', 'border-brand-600 bg-brand-50' => $mode === 'fixed', 'border-stone-200' => $mode !== 'fixed'])>
-                <input type="radio" wire:model.live="mode" value="fixed" class="mt-1 accent-brand-600">
+            <label @class(['flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4', 'border-primary bg-primary-tint ring-1 ring-primary' => $mode === 'fixed', 'border-line' => $mode !== 'fixed'])>
+                <input type="radio" wire:model.live="mode" value="fixed" class="mt-1 size-4 shrink-0 accent-ink">
                 <span>
                     <span class="block font-semibold">Valor único</span>
-                    <span class="text-sm text-stone-500">{{ $fixedFee->isZero() ? 'Entrega grátis' : $fixedFee->format() }} para qualquer endereço (altere em <a href="{{ route('settings.edit') }}" class="btn-link" wire:navigate>Configurações</a>).</span>
+                    <span class="text-sm text-muted">{{ $fixedFee->isZero() ? 'Entrega grátis' : $fixedFee->format() }} para qualquer endereço (altere em <a href="{{ route('settings.edit') }}" class="btn-link" wire:navigate>Configurações</a>).</span>
                 </span>
             </label>
-            <label @class(['flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4', 'border-brand-600 bg-brand-50' => $mode === 'zones', 'border-stone-200' => $mode !== 'zones'])>
-                <input type="radio" wire:model.live="mode" value="zones" class="mt-1 accent-brand-600">
+            <label @class(['flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4', 'border-primary bg-primary-tint ring-1 ring-primary' => $mode === 'zones', 'border-line' => $mode !== 'zones'])>
+                <input type="radio" wire:model.live="mode" value="zones" class="mt-1 size-4 shrink-0 accent-ink">
                 <span>
                     <span class="block font-semibold">Por bairro</span>
-                    <span class="text-sm text-stone-500">Taxa, pedido mínimo e tempo de cada bairro. Fora da lista, não entrega.</span>
+                    <span class="text-sm text-muted">Taxa, pedido mínimo e tempo de cada bairro. Fora da lista, não entrega.</span>
                 </span>
             </label>
         </div>
@@ -32,15 +32,15 @@
                     <thead><tr><th>Bairro</th><th class="text-right">Taxa</th><th class="text-right">Mínimo</th><th class="text-right">Tempo</th><th class="text-right">Ações</th></tr></thead>
                     <tbody>
                         @forelse ($zones as $zone)
-                            <tr wire:key="zone-{{ $zone->id }}" @class(['opacity-50' => ! $zone->is_active])>
+                            <tr wire:key="zone-{{ $zone->id }}" @class(['dim' => ! $zone->is_active])>
                                 <td class="font-semibold">{{ $zone->name }} @unless ($zone->is_active)<span class="badge-gray ml-1">pausado</span>@endunless</td>
                                 <td class="text-right tabular-nums">{{ $zone->fee_cents->isZero() ? 'Grátis' : $zone->fee_cents->format() }}</td>
-                                <td class="text-right tabular-nums text-stone-500">{{ $zone->min_order_cents?->format() ?? '—' }}</td>
-                                <td class="text-right text-stone-500">{{ $zone->eta_minutes ? $zone->eta_minutes.' min' : '—' }}</td>
+                                <td class="text-right tabular-nums text-muted">{{ $zone->min_order_cents?->format() ?? '—' }}</td>
+                                <td class="text-right text-muted">{{ $zone->eta_minutes ? $zone->eta_minutes.' min' : '—' }}</td>
                                 <td class="text-right whitespace-nowrap">
                                     <button type="button" wire:click="toggle({{ $zone->id }})" class="btn-ghost btn-sm">{{ $zone->is_active ? 'Pausar' : 'Ativar' }}</button>
                                     <button type="button" wire:click="edit({{ $zone->id }})" class="btn-icon btn-ghost size-8" title="Editar"><x-icon name="edit" class="size-4" /></button>
-                                    <button type="button" wire:click="delete({{ $zone->id }})" wire:confirm="Excluir o bairro {{ $zone->name }}?" class="btn-icon btn-ghost size-8 text-red-600 hover:bg-red-50" title="Excluir"><x-icon name="trash" class="size-4" /></button>
+                                    <button type="button" wire:click="delete({{ $zone->id }})" wire:confirm="Excluir o bairro {{ $zone->name }}?" class="btn-icon btn-ghost size-8 text-accent hover:bg-accent-tint" title="Excluir"><x-icon name="trash" class="size-4" /></button>
                                 </td>
                             </tr>
                         @empty

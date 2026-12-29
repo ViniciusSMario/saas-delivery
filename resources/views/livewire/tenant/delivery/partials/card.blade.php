@@ -11,54 +11,54 @@
     <div class="space-y-3 p-4">
         <div>
             <div class="flex items-center gap-2">
-                <p class="shrink-0 text-2xl leading-none font-extrabold tracking-tight">#{{ $order->number }}</p>
-                @if ($order->address_district)<span class="badge-blue block min-w-0 truncate text-sm">{{ $order->address_district }}</span>@endif
-                @if ($since)<p class="ml-auto shrink-0 text-xs text-stone-500">{{ $mode === 'ready' ? 'pronto' : 'saiu' }} {{ $since->locale('pt_BR')->diffForHumans(short: true) }}</p>@endif
+                <p class="shrink-0 text-2xl leading-none font-black tracking-[-0.018em]">#{{ $order->number }}</p>
+                @if ($order->address_district)<span class="badge-gray block min-w-0 truncate text-sm normal-case">{{ $order->address_district }}</span>@endif
+                @if ($since)<p class="ml-auto shrink-0 text-xs text-muted">{{ $mode === 'ready' ? 'pronto' : 'saiu' }} {{ $since->locale('pt_BR')->diffForHumans(short: true) }}</p>@endif
             </div>
-            <p class="mt-1.5 font-medium text-stone-700">{{ $order->customer_name }}</p>
+            <p class="mt-1.5 font-medium text-ink">{{ $order->customer_name }}</p>
         </div>
 
-        <a href="{{ $mapUrl }}" target="_blank" rel="noopener" class="flex items-start gap-3 rounded-xl bg-stone-50 p-3 active:bg-stone-100">
-            <x-icon name="pin" class="mt-0.5 size-5 shrink-0 text-brand-600" />
+        <a href="{{ $mapUrl }}" target="_blank" rel="noopener" class="flex items-start gap-3 rounded-xl bg-surface p-3 transition duration-150 hover:bg-surface-2">
+            <x-icon name="pin" class="mt-0.5 size-5 shrink-0 text-ink" />
             <span class="min-w-0 flex-1">
                 <span class="block font-semibold">{{ $order->address() }}</span>
-                @if ($order->address_reference)<span class="block text-sm text-stone-500">Ref.: {{ $order->address_reference }}</span>@endif
+                @if ($order->address_reference)<span class="block text-sm text-muted">Ref.: {{ $order->address_reference }}</span>@endif
             </span>
-            <x-icon name="external" class="mt-0.5 size-4 shrink-0 text-stone-400" />
+            <x-icon name="external" class="mt-0.5 size-4 shrink-0 text-faint" />
         </a>
 
         @if ($toCollect)
-            <div class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
+            <div class="rounded-xl border-[1.5px] border-primary bg-primary-tint px-3 py-2.5">
                 <p class="flex items-baseline justify-between gap-2">
-                    <span class="text-sm font-semibold text-amber-900">Cobrar · {{ $payment->method?->name }}</span>
-                    <span class="text-xl font-extrabold text-amber-900 tabular-nums">{{ $order->total_cents->format() }}</span>
+                    <span class="text-sm font-semibold text-ink">Cobrar · {{ $payment->method?->name }}</span>
+                    <span class="text-xl font-black whitespace-nowrap text-ink tabular-nums">{{ $order->total_cents->format() }}</span>
                 </p>
                 @if ($change)
-                    <p class="mt-0.5 text-sm text-amber-900">Cliente paga com {{ $payment->change_for_cents->format() }}: <strong>levar {{ $change->format() }} de troco</strong></p>
+                    <p class="mt-0.5 text-sm text-ink">Cliente paga com {{ $payment->change_for_cents->format() }}: <strong>levar {{ $change->format() }} de troco</strong></p>
                 @endif
             </div>
         @else
-            <p class="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2.5 text-sm font-semibold text-emerald-800"><x-icon name="check" class="size-4" stroke="2.6" /> Pago. Não precisa cobrar.</p>
+            <p class="flex items-center gap-2 rounded-xl bg-success-tint px-3 py-2.5 text-sm font-semibold text-success-ink"><x-icon name="check" class="size-4" stroke="2.6" /> Pago. Não precisa cobrar.</p>
         @endif
 
-        <div class="flex flex-wrap items-center gap-2 text-sm text-stone-600">
+        <div class="flex flex-wrap items-center gap-2 text-sm text-muted">
             <span>{{ $order->items->sum('quantity') }} item(ns)</span>
-            @if ($mode === 'other' && $order->courier)<span class="badge-violet">{{ $order->courier->name }}</span>@endif
+            @if ($mode === 'other' && $order->courier)<span class="badge-gray normal-case">{{ $order->courier->name }}</span>@endif
         </div>
         @if ($order->notes)
-            <p class="rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm font-medium text-amber-900">Obs.: {{ $order->notes }}</p>
+            <p class="rounded-lg bg-primary-tint px-2.5 py-1.5 text-sm font-medium text-ink">Obs.: {{ $order->notes }}</p>
         @endif
     </div>
 
-    <div class="space-y-2 border-t border-stone-100 bg-stone-50/70 p-3">
+    <div class="space-y-2 border-t border-line p-3">
         @if ($mode !== 'ready')
             <div class="grid grid-cols-3 gap-2">
-                <a href="{{ $mapUrl }}" target="_blank" rel="noopener" class="btn-secondary h-12 flex-col gap-0.5 rounded-xl text-xs"><x-icon name="pin" class="size-5" /> Mapa</a>
+                <a href="{{ $mapUrl }}" target="_blank" rel="noopener" class="btn-secondary h-12 flex-col gap-0.5 text-xs"><x-icon name="pin" class="size-5" /> Mapa</a>
                 @if ($digits)
-                    <a href="tel:{{ $digits }}" class="btn-secondary h-12 flex-col gap-0.5 rounded-xl text-xs"><x-icon name="phone" class="size-5" /> Ligar</a>
-                    <a href="{{ \App\Modules\Messaging\OrderMessages::link($order, 'dispatched') }}" target="_blank" rel="noopener" class="btn-secondary h-12 flex-col gap-0.5 rounded-xl text-xs text-emerald-700"><x-icon name="share" class="size-5" /> WhatsApp</a>
+                    <a href="tel:{{ $digits }}" class="btn-secondary h-12 flex-col gap-0.5 text-xs"><x-icon name="phone" class="size-5" /> Ligar</a>
+                    <a href="{{ \App\Modules\Messaging\OrderMessages::link($order, 'dispatched') }}" target="_blank" rel="noopener" class="btn-secondary h-12 flex-col gap-0.5 text-xs text-success-ink"><x-icon name="share" class="size-5" /> WhatsApp</a>
                 @else
-                    <span class="col-span-2 flex items-center justify-center rounded-xl border border-dashed border-stone-200 text-xs text-stone-400">Sem telefone</span>
+                    <span class="col-span-2 flex items-center justify-center rounded-xl border border-dashed border-line text-xs text-muted">Sem telefone</span>
                 @endif
             </div>
         @endif
@@ -93,7 +93,7 @@
                         @endforeach
                     </select>
                 @endif
-                <button type="button" wire:click="complete({{ $order->id }})" wire:confirm="Marcar o pedido #{{ $order->number }} como entregue?" class="btn-secondary h-12 rounded-xl">Entregue</button>
+                <button type="button" wire:click="complete({{ $order->id }})" wire:confirm="Marcar o pedido #{{ $order->number }} como entregue?" class="btn-secondary h-12">Entregue</button>
             </div>
         @endif
     </div>

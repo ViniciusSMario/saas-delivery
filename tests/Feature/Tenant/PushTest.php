@@ -246,7 +246,7 @@ it('pedido novo do cardápio avisa cozinha, caixa e gerência; cada um pode desl
         'sticky' => true,
     ]);
 
-    // Pedido lançado pela equipe (mesa) não é "pedido novo do cardápio".
+    // Pedido lançado pela equipe (mesa) não é "pedido novo do cardápio": tem aviso próprio, desligado de início.
     FakePushTransport::reset();
     $manage = app(ManageCommand::class);
     $manage->addItems($manage->open($t1, null, 2, $garcom), [line($burger)], $garcom);
@@ -254,10 +254,10 @@ it('pedido novo do cardápio avisa cozinha, caixa e gerência; cada um pode desl
 
     // A caixa desligou o aviso em Minha conta: só ela deixa de receber.
     Livewire::actingAs($caixa)->test(Profile::class)
-        ->assertSet('alerts', [StaffAlerts::NEW_ORDER => true])
+        ->assertSet('alerts', [StaffAlerts::NEW_ORDER => true, StaffAlerts::BILL => true, StaffAlerts::TABLE_ORDER => false])
         ->set('alerts.'.StaffAlerts::NEW_ORDER, false)
         ->assertDispatched('alerts-saved');
-    expect($caixa->fresh()->alert_preferences)->toBe([StaffAlerts::NEW_ORDER => false]);
+    expect($caixa->fresh()->alert_preferences)->toEqual([StaffAlerts::NEW_ORDER => false, StaffAlerts::BILL => true, StaffAlerts::TABLE_ORDER => false]);
 
     menuOrder($burger);
     expect(pushesTo($caixa))->toBeEmpty()->and(pushesTo($cozinha))->toHaveCount(1)->and(pushesTo($gerente))->toHaveCount(1);
@@ -307,26 +307,22 @@ it('pedido sem aceite avisa a gerência depois do tempo das configurações', fu
 });
 
 it('o painel mostra o pedido online esperando e o aceite vale uma vez só', function () {
-    ['tenant' => $tenant, 'burger' => $burger, 't1' => $t1] = salon();
+    ['tenant' => $tenant, 'burger' => $burger] = salon();
     $caixa = createTenantUser($tenant, ['caixa']);
     $cozinha = createTenantUser($tenant, ['cozinha']);
-    $garcom = createTenantUser($tenant, ['garcom']);
-
-    $manage = app(ManageCommand::class);
-    $manage->addItems($manage->open($t1, null, 2, $garcom), [line($burger)], $garcom);
     $order = menuOrder($burger, 3);
 
     $alarm = Livewire::actingAs($caixa)->test(OrderAlarm::class)
         ->assertSee('Pedido novo esperando aceite')
         ->assertSee("#{$order->number}")
         ->assertSee('Entrega · Centro · Rita · 3 itens')
-        ->assertDispatched('order-alarm', waiting: 1, newest: $order->id);
+        ->assertDispatched('order-alarm', online: [$order->id], table: [], bill: []);
 
     // Cozinha e caixa tocam "Aceitar" juntos: o pedido vai para o preparo uma vez só.
     $outro = Livewire::actingAs($cozinha)->test(OrderAlarm::class);
     $this->actingAs($caixa);
     $alarm->call('accept', $order->id)->assertHasNoErrors()->assertDontSee('Pedido novo esperando aceite')
-        ->assertDispatched('order-alarm', waiting: 0, newest: 0);
+        ->assertDispatched('order-alarm', online: [], table: [], bill: []);
     $outro->call('accept', $order->id)->assertHasNoErrors();
     expect($order->fresh()->status)->toBe(OrderStatus::Preparing)
         ->and($order->history()->where('to_status', OrderStatus::Preparing->value)->count())->toBe(1)

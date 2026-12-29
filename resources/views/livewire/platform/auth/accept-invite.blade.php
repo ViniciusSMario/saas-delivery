@@ -1,6 +1,6 @@
 <div>
     <h2 class="section-title text-lg">Bem-vindo, {{ $member->name }}</h2>
-    <p class="mt-1 text-sm text-stone-500">Escolha a senha do admin ({{ $member->email }}). No primeiro acesso, vamos pedir para configurar o autenticador.</p>
+    <p class="mt-1 text-sm text-muted">Escolha a senha do admin ({{ $member->email }}). No primeiro acesso, vamos pedir para configurar o autenticador.</p>
 
     <form wire:submit="save" class="mt-6 space-y-4">
         <div>

@@ -1,6 +1,6 @@
 @php
     $labels = \App\Platform\Billing\Portal::STATUS_LABELS + ['courtesy' => 'Cortesia'];
-    $badges = ['trialing' => 'badge-blue', 'active' => 'badge-green', 'past_due' => 'badge-red', 'canceled' => 'badge-gray', 'courtesy' => 'badge-violet'];
+    $badges = ['trialing' => 'badge-info', 'active' => 'badge-green', 'past_due' => 'badge-red', 'canceled' => 'badge-gray', 'courtesy' => 'badge-outline'];
     $tz = 'America/Sao_Paulo';
 @endphp
 <div class="space-y-6">
@@ -30,11 +30,11 @@
                     @forelse ($tenants as $tenant)
                         @php($key = $tenant->subscription_status ?? 'courtesy')
                         <tr wire:key="t-{{ $tenant->id }}">
-                            <td><a href="{{ route('platform.tenants.show', $tenant) }}" wire:navigate class="font-semibold hover:text-brand-700">{{ $tenant->name }}</a><span class="block text-xs text-stone-500">{{ $tenant->slug }}</span></td>
+                            <td><a href="{{ route('platform.tenants.show', $tenant) }}" wire:navigate class="font-semibold hover:text-accent">{{ $tenant->name }}</a><span class="block text-xs text-muted">{{ $tenant->slug }}</span></td>
                             <td>{{ $tenant->plan?->name ?? '—' }}</td>
                             <td><span class="{{ $badges[$key] }}">{{ $labels[$key] }}</span></td>
-                            <td class="whitespace-nowrap text-stone-600">{{ $tenant->trial_ends_at?->timezone($tz)->format('d/m/Y') ?? '—' }}</td>
-                            <td class="whitespace-nowrap text-stone-600">{{ $tenant->current_period_ends_at?->timezone($tz)->format('d/m/Y') ?? '—' }}</td>
+                            <td class="whitespace-nowrap text-muted">{{ $tenant->trial_ends_at?->timezone($tz)->format('d/m/Y') ?? '—' }}</td>
+                            <td class="whitespace-nowrap text-muted">{{ $tenant->current_period_ends_at?->timezone($tz)->format('d/m/Y') ?? '—' }}</td>
                             <td><span class="{{ $tenant->status->badge() }}">{{ $tenant->status->label() }}</span></td>
                         </tr>
                     @empty
@@ -80,14 +80,14 @@
                                     @unless ($plan->is_public)<span class="badge-gray ml-1">oculto</span>@endunless
                                 </td>
                                 <td class="text-right whitespace-nowrap tabular-nums">{{ $plan->price()->format() }}</td>
-                                <td class="text-xs text-stone-500">{{ implode(' · ', array_slice($plan->highlights(), 0, 4)) }}</td>
+                                <td class="text-xs text-muted">{{ implode(' · ', array_slice($plan->highlights(), 0, 4)) }}</td>
                                 <td class="text-right tabular-nums">{{ $plan->tenants_count }}</td>
                             </tr>
                         @endforeach
                     </tbody>
                 </table>
             </div>
-            <p class="border-t border-stone-100 px-5 py-3 text-xs text-stone-500">Preços e limites ficam em <code>database/seeders/Central/CentralDatabaseSeeder.php</code> (rode <code>central:migrate --seed</code>).</p>
+            <p class="border-t border-line px-5 py-3 text-xs text-muted">Preços e limites ficam em <code>database/seeders/Central/CentralDatabaseSeeder.php</code> (rode <code>central:migrate --seed</code>).</p>
         </section>
     </div>
 </div>

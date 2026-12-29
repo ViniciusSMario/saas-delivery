@@ -1,7 +1,7 @@
 <div class="space-y-6">
     <div>
         <h1 class="page-title">Categorias</h1>
-        <p class="mt-1 text-sm text-stone-500">A ordem aqui é a ordem do cardápio. Categoria inativa some do cardápio público.</p>
+        <p class="mt-1 text-sm text-muted">A ordem aqui é a ordem do cardápio. Categoria inativa some do cardápio público.</p>
     </div>
 
     <form wire:submit="save" class="card card-body grid gap-4 sm:grid-cols-[1fr_1.5fr_auto] sm:items-end">
@@ -34,17 +34,17 @@
                 @forelse ($categories as $category)
                     <tr wire:key="cat-{{ $category->id }}">
                         <td class="whitespace-nowrap">
-                            <button type="button" wire:click="move({{ $category->id }}, -1)" class="btn-secondary px-2 py-1" @disabled($loop->first) aria-label="Subir">↑</button>
-                            <button type="button" wire:click="move({{ $category->id }}, 1)" class="btn-secondary px-2 py-1" @disabled($loop->last) aria-label="Descer">↓</button>
+                            <button type="button" wire:click="move({{ $category->id }}, -1)" class="btn-icon size-9" @disabled($loop->first) aria-label="Subir"><x-icon name="chevron-down" class="size-4 rotate-180" /></button>
+                            <button type="button" wire:click="move({{ $category->id }}, 1)" class="btn-icon size-9" @disabled($loop->last) aria-label="Descer"><x-icon name="chevron-down" class="size-4" /></button>
                         </td>
                         <td>
-                            <p class="font-medium text-stone-900">
+                            <p class="font-medium text-ink">
                                 {{ $category->name }}
                                 @unless ($category->is_active)
-                                    <span class="badge ml-1 bg-stone-200 text-stone-600">inativa</span>
+                                    <span class="badge ml-1 bg-surface-2 text-muted">inativa</span>
                                 @endunless
                             </p>
-                            <p class="text-xs text-stone-500">{{ $category->description }}</p>
+                            <p class="text-xs text-muted">{{ $category->description }}</p>
                         </td>
                         <td>
                             <a href="{{ route('menu.products.index', ['categoria' => $category->id]) }}" class="btn-link" wire:navigate>{{ $category->products_count }}</a>
@@ -52,7 +52,7 @@
                         <td class="text-right whitespace-nowrap">
                             <button type="button" wire:click="edit({{ $category->id }})" class="btn-link">Editar</button>
                             <button type="button" wire:click="toggle({{ $category->id }})" class="btn-link ml-3">{{ $category->is_active ? 'Desativar' : 'Ativar' }}</button>
-                            <button type="button" wire:click="delete({{ $category->id }})" wire:confirm="Excluir a categoria {{ $category->name }}?" class="btn-link ml-3 text-red-700">Excluir</button>
+                            <button type="button" wire:click="delete({{ $category->id }})" wire:confirm="Excluir a categoria {{ $category->name }}?" class="btn-link ml-3 text-accent-deep">Excluir</button>
                         </td>
                     </tr>
                 @empty

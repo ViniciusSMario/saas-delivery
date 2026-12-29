@@ -5,9 +5,9 @@
         @php($done = $i <= $stamps)
         <span @class([
             'flex size-7 items-center justify-center rounded-full border-2 text-xs font-bold',
-            'border-brand-600 bg-brand-600 text-white' => $done,
-            'border-dashed border-stone-300 text-stone-400' => ! $done && $i < $goal,
-            'border-dashed border-brand-300 bg-brand-50 text-brand-600' => ! $done && $i === $goal,
+            'border-primary bg-primary text-on-primary' => $done,
+            'border-dashed border-faint text-muted' => ! $done && $i < $goal,
+            'border-dashed border-primary bg-primary-tint text-ink' => ! $done && $i === $goal,
         ])>
             @if ($done)
                 <x-icon name="check" class="size-4" stroke="3" />

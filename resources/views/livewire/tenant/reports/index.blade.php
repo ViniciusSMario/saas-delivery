@@ -3,12 +3,12 @@
     <x-ui.page-header title="Relatórios" subtitle="Vendas, produtos, caixas e estoque no período escolhido." />
 
     <div class="card flex flex-wrap items-center gap-2 p-3">
-        <div class="flex flex-wrap gap-1 rounded-xl bg-stone-100 p-1 text-sm">
+        <div class="flex flex-wrap gap-2">
             @foreach (['today' => 'Hoje', 'week' => '7 dias', 'month' => 'Este mês', 'last_month' => 'Mês passado'] as $key => $label)
-                <button type="button" wire:click="preset('{{ $key }}')" class="rounded-lg px-3 py-1.5 font-semibold text-stone-600 transition hover:bg-white hover:text-stone-900 hover:shadow-sm">{{ $label }}</button>
+                <button type="button" wire:click="preset('{{ $key }}')" class="chip">{{ $label }}</button>
             @endforeach
         </div>
-        <div class="flex w-full flex-wrap items-center gap-2 text-sm text-stone-500 sm:ml-auto sm:w-auto">
+        <div class="flex w-full flex-wrap items-center gap-2 text-sm text-muted sm:ml-auto sm:w-auto">
             <x-icon name="calendar" class="hidden size-4 sm:block" />
             <input wire:model.live="from" type="date" class="input w-auto min-w-32 flex-1 sm:flex-none" aria-label="De">
             <span>até</span>
@@ -17,21 +17,21 @@
     </div>
 
     {{-- Resumo do período --}}
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="grid gap-4 *:min-w-0 sm:grid-cols-2 xl:grid-cols-4">
         <x-ui.stat label="Vendas" :value="$summary['revenue']->format()" icon="trending" tone="brand" />
         <x-ui.stat label="Pedidos / contas" :value="$summary['count']" icon="orders" tone="blue" />
         <x-ui.stat label="Ticket médio" :value="$summary['average']->format()" icon="cash" tone="green" />
         <x-ui.stat label="Taxa de serviço" :value="$summary['service_fee']->format()" icon="tag" tone="violet" :hint="'Descontos: '.$summary['discounts']->format()" />
     </div>
 
-    <nav class="flex flex-wrap gap-1 border-b border-stone-200">
+    <nav class="flex flex-wrap gap-1 border-b border-line">
         @foreach ($tabs as $key => $label)
             <button type="button" wire:click="$set('tab', '{{ $key }}')" @class(['tab', 'tab-active' => $tab === $key])>{{ $label }}</button>
         @endforeach
     </nav>
 
     @if ($tab === 'sales')
-        <div class="grid gap-6 lg:grid-cols-3">
+        <div class="grid gap-6 *:min-w-0 lg:grid-cols-3">
             <section class="card overflow-x-auto lg:col-span-2">
                 <div class="flex items-center justify-between px-5 pt-5">
                     <h2 class="section-title">Por dia</h2>
@@ -44,7 +44,7 @@
                         @foreach ($daily as $day)
                             <tr>
                                 <td class="whitespace-nowrap">{{ $day['date']->locale('pt_BR')->isoFormat('ddd, DD/MM') }}</td>
-                                <td><div class="h-2 rounded bg-brand-500" style="width: {{ round($day['total']->cents / $max * 100) }}%"></div></td>
+                                <td><div class="h-2 rounded bg-primary" style="width: {{ round($day['total']->cents / $max * 100) }}%"></div></td>
                                 <td class="text-right">{{ $day['count'] }}</td>
                                 <td class="text-right whitespace-nowrap">{{ $day['average']->format() }}</td>
                                 <td class="text-right font-medium whitespace-nowrap">{{ $day['total']->format() }}</td>
@@ -68,7 +68,7 @@
                         @forelse ($methods as $row)
                             <div class="flex justify-between"><dt>{{ $row['method'] }}</dt><dd class="font-medium">{{ $row['total']->format() }}</dd></div>
                         @empty
-                            <p class="text-stone-500">Nada recebido no caixa no período.</p>
+                            <p class="text-muted">Nada recebido no caixa no período.</p>
                         @endforelse
                     </dl>
                     <p class="hint mt-2">Pelo livro do caixa: entrega/retirada entra quando é concluída.</p>
@@ -104,15 +104,15 @@
         @php($maxRevenue = max(1, collect($revenue)->max(fn ($m) => $m->cents)))
         @php($busy = array_keys(array_filter($hours)))
         @php([$firstHour, $lastHour] = $busy ? [min($busy), max($busy)] : [11, 23])
-        <div class="grid gap-6 lg:grid-cols-2">
+        <div class="grid gap-6 *:min-w-0 lg:grid-cols-2">
             <section class="card card-body">
                 <h2 class="section-title">Pedidos por hora</h2>
                 <div class="mt-4 flex h-48 items-end gap-1">
                     @foreach ($hours as $hour => $count)
-                        <div class="flex flex-1 flex-col items-center gap-1" title="{{ $hour }}h: {{ $count }} pedido(s)">
-                            <span class="text-[10px] text-stone-500">{{ $count ?: '' }}</span>
-                            <div class="w-full rounded-t bg-brand-500" style="height: {{ round($count / $max * 140) }}px"></div>
-                            <span class="text-[10px] text-stone-500">{{ $hour }}</span>
+                        <div class="flex min-w-0 flex-1 flex-col items-center gap-1" title="{{ $hour }}h: {{ $count }} pedido(s)">
+                            <span class="text-2xs text-muted">{{ $count ?: '' }}</span>
+                            <div class="w-full rounded-t-sm bg-primary" style="height: {{ round($count / $max * 140) }}px"></div>
+                            <span @class(['text-2xs text-muted', 'max-sm:invisible' => $hour % 3])>{{ $hour }}</span>
                         </div>
                     @endforeach
                 </div>
@@ -121,9 +121,9 @@
                 <h2 class="section-title">Vendas por hora</h2>
                 <div class="mt-4 flex h-48 items-end gap-1">
                     @foreach ($revenue as $hour => $total)
-                        <div class="flex flex-1 flex-col items-center gap-1" title="{{ $hour }}h: {{ $total->format() }}">
-                            <div class="w-full rounded-t bg-emerald-500" style="height: {{ round($total->cents / $maxRevenue * 156) }}px"></div>
-                            <span class="text-[10px] text-stone-500">{{ $hour }}</span>
+                        <div class="flex min-w-0 flex-1 flex-col items-center gap-1" title="{{ $hour }}h: {{ $total->format() }}">
+                            <div class="w-full rounded-t-sm bg-success-strong" style="height: {{ round($total->cents / $maxRevenue * 156) }}px"></div>
+                            <span @class(['text-2xs text-muted', 'max-sm:invisible' => $hour % 3])>{{ $hour }}</span>
                         </div>
                     @endforeach
                 </div>
@@ -143,18 +143,18 @@
                         <tr>
                             <th class="w-10"></th>
                             @for ($h = $firstHour; $h <= $lastHour; $h++)
-                                <th class="min-w-7 font-medium text-stone-500">{{ $h }}h</th>
+                                <th class="min-w-7 font-medium text-muted">{{ $h }}h</th>
                             @endfor
                         </tr>
                     </thead>
                     <tbody>
                         @foreach ($weekdays as $dow => $label)
                             <tr>
-                                <th class="pr-1 text-left font-semibold text-stone-600">{{ $label }}</th>
+                                <th class="pr-1 text-left font-semibold text-muted">{{ $label }}</th>
                                 @for ($h = $firstHour; $h <= $lastHour; $h++)
                                     @php($n = $heatmap[$dow][$h])
-                                    <td title="{{ $label }} {{ $h }}h: {{ $n }} pedido(s)" @class(['h-7 rounded-md text-center font-semibold', 'bg-stone-100 text-stone-300' => ! $n, 'text-white' => $n && $n / $heatMax > 0.45, 'text-brand-900' => $n && $n / $heatMax <= 0.45])
-                                        @if ($n) style="background-color: color-mix(in oklab, var(--color-brand-500) {{ 15 + round($n / $heatMax * 85) }}%, white)" @endif>{{ $n ?: '' }}</td>
+                                    <td title="{{ $label }} {{ $h }}h: {{ $n }} pedido(s)" @class(['h-7 rounded-md text-center font-semibold', 'bg-surface text-faint' => ! $n, 'text-ink' => $n])
+                                        @if ($n) style="background-color: color-mix(in oklab, var(--color-primary) {{ 15 + round($n / $heatMax * 85) }}%, white)" @endif>{{ $n ?: '' }}</td>
                                 @endfor
                             </tr>
                         @endforeach
@@ -165,14 +165,14 @@
     @elseif ($tab === 'operation')
         @php($t = $timings['all'])
         @php($duration = fn ($s) => \App\Modules\Reports\OperationsReport::duration($s))
-        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="grid gap-4 *:min-w-0 sm:grid-cols-2 xl:grid-cols-4">
             <x-ui.stat label="Aceite do pedido online" :value="$duration($t['accept'])" icon="bell" tone="blue" hint="Da chegada até alguém aceitar" />
             <x-ui.stat label="Preparo" :value="$duration($t['prep'])" icon="flame" tone="brand" hint="De Em preparo até Pronto" />
             <x-ui.stat label="Entrega (na rua)" :value="$duration($t['road'])" icon="truck" tone="violet" hint="De Saiu para entrega até Entregue" />
             <x-ui.stat label="Até o cliente" :value="$duration($t['door'])" icon="clock" tone="green" hint="Do pedido até concluir" />
         </div>
 
-        <div class="grid gap-6 lg:grid-cols-2">
+        <div class="grid gap-6 *:min-w-0 lg:grid-cols-2">
             <section class="card overflow-x-auto">
                 <div class="card-header"><h2 class="section-title">Por tipo de pedido</h2></div>
                 <table class="table">
@@ -200,10 +200,10 @@
                 <p class="hint">Barra mais alta = cozinha mais lenta naquele horário.</p>
                 <div class="mt-4 flex h-40 items-end gap-1">
                     @foreach ($prepByHour as $hour => $row)
-                        <div class="flex flex-1 flex-col items-center gap-1" title="{{ $hour }}h: {{ $row['count'] }} pedido(s) · preparo {{ $duration($row['prep']) }}">
-                            <div @class(['w-full rounded-t', 'bg-amber-500' => $row['prep'] !== null && $row['prep'] / $prepMax > 0.75, 'bg-amber-300' => $row['prep'] === null || $row['prep'] / $prepMax <= 0.75])
+                        <div class="flex min-w-0 flex-1 flex-col items-center gap-1" title="{{ $hour }}h: {{ $row['count'] }} pedido(s) · preparo {{ $duration($row['prep']) }}">
+                            <div @class(['w-full rounded-t', 'bg-accent' => $row['prep'] / $prepMax > 0.75, 'bg-primary' => $row['prep'] / $prepMax <= 0.75])
                                  style="height: {{ $row['prep'] ? round($row['prep'] / $prepMax * 130) : 0 }}px"></div>
-                            <span class="text-[10px] text-stone-500">{{ $hour }}</span>
+                            <span @class(['text-2xs text-muted', 'max-sm:invisible' => $hour % 3])>{{ $hour }}</span>
                         </div>
                     @endforeach
                 </div>
@@ -226,7 +226,7 @@
                             <td class="text-right whitespace-nowrap">{{ $row['total']->format() }}</td>
                             <td class="text-right whitespace-nowrap">{{ $duration($row['road']) }}</td>
                             <td class="text-right whitespace-nowrap">{{ $duration($row['door']) }}</td>
-                            <td @class(['text-right', 'font-semibold text-red-700' => $row['slow'] > 0])>{{ $row['slow'] }}</td>
+                            <td @class(['text-right', 'font-semibold text-accent-deep' => $row['slow'] > 0])>{{ $row['slow'] }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="7"><x-ui.empty icon="truck" title="Nenhuma entrega concluída no período" /></td></tr>
@@ -236,22 +236,22 @@
             <p class="hint px-5 pb-4">Entregas concluídas de pedidos feitos no período. Intervalos acima de 4 horas (pedido esquecido aberto) não entram nas médias.</p>
         </section>
     @elseif ($tab === 'reviews')
-        <div class="grid gap-4 sm:grid-cols-3">
+        <div class="grid gap-4 *:min-w-0 sm:grid-cols-3">
             <x-ui.stat label="Nota média" :value="$reviews['average'] !== null ? number_format($reviews['average'], 1, ',', '').' ★' : '—'" icon="trending" tone="brand" />
             <x-ui.stat label="Clientes satisfeitos" :value="$reviews['satisfied'] !== null ? $reviews['satisfied'].'%' : '—'" icon="check" tone="green" hint="4 ou 5 estrelas" />
             <x-ui.stat label="Avaliações" :value="$reviews['count']" icon="users" tone="blue" />
         </div>
 
-        <div class="grid gap-6 lg:grid-cols-3">
+        <div class="grid gap-6 *:min-w-0 lg:grid-cols-3">
             @php($maxStars = max(1, max($reviews['distribution'])))
             <section class="card card-body">
                 <h2 class="section-title">Notas</h2>
                 <dl class="mt-3 space-y-2 text-sm">
                     @foreach ($reviews['distribution'] as $stars => $count)
                         <div class="flex items-center gap-2">
-                            <dt class="w-10 shrink-0 font-semibold text-amber-600">{{ $stars }} ★</dt>
-                            <dd class="h-2.5 flex-1 overflow-hidden rounded-full bg-stone-100"><div @class(['h-full rounded-full', 'bg-emerald-500' => $stars >= 4, 'bg-amber-400' => $stars === 3, 'bg-red-500' => $stars <= 2]) style="width: {{ round($count / $maxStars * 100) }}%"></div></dd>
-                            <dd class="w-8 text-right tabular-nums text-stone-600">{{ $count }}</dd>
+                            <dt class="w-10 shrink-0 font-semibold text-warning-ink">{{ $stars }} ★</dt>
+                            <dd class="h-2.5 flex-1 overflow-hidden rounded-full bg-surface"><div @class(['h-full rounded-full', 'bg-success-strong' => $stars >= 4, 'bg-primary' => $stars === 3, 'bg-accent' => $stars <= 2]) style="width: {{ round($count / $maxStars * 100) }}%"></div></dd>
+                            <dd class="w-8 text-right tabular-nums text-muted">{{ $count }}</dd>
                         </div>
                     @endforeach
                 </dl>
@@ -261,11 +261,11 @@
                 <ul class="mt-3 space-y-1.5 text-sm">
                     @forelse ($reviewTags as $tag)
                         <li class="flex items-center justify-between gap-2">
-                            <span class="flex items-center gap-2"><span @class(['size-2 rounded-full', 'bg-red-500' => $tag['negative'], 'bg-emerald-500' => ! $tag['negative']])></span> {{ $tag['label'] }}</span>
+                            <span class="flex items-center gap-2"><span @class(['size-2 rounded-full', 'bg-accent' => $tag['negative'], 'bg-success-strong' => ! $tag['negative']])></span> {{ $tag['label'] }}</span>
                             <span class="font-semibold tabular-nums">{{ $tag['count'] }}</span>
                         </li>
                     @empty
-                        <li class="text-stone-500">Nenhum motivo marcado no período.</li>
+                        <li class="text-muted">Nenhum motivo marcado no período.</li>
                     @endforelse
                 </ul>
             </section>
@@ -274,11 +274,11 @@
                 <ul class="mt-3 space-y-1.5 text-sm">
                     @forelse ($reviewCouriers as $row)
                         <li class="flex items-center justify-between gap-2">
-                            <span class="min-w-0 truncate">{{ $row['name'] }} <span class="text-xs text-stone-500">({{ $row['count'] }})</span></span>
-                            <span class="shrink-0 font-semibold tabular-nums">{{ number_format($row['average'], 1, ',', '') }} ★ @if ($row['bad'])<span class="text-xs font-medium text-red-700">· {{ $row['bad'] }} ruim</span>@endif</span>
+                            <span class="min-w-0 truncate">{{ $row['name'] }} <span class="text-xs text-muted">({{ $row['count'] }})</span></span>
+                            <span class="shrink-0 font-semibold tabular-nums">{{ number_format($row['average'], 1, ',', '') }} ★ @if ($row['bad'])<span class="text-xs font-medium text-accent-deep">· {{ $row['bad'] }} ruim</span>@endif</span>
                         </li>
                     @empty
-                        <li class="text-stone-500">Nenhuma entrega avaliada no período.</li>
+                        <li class="text-muted">Nenhuma entrega avaliada no período.</li>
                     @endforelse
                 </ul>
             </section>
@@ -290,13 +290,13 @@
                 <tbody>
                     @forelse ($latestReviews as $review)
                         <tr wire:key="review-{{ $review->id }}">
-                            <td class="whitespace-nowrap text-stone-500">{{ $review->created_at->timezone($timezone)->format('d/m H:i') }}</td>
-                            <td class="whitespace-nowrap text-lg tracking-wider @if ($review->rating <= 2) text-red-500 @elseif ($review->rating === 3) text-amber-500 @else text-emerald-600 @endif">{{ $review->stars() }}</td>
+                            <td class="whitespace-nowrap text-muted">{{ $review->created_at->timezone($timezone)->format('d/m H:i') }}</td>
+                            <td class="whitespace-nowrap text-lg tracking-wider @if ($review->rating <= 2) text-accent @elseif ($review->rating === 3) text-warning @else text-success-ink @endif">{{ $review->stars() }}</td>
                             <td class="min-w-64">
-                                <a href="{{ route('orders.show', $review->order_id) }}" class="font-semibold hover:text-brand-700" wire:navigate>#{{ $review->order?->number }}</a>
-                                <span class="text-stone-500">· {{ $review->order?->customer_name }}{{ $review->courier ? ' · entregue por '.$review->courier->name : '' }}</span>
+                                <a href="{{ route('orders.show', $review->order_id) }}" class="font-semibold hover:text-accent" wire:navigate>#{{ $review->order?->number }}</a>
+                                <span class="text-muted">· {{ $review->order?->customer_name }}{{ $review->courier ? ' · entregue por '.$review->courier->name : '' }}</span>
                                 @if ($review->tags)<span class="mt-1 flex flex-wrap gap-1">@foreach ($review->tagLabels() as $label)<span class="badge-gray">{{ $label }}</span>@endforeach</span>@endif
-                                @if ($review->comment)<span class="mt-1 block text-sm text-stone-700">“{{ $review->comment }}”</span>@endif
+                                @if ($review->comment)<span class="mt-1 block text-sm text-ink">“{{ $review->comment }}”</span>@endif
                             </td>
                         </tr>
                     @empty
@@ -306,19 +306,19 @@
             </table>
         </section>
     @elseif ($tab === 'losses')
-        <div class="grid gap-6 lg:grid-cols-2">
+        <div class="grid gap-6 *:min-w-0 lg:grid-cols-2">
             <section class="card overflow-x-auto">
                 <div class="card-header"><h2 class="section-title">Cancelamentos ({{ $cancellations->count() }})</h2></div>
                 <table class="table">
                     <tbody>
                         @forelse ($cancellations as $order)
                             <tr>
-                                <td class="whitespace-nowrap text-stone-500">{{ $order->cancelled_at->timezone($timezone)->format('d/m H:i') }}</td>
-                                <td>#{{ $order->number }} · {{ $order->cancel_reason }}<span class="block text-xs text-stone-500">{{ $order->history->first()?->user?->name }}</span></td>
+                                <td class="whitespace-nowrap text-muted">{{ $order->cancelled_at->timezone($timezone)->format('d/m H:i') }}</td>
+                                <td>#{{ $order->number }} · {{ $order->cancel_reason }}<span class="block text-xs text-muted">{{ $order->history->first()?->user?->name }}</span></td>
                                 <td class="text-right whitespace-nowrap">{{ $order->total_cents->format() }}</td>
                             </tr>
                         @empty
-                            <tr><td class="py-6 text-center text-stone-500">Nenhum cancelamento.</td></tr>
+                            <tr><td class="py-6 text-center text-muted">Nenhum cancelamento.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -329,12 +329,12 @@
                     <tbody>
                         @forelse ($discounts as $row)
                             <tr>
-                                <td class="whitespace-nowrap text-stone-500">{{ $row['when']?->timezone($timezone)->format('d/m H:i') }}</td>
-                                <td>{{ $row['what'] }}{{ $row['note'] ? ' · '.$row['note'] : '' }}<span class="block text-xs text-stone-500">{{ $row['by'] }}</span></td>
+                                <td class="whitespace-nowrap text-muted">{{ $row['when']?->timezone($timezone)->format('d/m H:i') }}</td>
+                                <td>{{ $row['what'] }}{{ $row['note'] ? ' · '.$row['note'] : '' }}<span class="block text-xs text-muted">{{ $row['by'] }}</span></td>
                                 <td class="text-right whitespace-nowrap">{{ $row['amount']->isZero() ? '—' : $row['amount']->format() }}</td>
                             </tr>
                         @empty
-                            <tr><td class="py-6 text-center text-stone-500">Nenhum desconto.</td></tr>
+                            <tr><td class="py-6 text-center text-muted">Nenhum desconto.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -349,8 +349,8 @@
                         <tr>
                             <td>{{ $session->register->name }}</td>
                             <td>{{ $session->operator->name }}</td>
-                            <td class="text-stone-500">{{ $session->opened_at->timezone($timezone)->format('d/m H:i') }} – {{ $session->closed_at->timezone($timezone)->format('H:i') }}</td>
-                            <td @class(['text-right font-medium', 'text-red-700' => $session->difference_cents?->cents < 0, 'text-green-700' => $session->difference_cents?->cents > 0])>{{ $session->difference_cents?->format() }}</td>
+                            <td class="text-muted">{{ $session->opened_at->timezone($timezone)->format('d/m H:i') }} – {{ $session->closed_at->timezone($timezone)->format('H:i') }}</td>
+                            <td @class(['text-right font-medium', 'text-accent-deep' => $session->difference_cents?->cents < 0, 'text-success-ink' => $session->difference_cents?->cents > 0])>{{ $session->difference_cents?->format() }}</td>
                             <td class="text-right"><a href="{{ route('cash.report', $session) }}" class="btn-link" wire:navigate>Relatório</a></td>
                         </tr>
                     @empty

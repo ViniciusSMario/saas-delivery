@@ -47,7 +47,7 @@
         <section class="card card-body space-y-4">
             <div>
                 <h2 class="section-title">Setores que este computador imprime</h2>
-                <p class="text-sm text-stone-500">A escolha fica no endereço desta página: salve nos favoritos do computador da cozinha.</p>
+                <p class="text-sm text-muted">A escolha fica no endereço desta página: salve nos favoritos do computador da cozinha.</p>
             </div>
             <div class="flex flex-wrap gap-2">
                 @foreach ($browserStations as $station)
@@ -57,13 +57,13 @@
                 @endforeach
             </div>
 
-            <div class="flex flex-wrap items-center gap-3 rounded-2xl border p-4" :class="running ? 'border-emerald-200 bg-emerald-50' : 'border-stone-200 bg-stone-50'">
-                <span class="flex size-10 items-center justify-center rounded-xl" :class="running ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-500'">
+            <div class="flex flex-wrap items-center gap-3 rounded-2xl border p-4" :class="running ? 'border-success bg-success-tint' : 'border-line bg-surface'">
+                <span class="flex size-10 items-center justify-center rounded-full" :class="running ? 'bg-success-strong text-white' : 'bg-surface-2 text-muted'">
                     <x-icon name="printer" class="size-5" />
                 </span>
                 <div class="min-w-0 flex-1">
                     <p class="font-semibold" x-text="running ? 'Imprimindo automaticamente' : 'Parada'"></p>
-                    <p class="text-sm text-stone-500">
+                    <p class="text-sm text-muted">
                         {{ $pending }} na fila · <span x-text="printed"></span> impresso(s) nesta sessão
                     </p>
                 </div>
@@ -71,11 +71,11 @@
                 <button type="button" x-show="running" x-cloak @click="stop()" class="btn-secondary">Parar</button>
             </div>
 
-            <details class="text-sm text-stone-600">
-                <summary class="cursor-pointer font-semibold text-stone-800">Imprimir sem a janela de impressão (recomendado)</summary>
+            <details class="text-sm text-muted">
+                <summary class="cursor-pointer font-semibold text-ink">Imprimir sem a janela de impressão (recomendado)</summary>
                 <ol class="mt-2 list-decimal space-y-1 pl-5">
                     <li>Defina a impressora térmica como padrão no Windows.</li>
-                    <li>Crie um atalho do Chrome com <code class="rounded bg-stone-100 px-1">--kiosk-printing</code> no final do destino.</li>
+                    <li>Crie um atalho do Chrome com <code class="rounded bg-surface px-1">--kiosk-printing</code> no final do destino.</li>
                     <li>Abra esta página por esse atalho e clique em Começar.</li>
                 </ol>
             </details>
@@ -99,7 +99,7 @@
                                         @default <span class="badge-gray">Na fila</span>
                                     @endswitch
                                 </td>
-                                <td class="text-stone-500">{{ $job->created_at->timezone('America/Sao_Paulo')->format('H:i') }}</td>
+                                <td class="text-muted">{{ $job->created_at->timezone('America/Sao_Paulo')->format('H:i') }}</td>
                                 <td class="text-right">
                                     @if (in_array($job->status, ['printed', 'failed'], true))
                                         <button type="button" wire:click="reprint({{ $job->id }})" class="btn-ghost btn-sm"><x-icon name="printer" class="size-4" /> Reimprimir</button>

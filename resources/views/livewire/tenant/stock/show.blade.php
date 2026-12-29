@@ -4,9 +4,9 @@
 @endphp
 <div class="space-y-6">
     <div>
-        <a href="{{ route('stock.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-stone-500 hover:text-stone-800" wire:navigate><x-icon name="chevron-left" class="size-4" /> Estoque</a>
+        <a href="{{ route('stock.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Estoque</a>
         <h1 class="page-title mt-1">{{ $item->name }}</h1>
-        <p class="text-sm text-stone-500">Saldo {{ Quantity::format($item->quantity) }} {{ $item->unit->code }} · custo médio {{ $item->averageCost()->format() }}/{{ $item->unit->code }} · valor {{ $item->stockValue()->format() }}</p>
+        <p class="text-sm text-muted">Saldo {{ Quantity::format($item->quantity) }} {{ $item->unit->code }} · custo médio {{ $item->averageCost()->format() }}/{{ $item->unit->code }} · valor {{ $item->stockValue()->format() }}</p>
     </div>
 
     <div class="grid gap-6 lg:grid-cols-3">
@@ -29,7 +29,7 @@
 
         <section class="card card-body lg:col-span-2">
             <h2 class="section-title">Usado em</h2>
-            <p class="mt-2 text-sm text-stone-600">
+            <p class="mt-2 text-sm text-muted">
                 @forelse ($usedIn as $recipe)
                     @if ($recipe->product)
                         <a href="{{ route('stock.recipe.product', $recipe->product_id) }}" class="btn-link" wire:navigate>{{ $recipe->product->name }}</a>{{ $loop->last ? '' : ',' }}
@@ -50,14 +50,14 @@
             <tbody>
                 @forelse ($movements as $movement)
                     <tr wire:key="m-{{ $movement->id }}">
-                        <td class="whitespace-nowrap text-stone-500">{{ $movement->created_at->timezone($tz)->format('d/m H:i') }}</td>
+                        <td class="whitespace-nowrap text-muted">{{ $movement->created_at->timezone($tz)->format('d/m H:i') }}</td>
                         <td>{{ $movement->type->label() }}</td>
-                        <td class="text-stone-600">
+                        <td class="text-muted">
                             {{ $movement->reason }}
                             @if ($movement->unit_cost_cents) · {{ \App\Support\Money::cents($movement->unit_cost_cents)->format() }}/{{ $item->unit->code }} @endif
                         </td>
-                        <td class="text-stone-500">{{ $movement->user?->name ?? 'Sistema' }}</td>
-                        <td @class(['text-right whitespace-nowrap font-medium', 'text-red-700' => Quantity::compare($movement->quantity, '0') < 0, 'text-green-700' => Quantity::compare($movement->quantity, '0') > 0])>
+                        <td class="text-muted">{{ $movement->user?->name ?? 'Sistema' }}</td>
+                        <td @class(['text-right whitespace-nowrap font-medium', 'text-accent-deep' => Quantity::compare($movement->quantity, '0') < 0, 'text-success-ink' => Quantity::compare($movement->quantity, '0') > 0])>
                             {{ Quantity::compare($movement->quantity, '0') > 0 ? '+' : '' }}{{ Quantity::format($movement->quantity) }}
                         </td>
                         <td class="text-right whitespace-nowrap">{{ Quantity::format($movement->balance_after) }}</td>

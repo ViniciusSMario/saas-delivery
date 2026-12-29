@@ -1,22 +1,22 @@
 <div class="space-y-6">
     <div>
-        <a href="{{ route('finance.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-stone-500 hover:text-stone-800" wire:navigate><x-icon name="chevron-left" class="size-4" /> Financeiro</a>
+        <a href="{{ route('finance.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Financeiro</a>
         <h1 class="page-title mt-1">Contas financeiras</h1>
     </div>
 
     <div class="grid gap-6 lg:grid-cols-2">
         <section class="card card-body">
             <h2 class="section-title">Contas</h2>
-            <ul class="mt-2 divide-y divide-stone-100 text-sm">
+            <ul class="mt-2 divide-y divide-line text-sm">
                 @foreach ($accounts as $account)
                     <li class="flex justify-between py-2" wire:key="a-{{ $account->id }}">
-                        <span>{{ $account->name }} <span class="text-xs text-stone-500">· {{ $types[$account->type] }}</span></span>
+                        <span>{{ $account->name }} <span class="text-xs text-muted">· {{ $types[$account->type] }}</span></span>
                         <span class="font-medium">{{ $account->balance()->format() }}</span>
                     </li>
                 @endforeach
             </ul>
 
-            <form wire:submit="create" class="mt-4 grid gap-2 border-t border-stone-100 pt-4 sm:grid-cols-[1fr_10rem_7rem_auto] sm:items-end">
+            <form wire:submit="create" class="mt-4 grid gap-2 border-t border-line pt-4 sm:grid-cols-[1fr_10rem_7rem_auto] sm:items-end">
                 <div>
                     <label for="name" class="label">Nova conta</label>
                     <input wire:model="name" id="name" type="text" class="input" placeholder="Ex.: Banco Inter">

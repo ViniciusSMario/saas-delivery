@@ -74,6 +74,7 @@ class AuditLog extends TenantModel
             'rush.paused' => 'Pausou os pedidos online',
             'rush.resumed' => 'Retomou os pedidos online',
             'customer.winback_opt_out' => 'Marcou cliente para não chamar mais',
+            'command.bill_requested' => 'Pediu a conta',
             'command.closed' => 'Fechou conta',
             'command.cancelled' => 'Cancelou comanda',
             'command.transferred' => 'Trocou comanda de mesa',
