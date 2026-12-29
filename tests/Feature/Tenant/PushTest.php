@@ -19,6 +19,7 @@ use App\Modules\Push\Models\PushSubscription;
 use App\Modules\Push\PushTransport;
 use App\Modules\Push\StaffAlerts;
 use App\Modules\Push\Transports\FakePushTransport;
+use App\Modules\Push\Transports\WebPushTransport;
 use App\Modules\Tables\Actions\ManageCommand;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
@@ -334,4 +335,24 @@ it('o painel mostra o pedido online esperando e o aceite vale uma vez só', func
         ->assertSeeLivewire(OrderAlarm::class)->assertSee('Pedido novo esperando aceite');
     $this->get(tenantUrl($tenant, '/pedidos'))->assertOk()
         ->assertSeeLivewire(OrderAlarm::class)->assertDontSee('Pedido novo esperando aceite'); // no painel o pedido já está na coluna
+});
+
+it('troca o contato que a Apple recusaria (domínio que não existe)', function (string $configured, string $sent) {
+    expect(WebPushTransport::subject($configured))->toBe($sent);
+})->with([
+    'domínio de verdade' => ['mailto:contato@restaurante.com.br', 'mailto:contato@restaurante.com.br'],
+    'endereço do site' => ['https://restaurante.com.br', 'https://restaurante.com.br'],
+    'ambiente local' => ['mailto:nao-responda@saas.test', 'mailto:suporte@example.com'],
+    'localhost' => ['mailto:a@localhost', 'mailto:suporte@example.com'],
+    'site local' => ['http://localhost:8080', 'mailto:suporte@example.com'],
+    'sem e-mail' => ['mailto:', 'mailto:suporte@example.com'],
+    'vazio' => ['', 'mailto:suporte@example.com'],
+]);
+
+it('manda à Apple um assunto que ela aceita, igual para o mesmo pedido', function () {
+    foreach (['teste', 'pedido-1', 'acompanhar-29', 'mesa-pedido-123456789012345678901234567890'] as $tag) {
+        expect(WebPushTransport::topic($tag))->toMatch('/^[a-f0-9]{32}$/')->toBe(WebPushTransport::topic($tag));
+    }
+
+    expect(WebPushTransport::topic('pedido-1'))->not->toBe(WebPushTransport::topic('pedido-2'));
 });
