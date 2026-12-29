@@ -12,6 +12,7 @@ use App\Modules\Orders\Enums\PaymentStatus;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderPayment;
 use App\Modules\Orders\Models\PaymentMethod;
+use App\Modules\Orders\PixAccount;
 use App\Modules\Printing\OrderTickets;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -161,6 +162,7 @@ class Show extends Component
             'next' => $order->status->next($order->fulfillment),
             'whatsapp' => WhatsAppSettings::enabled(),
             'whatsappSends' => WhatsAppSettings::automatic(),
+            'pix' => PixAccount::current() ? $order->pendingPix() : null,
             'canCancel' => ! $order->status->isFinal() || $order->completedCanBeCorrected(),
             'changeable' => ChangePaymentMethod::allowed($order)
                 ? $order->payments->filter(fn (OrderPayment $p) => $p->status !== PaymentStatus::Refunded && $this->mayChange($p))->pluck('id')->all()

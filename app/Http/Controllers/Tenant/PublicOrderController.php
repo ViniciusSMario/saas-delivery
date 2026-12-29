@@ -18,6 +18,7 @@ use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\PaymentMethod;
 use App\Modules\Orders\OrderEta;
+use App\Modules\Orders\PixAccount;
 use App\Modules\Orders\Reorder;
 use App\Modules\Orders\RushMode;
 use App\Modules\Customers\Models\Customer;
@@ -59,6 +60,7 @@ class PublicOrderController
             'zones' => DeliveryFees::byZone() ? app(DeliveryFees::class)->zones() : collect(),
             'fees' => $this->fees(),
             'paymentMethods' => PaymentMethod::active()->get(),
+            'pixAhead' => PixAccount::current() !== null,
             'cpfMode' => CheckoutCpf::current(),
             'homeCity' => DeliveryCity::home(),
             'asksState' => DeliveryCity::asksState(),
@@ -124,7 +126,10 @@ class PublicOrderController
         $request->session()->flash('order_repeated', $repeated);
 
         return $request->expectsJson()
-            ? response()->json(['url' => $url, 'number' => $order->number, 'repeated' => $repeated], $order->wasRecentlyCreated ? 201 : 200)
+            ? response()->json([
+                'url' => $url, 'number' => $order->number, 'repeated' => $repeated,
+                'pix' => PixAccount::current() !== null && $order->loadMissing('payments.method')->pendingPix() !== null,
+            ], $order->wasRecentlyCreated ? 201 : 200)
             : redirect($url);
     }
 
@@ -192,8 +197,12 @@ class PublicOrderController
         // Busca no schema do tenant atual: token de outro estabelecimento não existe aqui.
         $order = Order::where('public_token', $token)->with(['items.addons', 'payments.method', 'history', 'courier', 'review'])->firstOrFail();
 
+        $pix = PixAccount::current();
+
         return view('public-menu.order', [
             'order' => $order,
+            'pix' => $pix?->charge($order),
+            'pixConfirmed' => $pix ? $order->confirmedPix() : null,
             'establishment' => Establishment::current(),
             'menuUrl' => Str::beforeLast($this->base($request, '/pedido/'.$token), '/pedido'),
             'timezone' => Setting::read('timezone', 'America/Sao_Paulo'),
@@ -278,7 +287,7 @@ class PublicOrderController
     {
         abort_unless(preg_match('/^[A-Za-z0-9]{32}$/', $token), 404);
 
-        $order = Order::where('public_token', $token)->withCount('items')->firstOrFail();
+        $order = Order::where('public_token', $token)->with('payments')->withCount('items')->firstOrFail();
         $timezone = Setting::read('timezone', 'America/Sao_Paulo');
 
         return response()->json([
@@ -286,6 +295,7 @@ class PublicOrderController
             'status' => $order->status->value,
             'label' => $order->status->customerLabel($order->fulfillment),
             'final' => $order->status->isFinal(),
+            'paid' => $order->isPaid(),
             'total' => $order->total_cents->format(),
             'items' => $order->items_count,
             'placed_at' => $order->created_at->timezone($timezone)->format('d/m \à\s H:i'),

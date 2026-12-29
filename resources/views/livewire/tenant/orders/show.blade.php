@@ -22,7 +22,9 @@
                 <a href="{{ route('fiscal.preview', ['pedido', $order->id]) }}" class="btn-secondary" wire:navigate><x-icon name="file" class="size-4" /> Prévia da nota</a>
             @endif
             @can('orders.manage')
-                @if ($order->payments->contains('status', PaymentStatus::Pending) && $order->status !== OrderStatus::Cancelled)
+                @if ($pix)
+                    <button type="button" wire:click="markPaid" wire:confirm="Confirmar o Pix de {{ $pix->amount_cents->format() }}? Veja antes no app do banco se o valor caiu na conta: comprovante pode ser falso ou de um Pix só agendado." data-confirm-button="Já caiu, confirmar" class="btn-secondary">Pix recebido</button>
+                @elseif ($order->payments->contains('status', PaymentStatus::Pending) && $order->status !== OrderStatus::Cancelled)
                     <button type="button" wire:click="markPaid" class="btn-secondary">Marcar como pago</button>
                 @endif
                 @if ($next)

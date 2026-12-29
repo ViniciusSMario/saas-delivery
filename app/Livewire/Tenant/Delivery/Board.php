@@ -10,6 +10,7 @@ use App\Modules\Messaging\WhatsAppSettings;
 use App\Modules\Orders\Enums\Fulfillment;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\PixAccount;
 use App\Support\Money;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -128,6 +129,7 @@ class Board extends Component
             'manager' => $manager,
             'city' => $city,
             'whatsapp' => WhatsAppSettings::enabled(),
+            'pixAhead' => PixAccount::current() !== null,
             'ready' => $this->base()->where('status', OrderStatus::Ready->value)->oldest()->get(),
             'preparing' => $this->base()->whereIn('status', [OrderStatus::Received->value, OrderStatus::Preparing->value])->oldest()->get(),
             'mine' => $mine,

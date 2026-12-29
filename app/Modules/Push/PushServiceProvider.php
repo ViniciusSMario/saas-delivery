@@ -5,6 +5,7 @@ namespace App\Modules\Push;
 use App\Modules\Delivery\Events\CourierAssigned;
 use App\Modules\Orders\Events\OrderPlaced;
 use App\Modules\Orders\Events\OrderReviewed;
+use App\Modules\Orders\Events\OrderPaid;
 use App\Modules\Orders\Events\OrderStatusChanged;
 use App\Modules\Push\Console\PushVapid;
 use App\Modules\Push\Listeners\AlertCustomer;
@@ -30,6 +31,7 @@ class PushServiceProvider extends ServiceProvider
         Event::listen(OrderReviewed::class, AlertStaff::class);
         Event::listen(BillRequested::class, AlertStaff::class);
         Event::listen(OrderStatusChanged::class, AlertCustomer::class);
+        Event::listen(OrderPaid::class, AlertCustomer::class);
 
         if ($this->app->runningInConsole()) {
             $this->commands([PushVapid::class]);

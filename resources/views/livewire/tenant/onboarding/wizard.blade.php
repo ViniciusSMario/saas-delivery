@@ -201,6 +201,7 @@
                                     </label>
                                 @endforeach
                             </div>
+                            <p class="hint">Para receber o Pix antes da entrega, cadastre depois a sua chave em Configurações.</p>
                             @error('payments') <p class="field-error">{{ $message }}</p> @enderror
                         </fieldset>
                         <div class="flex justify-end"><button type="button" wire:click="saveSales" wire:loading.attr="disabled" class="btn-primary">Salvar e continuar <x-icon name="chevron-right" class="size-4" /></button></div>

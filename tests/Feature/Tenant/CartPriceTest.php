@@ -198,9 +198,9 @@ it('a sacola recebe o número e o endereço do pedido; reenviar leva ao mesmo', 
     $first = sendJson($p)->assertCreated();
     $order = Order::sole();
     $url = tenantUrl($p['tenant'], "/cardapio/pedido/{$order->public_token}?novo=1");
-    $first->assertExactJson(['url' => $url, 'number' => $order->number, 'repeated' => false]);
+    $first->assertExactJson(['url' => $url, 'number' => $order->number, 'repeated' => false, 'pix' => false]);
 
-    sendJson($p)->assertOk()->assertExactJson(['url' => $url, 'number' => $order->number, 'repeated' => false]);
+    sendJson($p)->assertOk()->assertExactJson(['url' => $url, 'number' => $order->number, 'repeated' => false, 'pix' => false]);
     $this->travel(5)->minutes();
     sendJson($p)->assertOk()->assertJson(['repeated' => true]);
     asCustomer($p['tenant'], fn () => $this->get($url))->assertOk()->assertSee('Este pedido já tinha chegado ao restaurante');

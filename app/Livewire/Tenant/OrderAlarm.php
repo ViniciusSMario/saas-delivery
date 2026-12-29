@@ -8,6 +8,7 @@ use App\Modules\Orders\Actions\ChangeOrderStatus;
 use App\Modules\Orders\Enums\OrderSource;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\PixAccount;
 use App\Modules\Tables\CommandStatus;
 use App\Modules\Tables\Models\Command;
 use Illuminate\Database\Eloquent\Builder;
@@ -155,8 +156,9 @@ class OrderAlarm extends Component
 
         return view('livewire.tenant.order-alarm', [
             'orders' => $count
-                ? Order::with('createdBy')->withSum('items as items_count', 'quantity')->whereKey($waiting->take(self::SHOWN)->modelKeys())->oldest()->get()
+                ? Order::with(['createdBy', 'payments.method'])->withSum('items as items_count', 'quantity')->whereKey($waiting->take(self::SHOWN)->modelKeys())->oldest()->get()
                 : collect(),
+            'pixAhead' => $count && PixAccount::current() !== null,
             'count' => $count,
             'bills' => $bills->take(self::SHOWN),
             'billCount' => $billCount,

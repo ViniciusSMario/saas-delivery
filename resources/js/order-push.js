@@ -7,8 +7,9 @@ import { currentSubscription, pushSupported, send, store, subscribeDevice, worke
 const registration = pushSupported ? worker() : Promise.resolve(null);
 
 document.addEventListener('alpine:init', () => {
-    window.Alpine.data('orderTracking', ({ url, statusUrl, token, orderId, status, final }) => ({
+    window.Alpine.data('orderTracking', ({ url, statusUrl, token, orderId, status, paid, final }) => ({
         status,
+        paid,
         pushSupported,
         permission: pushSupported ? Notification.permission : 'unsupported',
         subscribed: false,
@@ -42,7 +43,7 @@ document.addEventListener('alpine:init', () => {
             const check = async () => {
                 try {
                     const data = await (await fetch(statusUrl, { headers: { Accept: 'application/json' } })).json();
-                    if (data.status !== this.status) location.reload();
+                    if (data.status !== this.status || data.paid !== this.paid) location.reload();
                 } catch (e) { /* sem internet: tenta de novo */ }
             };
             setInterval(check, 10000);

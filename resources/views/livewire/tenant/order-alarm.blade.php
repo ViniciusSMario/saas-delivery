@@ -52,6 +52,7 @@
                                         {{ $order->fulfillment->label() }}{{ $order->fulfillment->value === 'delivery' && $order->address_district ? ' · '.$order->address_district : '' }} · {{ $order->customer_name }} · {{ $items }}
                                     @endif
                                 </span>
+                                @if ($pixAhead && $order->pendingPix())<span class="block text-xs font-bold text-warning-ink">Pix a conferir</span>@endif
                             </a>
                             <button type="button" wire:click="accept({{ $order->id }})" wire:loading.attr="disabled" wire:target="accept({{ $order->id }})"
                                     class="btn-primary btn-sm shrink-0">

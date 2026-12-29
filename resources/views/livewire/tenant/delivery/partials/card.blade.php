@@ -33,6 +33,9 @@
                     <span class="text-sm font-semibold text-ink">Cobrar · {{ $payment->method?->name }}</span>
                     <span class="text-xl font-black whitespace-nowrap text-ink tabular-nums">{{ $order->total_cents->format() }}</span>
                 </p>
+                @if ($pixAhead && $order->pendingPix())
+                    <p class="mt-0.5 text-sm text-ink">O cliente pode já ter pago pelo celular. Confira com a loja antes de cobrar.</p>
+                @endif
                 @if ($change)
                     <p class="mt-0.5 text-sm text-ink">Cliente paga com {{ $payment->change_for_cents->format() }}: <strong>levar {{ $change->format() }} de troco</strong></p>
                 @endif

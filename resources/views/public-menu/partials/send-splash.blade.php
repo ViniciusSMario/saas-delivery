@@ -16,13 +16,13 @@
                    x-text="{ sending: @js($sending), done: $store.cart.send.repeated ? 'Este pedido já tinha chegado' : @js($done), failed: $store.cart.send.title }[$store.cart.send.state]"></p>
                 <div id="splash-text" class="mt-2 space-y-2 text-base text-pretty">
                     <template x-if="$store.cart.send.state === 'done'">
-                        <p><strong x-text="'Pedido #' + $store.cart.send.number"></strong> · <span x-text="$store.cart.send.repeated ? 'não criamos outro.' : @js($doneText)"></span></p>
+                        <p><strong x-text="'Pedido #' + $store.cart.send.number"></strong> · <span x-text="$store.cart.send.repeated ? 'não criamos outro.' : ($store.cart.send.pix ? 'agora é só pagar o Pix.' : @js($doneText))"></span></p>
                     </template>
                     <template x-for="message in $store.cart.send.messages" :key="message"><p x-text="message"></p></template>
                 </div>
             </div>
             <template x-if="$store.cart.send.state === 'done'">
-                <a :href="$store.cart.send.url" class="btn-secondary" data-focus>{{ $follow }}</a>
+                <a :href="$store.cart.send.url" class="btn-secondary" data-focus x-text="$store.cart.send.pix ? 'Pagar com Pix' : @js($follow)"></a>
             </template>
             <template x-if="$store.cart.send.state === 'failed'">
                 <div class="flex w-full max-w-sm flex-col gap-2">

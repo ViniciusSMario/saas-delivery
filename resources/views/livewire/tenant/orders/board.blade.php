@@ -154,6 +154,7 @@
                                 <p class="mt-1.5 flex flex-wrap items-center gap-1.5">
                                     <span class="{{ $badge }}"><x-icon :name="$badgeIcon" class="size-3.5" /> {{ $order->fulfillment->label() }}</span>
                                     @if ($order->source->value === 'online')<span class="badge-gray">online</span>@endif
+                                    @if ($pix = $pixAhead ? $order->pendingPix() : null)<span class="badge-amber normal-case">Pix a conferir</span>@elseif ($pixAhead && $order->confirmedPix())<span class="badge-green normal-case"><x-icon name="check" class="size-3.5" /> Pix pago</span>@endif
                                     @if ($order->via_qr)<span class="badge-gray"><x-icon name="qr" class="size-3.5" /> pelo celular</span>@endif
                                     <span class="truncate text-xs font-medium text-muted">{{ $order->customer_name }}</span>
                                     @if ($getsPush = $order->customerGetsPush())<span class="badge-gray normal-case" title="O cliente recebe os avisos no celular"><x-icon name="bell" class="size-3.5" /> com avisos</span>@endif
@@ -199,6 +200,9 @@
                                     @endcan
                                 </div>
                                 @can('orders.manage')
+                                    @if ($pix)
+                                        <button type="button" wire:click="confirmPix({{ $order->id }})" wire:confirm="Confirmar o Pix de {{ $pix->amount_cents->format() }}? Veja antes no app do banco se o valor caiu na conta: comprovante pode ser falso ou de um Pix só agendado." data-confirm-button="Já caiu, confirmar" class="btn-secondary w-full">Pix recebido</button>
+                                    @endif
                                     @if ($label = $nextLabel($order))
                                         <button type="button" wire:click="advance({{ $order->id }})" data-act="advance" class="btn-primary w-full">
                                             {{ $label }} <x-icon name="chevron-right" class="size-4" />

@@ -42,7 +42,7 @@
     </header>
 
     <main class="space-y-4 px-4 pt-4 pb-28"
-          x-data="orderTracking({ url: @js($orderUrl), statusUrl: @js($orderUrl.'/status'), token: @js($order->public_token), orderId: {{ $order->id }}, status: @js($order->status->value), final: @js($final) })"
+          x-data="orderTracking({ url: @js($orderUrl), statusUrl: @js($orderUrl.'/status'), token: @js($order->public_token), orderId: {{ $order->id }}, status: @js($order->status->value), paid: @js($order->isPaid()), final: @js($final) })"
           x-init="$store.orders.remember({
               url: @js($orderUrl), number: {{ $order->number }}, status: @js($order->status->value), final: @js($final),
               label: @js($order->status->customerLabel($order->fulfillment)), total: @js($order->total_cents->format()),
@@ -57,6 +57,15 @@
             <div class="alert-success">
                 <x-icon name="check" class="mt-0.5 size-4" />
                 <span>Pedido enviado! Ele fica salvo na aba <strong>Pedidos</strong> deste aparelho.</span>
+            </div>
+        @endif
+
+        @if ($pix)
+            @include('public-menu.partials.pix')
+        @elseif ($pixConfirmed)
+            <div class="alert-success">
+                <x-icon name="check" class="mt-0.5 size-4" />
+                <span><strong>Pix confirmado.</strong> {{ $establishment->trade_name }} recebeu <span class="whitespace-nowrap">{{ $pixConfirmed->amount_cents->format() }}</span>.</span>
             </div>
         @endif
 

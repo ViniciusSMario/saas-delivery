@@ -9,6 +9,7 @@ use App\Modules\Orders\Actions\ChangeOrderStatus;
 use App\Modules\Orders\Enums\OrderSource;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\PixAccount;
 use App\Modules\Printing\OrderTickets;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -57,6 +58,23 @@ class Board extends Component
         }
     }
 
+    /** A equipe viu o Pix cair no app do banco. */
+    public function confirmPix(int $orderId, ChangeOrderStatus $change): void
+    {
+        $this->authorize('orders.manage');
+
+        $order = Order::with('payments.method')->findOrFail($orderId);
+
+        try {
+            // Trocaram a forma de pagamento, ou outra pessoa confirmou antes: nada a lançar.
+            $order->pendingPix() && $change->markPaid($order, $this->user())
+                ? $this->toast("Pix do pedido #{$order->number} confirmado.")
+                : $this->toast("O pedido #{$order->number} não tem Pix a conferir.", 'info');
+        } catch (ValidationException $e) {
+            $this->toast(collect($e->errors())->flatten()->first(), 'error');
+        }
+    }
+
     /** Manda o pedido de novo para as impressoras dos setores. */
     public function reprint(int $orderId, OrderTickets $tickets): void
     {
@@ -94,7 +112,7 @@ class Board extends Component
 
     public function render()
     {
-        $orders = Order::open()->with(['items.addons', 'courier'])->withExists('pushSubscriptions')->oldest()->get()->groupBy(fn (Order $o) => $o->status->value);
+        $orders = Order::open()->with(['items.addons', 'courier', 'payments.method'])->withExists('pushSubscriptions')->oldest()->get()->groupBy(fn (Order $o) => $o->status->value);
         $newest = (int) Order::max('id');
 
         // Pedido novo de balcão desde a última atualização: bipe curto. O pedido online e o de
@@ -113,6 +131,7 @@ class Board extends Component
             'columns' => OrderStatus::active(),
             'orders' => $orders,
             'whatsappSends' => WhatsAppSettings::automatic(),
+            'pixAhead' => PixAccount::current() !== null,
             'todayDone' => Order::whereIn('status', [OrderStatus::Completed->value, OrderStatus::Cancelled->value])
                 ->where('updated_at', '>=', now()->startOfDay())->count(),
         ]);

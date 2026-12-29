@@ -137,6 +137,28 @@ class Order extends TenantModel
         return $this->payments->isNotEmpty() && $this->payments->every(fn (OrderPayment $p) => $p->status === PaymentStatus::Paid);
     }
 
+    /** Pix que ainda falta confirmar; null se não há, se o pedido terminou ou se é de mesa (paga na comanda). */
+    public function pendingPix(): ?OrderPayment
+    {
+        return $this->pixPayment(PaymentStatus::Pending);
+    }
+
+    /** Pix já confirmado, com o pedido em andamento. */
+    public function confirmedPix(): ?OrderPayment
+    {
+        return $this->pixPayment(PaymentStatus::Paid);
+    }
+
+    private function pixPayment(PaymentStatus $status): ?OrderPayment
+    {
+        if ($this->status->isFinal() || $this->command_id !== null) {
+            return null;
+        }
+
+        return $this->payments->first(fn (OrderPayment $p) => $p->status === $status
+            && $p->method->code === PaymentMethod::PIX && ! $p->amount_cents->isZero());
+    }
+
     public function address(): string
     {
         $line = collect([$this->address_street, $this->address_number])->filter()->implode(', ');

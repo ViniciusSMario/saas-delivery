@@ -22,9 +22,11 @@ class PaymentMethod extends TenantModel
         return $this->belongsTo(FinancialAccount::class);
     }
 
+    public const PIX = 'pix';
+
     public const DEFAULTS = [
         'cash' => ['Dinheiro', true],
-        'pix' => ['Pix', false],
+        self::PIX => ['Pix', false],
         'credit' => ['Cartão de crédito', false],
         'debit' => ['Cartão de débito', false],
         'meal_voucher' => ['Vale-refeição', false],

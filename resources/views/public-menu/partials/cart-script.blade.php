@@ -140,7 +140,7 @@
                 const [result] = await Promise.all([this.post(sentForm.action, body), new Promise((done) => setTimeout(done, 900))]);
 
                 if (result.url) {
-                    this.splash({ state: 'done', number: result.number, url: result.url, repeated: result.repeated });
+                    this.splash({ state: 'done', number: result.number, url: result.url, repeated: result.repeated, pix: result.pix });
                     navigator.vibrate?.([20, 60, 40]);
                     setTimeout(() => {
                         this.clear();
@@ -177,7 +177,7 @@
                 }
             },
             splash(send) {
-                this.send = { state: '', title: '', messages: [], number: null, url: '', repeated: false, retry: false, reload: false, field: '', ...send };
+                this.send = { state: '', title: '', messages: [], number: null, url: '', repeated: false, pix: false, retry: false, reload: false, field: '', ...send };
                 const open = this.send.state !== '';
                 document.body.classList.toggle('overflow-hidden', open);
                 document.querySelectorAll('header, main').forEach((el) => { el.inert = open; });

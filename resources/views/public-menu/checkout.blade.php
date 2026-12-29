@@ -317,7 +317,7 @@
             <section class="card card-body space-y-4">
                 <div>
                     <h2 class="section-title flex items-center gap-2"><x-icon name="wallet" class="size-5 text-ink" /> Pagamento</h2>
-                    <p class="mt-1 text-xs text-muted">Você paga na entrega ou na retirada.</p>
+                    <p class="mt-1 text-xs text-muted" x-text="{{ $pixAhead ? "payment === 'pix' ? 'Ao enviar o pedido, aparece o código Pix com o valor para você pagar.' : " : '' }}'Você paga na entrega ou na retirada.'">Você paga na entrega ou na retirada.</p>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
                     @foreach ($paymentMethods as $method)

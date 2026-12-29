@@ -8,6 +8,7 @@ use App\Modules\Orders\Enums\Fulfillment;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\OrderEta;
+use App\Modules\Orders\PixAccount;
 use App\Modules\Promotions\Models\LoyaltyReward;
 use App\Modules\Push\Jobs\SendOrderPush;
 use App\Modules\Push\Models\OrderPushSubscription;
@@ -35,6 +36,22 @@ class CustomerAlerts
                 'tag' => "acompanhar-{$order->id}",
             ], $order->status->isFinal());
         }
+    }
+
+    /** O restaurante conferiu o Pix no banco. O cliente costuma estar no app do banco ou no WhatsApp nessa hora. */
+    public function pixConfirmed(Order $order): void
+    {
+        $payment = $order->load('payments.method')->confirmedPix();
+
+        if (! $payment || ! PixAccount::current() || ! OrderPushSubscription::where('order_id', $order->id)->exists()) {
+            return;
+        }
+
+        SendOrderPush::dispatch($order->id, [
+            'title' => "Pix do pedido #{$order->number} confirmado",
+            'body' => (Establishment::current()->trade_name ?: tenant()->name)." recebeu {$payment->amount_cents->format()}.",
+            'tag' => "acompanhar-{$order->id}",
+        ]);
     }
 
     /** @return array{0: string, 1: string}|null título e texto, ou null quando a etapa não interessa ao cliente */

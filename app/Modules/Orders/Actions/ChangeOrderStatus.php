@@ -7,6 +7,7 @@ use App\Modules\Access\Models\User;
 use App\Modules\Cash\CashLedger;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Enums\PaymentStatus;
+use App\Modules\Orders\Events\OrderPaid;
 use App\Modules\Orders\Events\OrderStatusChanged;
 use App\Modules\Orders\Models\Order;
 use Closure;
@@ -125,17 +126,28 @@ class ChangeOrderStatus
         Audit::record('order.cancelled', $order, ['numero' => $order->number, 'motivo' => $reason] + ($afterCompletion ? ['ja_concluido' => 'sim'] : []), $actor);
     }
 
-    public function markPaid(Order $order, ?User $actor = null): void
+    /** @return bool false se não havia nada a receber (ex.: outra pessoa acabou de confirmar) */
+    public function markPaid(Order $order, ?User $actor = null): bool
     {
-        if ($order->status === OrderStatus::Cancelled) {
-            throw ValidationException::withMessages(['status' => 'Pedido cancelado não pode ser marcado como pago.']);
+        $updated = DB::connection('tenant')->transaction(function () use ($order, $actor) {
+            // Trava o pedido: duas pessoas confirmando juntas não lançam o valor duas vezes no caixa.
+            $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+
+            if ($locked->status === OrderStatus::Cancelled) {
+                throw ValidationException::withMessages(['status' => 'Pedido cancelado não pode ser marcado como pago.']);
+            }
+
+            return $this->receivePending($locked, $actor);
+        });
+
+        if (! $updated) {
+            return false;
         }
 
-        $updated = DB::connection('tenant')->transaction(fn () => $this->receivePending($order, $actor));
+        Audit::record('order.paid', $order, ['numero' => $order->number], $actor);
+        event(new OrderPaid($order));
 
-        if ($updated) {
-            Audit::record('order.paid', $order, ['numero' => $order->number], $actor);
-        }
+        return true;
     }
 
     private function receivePending(Order $order, ?User $actor): int
