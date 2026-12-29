@@ -30,14 +30,17 @@ class OrderTickets
         }
 
         $default = $stations->firstWhere('is_default', true) ?? $stations->first();
-        $order->loadMissing(['items.addons', 'items.product.category', 'items.combo.items.product.category']);
+        $order->loadMissing([
+            'items.addons', 'items.flavors', 'items.product.category', 'items.comboProducts.product.category',
+            'items.combo.items.product.category', 'items.combo.items.product.sizes', 'items.combo.items.size',
+        ]);
 
         // setor => [ [item, componentes do combo que são deste setor] ]
         $routed = [];
 
         foreach ($order->items as $item) {
             if ($item->combo) {
-                $byStation = $item->combo->items->groupBy(fn ($component) => $this->stationFor($component->product?->category?->print_station_id, $stations, $default));
+                $byStation = $item->productsInCombo()->groupBy(fn ($component) => $this->stationFor($component->product?->category?->print_station_id, $stations, $default));
 
                 foreach ($byStation as $stationId => $components) {
                     $routed[$stationId][] = [$item, $components];
@@ -88,10 +91,14 @@ class OrderTickets
         $ticket = $this->header($order, $station, $reprint);
 
         foreach ($entries as [$item, $components]) {
-            $ticket->big("{$item->quantity}x {$item->name}", 'left');
+            $ticket->big("{$item->quantity}x {$item->kitchenTitle()}", 'left');
+
+            foreach ($item->flavors as $flavor) {
+                $ticket->bold('  '.$flavor->label());
+            }
 
             foreach ($components ?? [] as $component) {
-                $ticket->bold('  - '.($component->quantity * $item->quantity).'x '.$component->product?->name);
+                $ticket->bold('  - '.($component->quantity * $item->quantity).'x '.$component->name);
             }
 
             foreach ($item->addons as $addon) {

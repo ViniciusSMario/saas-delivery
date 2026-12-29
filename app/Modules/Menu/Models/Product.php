@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 
 /**
  * @property Money $price
@@ -81,6 +82,67 @@ class Product extends TenantModel
         return $this->belongsToMany(AddonGroup::class, 'product_addon_groups')
             ->withPivot('position')
             ->orderByPivot('position');
+    }
+
+    /** Preço em cada tamanho da categoria. Vazio = preço único (price_cents). */
+    public function sizes(): HasMany
+    {
+        return $this->hasMany(ProductSize::class);
+    }
+
+    public function isSized(): bool
+    {
+        return $this->sizes->isNotEmpty();
+    }
+
+    /** @return Collection<int, ProductSize> tamanhos à venda agora, na ordem da categoria */
+    public function sizeOptions(): Collection
+    {
+        return $this->sizes->filter(fn (ProductSize $row) => $row->size->is_active)
+            ->sortBy(fn (ProductSize $row) => [$row->size->position, $row->size->id])->values()->toBase();
+    }
+
+    /** Em quantos sabores este produto pode ser dividido no tamanho escolhido (1 = não divide). */
+    public function maxFlavors(?CategorySize $size): int
+    {
+        return match (true) {
+            $size !== null => $size->max_flavors,
+            // Produto de preço único numa categoria com tamanhos (o calzone entre as pizzas).
+            $this->category->sizes->contains('is_active', true) => 1,
+            default => $this->category->max_flavors,
+        };
+    }
+
+    /** Ativo, não esgotado e, se tem tamanhos, com algum à venda. */
+    public function canBeSold(): bool
+    {
+        return $this->is_active && $this->is_available && (! $this->isSized() || $this->sizeOptions()->isNotEmpty());
+    }
+
+    /** O mesmo que canBeSold(), na consulta. */
+    public function scopeOnSale(Builder $query): void
+    {
+        $query->where('is_active', true)->where('is_available', true)
+            ->where(fn (Builder $q) => $q->whereDoesntHave('sizes')->orWhereHas('sizes.size', fn (Builder $size) => $size->where('is_active', true)));
+    }
+
+    /**
+     * Preço e gasto da ficha técnica de cada tamanho; uma linha sem nome quando o preço é único.
+     *
+     * @return Collection<int, array{size: string|null, price: Money, stock_percent: int}>
+     */
+    public function priceRows(): Collection
+    {
+        return $this->isSized()
+            ? $this->sizes->sortBy(fn (ProductSize $row) => [$row->size->position, $row->size->id])->values()->toBase()
+                ->map(fn (ProductSize $row) => ['size' => $row->size->name, 'price' => $row->price_cents, 'stock_percent' => $row->size->stock_percent])
+            : collect([['size' => null, 'price' => $this->price_cents, 'stock_percent' => 100]]);
+    }
+
+    /** "R$ 10,00" ou "A partir de R$ 29,90", quando o preço muda com o tamanho. */
+    public function priceLabel(): string
+    {
+        return ($this->isSized() ? 'A partir de ' : '').$this->price_cents->format();
     }
 
     public function scopeActive(Builder $query): void

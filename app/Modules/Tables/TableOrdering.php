@@ -90,7 +90,7 @@ class TableOrdering
      *
      * @param  list<array>  $lines
      */
-    public function place(DiningTable $table, array $lines, ?string $name, ?string $notes, ?string $requestKey = null): Order
+    public function place(DiningTable $table, array $lines, ?string $name, ?string $notes, ?string $requestKey = null, ?int $seenSubtotal = null): Order
     {
         if ($repeated = PlaceOrder::repeated(PlaceOrder::requestKey($requestKey))) {
             return $repeated;
@@ -119,6 +119,7 @@ class TableOrdering
             'notes' => $notes,
             'via_qr' => true,
             'request_key' => $requestKey,
+            'seen_subtotal' => $seenSubtotal,
         ], OrderSource::Table);
 
         RateLimiter::hit($key, 600);

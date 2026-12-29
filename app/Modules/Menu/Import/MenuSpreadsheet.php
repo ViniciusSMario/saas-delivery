@@ -30,6 +30,7 @@ class MenuSpreadsheet
         'featured' => ['Destaque', ['destaque', 'destacado', 'em destaque']],
         'addons' => ['Adicionais', ['adicionais', 'grupos de adicionais', 'complementos', 'opcoes']],
         'photo' => ['Foto', ['foto', 'imagem', 'arquivo da foto']],
+        'sizes' => ['Tamanhos', ['tamanhos', 'tamanho', 'precos por tamanho', 'preco por tamanho', 'tamanhos e precos']],
     ];
 
     public const ADDON_COLUMNS = [
@@ -103,7 +104,7 @@ class MenuSpreadsheet
      * Gera a planilha no formato de importação. Sem cardápio: o modelo com exemplos.
      * Com o cardápio atual: exportação pronta para editar e importar de novo.
      *
-     * @param  Collection<int, Category>|null  $categories  com products.addonGroups
+     * @param  Collection<int, Category>|null  $categories  com products.addonGroups e products.sizes.size
      * @param  Collection<int, AddonGroup>|null  $groups  com addons
      */
     public function writeXlsx(string $path, ?Collection $categories = null, ?Collection $groups = null): void
@@ -120,6 +121,7 @@ class MenuSpreadsheet
         $sheet->setColumnWidth(10, 4, 5, 6, 7);
         $sheet->setColumnWidth(26, 8);
         $sheet->setColumnWidth(16, 9);
+        $sheet->setColumnWidth(34, 10);
         $writer->addRow(Row::fromValues(array_column(self::PRODUCT_COLUMNS, 0), $head));
 
         foreach ($categories ? $this->productRows($categories) : $this->exampleProducts() as $values) {
@@ -180,6 +182,7 @@ class MenuSpreadsheet
                     $product->is_featured ? 'sim' : 'não',
                     $product->addonGroups->pluck('name')->implode('; '),
                     '',
+                    $product->isSized() ? $product->priceRows()->map(fn (array $row) => $row['size'].' '.self::money($row['price']))->implode('; ') : '',
                 ];
             }
         }
@@ -197,10 +200,10 @@ class MenuSpreadsheet
     private function exampleProducts(): array
     {
         return [
-            ['Pizzas', 'Margherita', 'Molho de tomate, muçarela e manjericão', '49,90', '101', 'sim', 'sim', 'Borda recheada', 'margherita.jpg'],
-            ['Pizzas', 'Calabresa', 'Calabresa fatiada e cebola', '52,90', '102', 'sim', 'não', 'Borda recheada', ''],
-            ['Lanches', 'X-Burguer', 'Pão, hambúrguer 150 g, queijo e salada', '28,00', '201', 'sim', 'não', 'Adicionais do lanche; Ponto da carne', ''],
-            ['Bebidas', 'Refrigerante lata', '350 ml', '6,00', '301', 'sim', 'não', '', ''],
+            ['Pizzas', 'Margherita', 'Molho de tomate, muçarela e manjericão', '', '101', 'sim', 'sim', 'Borda recheada', 'margherita.jpg', 'Broto 34,90; Grande 49,90'],
+            ['Pizzas', 'Calabresa', 'Calabresa fatiada e cebola', '', '102', 'sim', 'não', 'Borda recheada', '', 'Broto 36,90; Grande 52,90'],
+            ['Lanches', 'X-Burguer', 'Pão, hambúrguer 150 g, queijo e salada', '28,00', '201', 'sim', 'não', 'Adicionais do lanche; Ponto da carne', '', ''],
+            ['Bebidas', 'Refrigerante lata', '350 ml', '6,00', '301', 'sim', 'não', '', '', ''],
         ];
     }
 
@@ -225,11 +228,13 @@ class MenuSpreadsheet
             ['Como preencher a planilha do cardápio', true],
             ['', false],
             ['Aba Produtos (uma linha por produto)', true],
-            ['Categoria, Nome e Preço são obrigatórios. Categoria que ainda não existe é criada sozinha.', false],
+            ['Categoria, Nome e Preço são obrigatórios (com Tamanhos preenchido, o Preço pode ficar em branco). Categoria que ainda não existe é criada sozinha.', false],
             ['Preço: 29,90 (pode ter R$ e ponto de milhar). Disponível e Destaque: sim ou não (em branco = sim / não).', false],
             ['Código: opcional, até 20 caracteres. Se tiver, é por ele que o produto é reconhecido nas próximas importações.', false],
             ['Adicionais: nomes dos grupos da aba Adicionais (ou já cadastrados), separados por ponto e vírgula.', false],
             ['Foto: nome do arquivo dentro do .zip de fotos (sem o nome, procuramos pelo código ou pelo nome do produto).', false],
+            ['Tamanhos: para vender o mesmo produto em mais de um tamanho, com o preço de cada um: Broto 34,90; Grande 49,90. Tamanho novo é criado na categoria.', false],
+            ['Meio a meio: depois de importar, diga quantos sabores cabem em cada tamanho em Categorias, Tamanhos e sabores.', false],
             ['', false],
             ['Aba Adicionais (uma linha por opção)', true],
             ['Grupo e Opção são obrigatórios. Mínimo e Máximo: quantas opções o cliente escolhe (basta na primeira linha do grupo).', false],

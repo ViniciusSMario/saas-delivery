@@ -64,7 +64,7 @@
                                 </div>
                             </td>
                             <td class="text-muted">{{ $product->category->name }}</td>
-                            <td class="text-right font-semibold whitespace-nowrap tabular-nums">{{ $product->price_cents->format() }}</td>
+                            <td class="text-right font-semibold whitespace-nowrap tabular-nums">@if ($product->isSized())<span class="block text-xs font-normal text-muted">a partir de</span>@endif{{ $product->price_cents->format() }}</td>
                             <td class="text-right whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1">
                                     <button type="button" wire:click="toggleAvailability({{ $product->id }})" @class(['btn-sm', 'btn-ghost text-warning-ink hover:bg-primary-tint' => $product->is_available, 'btn-secondary' => ! $product->is_available])>

@@ -18,10 +18,20 @@
                             <p class="font-medium text-ink">{{ $row['product']->name }}</p>
                             <p class="text-xs text-muted">{{ $row['product']->category->name }}</p>
                         </td>
-                        <td class="text-right whitespace-nowrap">{{ $row['product']->price_cents->format() }}</td>
-                        <td class="text-right whitespace-nowrap">{{ $row['cost']?->format() ?? '—' }}</td>
-                        <td @class(['text-right whitespace-nowrap font-medium', 'text-accent-deep' => $row['margin'] !== null && $row['margin'] < 50, 'text-success-ink' => $row['margin'] !== null && $row['margin'] >= 65])>
-                            {{ $row['margin'] !== null ? number_format($row['margin'], 1, ',', '.').'%' : '—' }}
+                        <td class="text-right whitespace-nowrap">
+                            @foreach ($row['prices'] as $size)
+                                <p>@if ($size['size'])<span class="text-xs text-muted">{{ $size['size'] }}</span> @endif{{ $size['price']->format() }}</p>
+                            @endforeach
+                        </td>
+                        <td class="text-right whitespace-nowrap">
+                            @foreach ($row['prices'] as $size)
+                                <p>{{ $size['cost']?->format() ?? '—' }}</p>
+                            @endforeach
+                        </td>
+                        <td class="text-right whitespace-nowrap font-medium">
+                            @foreach ($row['prices'] as $size)
+                                <p @class(['text-accent-deep' => $size['margin'] !== null && $size['margin'] < 50, 'text-success-ink' => $size['margin'] !== null && $size['margin'] >= 65])>{{ $size['margin'] !== null ? number_format($size['margin'], 1, ',', '.').'%' : '—' }}</p>
+                            @endforeach
                         </td>
                         <td class="text-right"><a href="{{ route('stock.recipe.product', $row['product']) }}" class="btn-link" wire:navigate>{{ $row['recipe'] ? 'Editar ficha' : 'Criar ficha' }}</a></td>
                     </tr>

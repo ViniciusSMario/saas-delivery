@@ -32,16 +32,21 @@
               fulfillment: @js($defaultFulfillment),
               payment: @js(old('payment_method', $paymentMethods->first()?->code)),
               cashCodes: @js($cashCodes),
-              baseFee: {{ $deliveryFee->cents }},
-              // Taxa por bairro: {bairro: {fee, min}}; vazio = taxa única.
-              zones: @js($zones->mapWithKeys(fn ($z) => [$z->name => ['fee' => $z->fee_cents->cents, 'min' => $z->min_order_cents?->cents]])),
+              // {base, zones: {bairro: {fee, min}}, minimum}; sem bairros = taxa única. Muda se o envio for recusado.
+              fees: @js($fees),
               district: @js(old('address.district') ?? ''),
-              baseMinimum: {{ $minOrder->cents }},
-              sending: false,
               profileKey: 'cliente:{{ tenant()->getKey() }}',
-              get byZone() { return Object.keys(this.zones).length > 0 },
-              get fee() { return this.byZone ? (this.zones[this.district]?.fee ?? 0) : this.baseFee },
-              get minimum() { return (this.fulfillment === 'delivery' && this.zones[this.district]?.min) || this.baseMinimum },
+              get byZone() { return Object.keys(this.fees.zones).length > 0 },
+              get fee() { return this.byZone ? (this.fees.zones[this.district]?.fee ?? 0) : this.fees.base },
+              zoneLabel(name) {
+                  const zone = this.fees.zones[name];
+                  return name + ' · ' + (zone ? (zone.fee ? money(zone.fee) : 'grátis') : 'sem entrega agora');
+              },
+              // A taxa que a pessoa viu ao enviar: se o pedido voltar, aparece ao lado da nova (no mesmo bairro).
+              seenFee: null,
+              seenDistrict: '',
+              get feeBefore() { return this.seenFee !== null && this.seenFee !== this.fee && this.district === this.seenDistrict },
+              get minimum() { return (this.fulfillment === 'delivery' && this.fees.zones[this.district]?.min) || this.fees.minimum },
               get deliveryFee() { return this.fulfillment === 'delivery' ? this.fee : 0 },
               get fullTotal() { return this.$store.cart.subtotal - this.discount + this.deliveryFee },
               // Cupom: o servidor diz se vale e devolve a regra; o desconto é recalculado aqui a cada mudança.
@@ -126,13 +131,23 @@
                       for (const [name, value] of Object.entries(p)) {
                           if (place.includes(name)) continue;
                           if (name === 'address[district]' && this.byZone) {
-                              if (this.zones[value]) this.district = value;
+                              if (this.fees.zones[value]) this.district = value;
                               continue;
                           }
                           const el = field(name);
                           if (el && ! el.value) el.value = value;
                       }
                   } catch (e) {}
+              },
+              async send(event) {
+                  this.saveProfile(event.target);
+                  this.seenFee = this.fulfillment === 'delivery' ? this.fee : null;
+                  this.seenDistrict = this.district;
+                  const refused = await this.$store.cart.submit(event);
+                  if (! refused?.fees) return;
+                  // Passou de taxa única para taxa por bairro (ou o contrário): o campo do bairro é outro.
+                  if (this.byZone !== Object.keys(refused.fees.zones).length > 0) this.$store.cart.send.reload = true;
+                  this.fees = refused.fees;
               },
               saveProfile(form) {
                   const p = {};
@@ -142,7 +157,7 @@
                   try { localStorage.setItem(this.profileKey, JSON.stringify(p)); } catch (e) {}
               },
           }"
-          x-init="loadProfile(); loadReorderNote(); $nextTick(() => loadCoupon())">
+          x-init="loadProfile(); loadReorderNote(); $nextTick(() => $store.cart.check(@js($base.'/conferir')).finally(() => loadCoupon()))">
 
         @if ($errors->any())
             <div class="alert-error">
@@ -174,6 +189,8 @@
             </div>
         @endunless
 
+        @include('public-menu.partials.cart-notice')
+
         {{-- Itens --}}
         <section class="card overflow-hidden">
             <template x-if="$store.cart.count === 0">
@@ -181,38 +198,19 @@
                     <a href="{{ $menuUrl }}" class="btn-primary">Ver cardápio</a>
                 </x-ui.empty>
             </template>
-            <ul class="divide-y divide-line">
-                <template x-for="(item, index) in $store.cart.items" :key="item.sig">
-                    <li class="flex gap-3 p-4">
-                        <div class="min-w-0 flex-1">
-                            <p class="font-semibold" x-text="item.name"></p>
-                            <p class="text-xs text-muted" x-show="item.addons.length" x-text="item.addons.map(a => a.name).join(', ')"></p>
-                            <p class="text-xs text-muted" x-show="item.notes" x-text="'Obs.: ' + item.notes"></p>
-                            <p class="mt-1 text-sm font-bold" x-text="money($store.cart.lineTotal(item))"></p>
-                        </div>
-                        <div class="flex h-9 items-center self-center rounded-full border-[1.5px] border-line text-ink">
-                            <button type="button" class="flex size-9 items-center justify-center" @click="$store.cart.setQuantity(index, item.quantity - 1)" :aria-label="item.quantity === 1 ? 'Remover' : 'Diminuir'">
-                                <x-icon name="trash" class="size-4" x-show="item.quantity === 1" />
-                                <x-icon name="minus" class="size-4" stroke="2.4" x-show="item.quantity > 1" />
-                            </button>
-                            <span class="w-6 text-center text-sm font-bold text-ink" x-text="item.quantity"></span>
-                            <button type="button" class="flex size-9 items-center justify-center" @click="$store.cart.setQuantity(index, item.quantity + 1)" aria-label="Aumentar">
-                                <x-icon name="plus" class="size-4" stroke="2.4" />
-                            </button>
-                        </div>
-                    </li>
-                </template>
-            </ul>
+            @include('public-menu.partials.cart-lines')
             <a href="{{ $menuUrl }}" x-show="$store.cart.count > 0" class="flex items-center justify-center gap-1 border-t border-line py-3.5 text-sm font-extrabold text-accent hover:bg-surface">
                 <x-icon name="plus" class="size-4" /> Adicionar mais itens
             </a>
         </section>
 
         <form method="POST" action="{{ $base }}" class="space-y-4" x-show="$store.cart.count > 0"
-              @submit="$refs.cart.value = $store.cart.payload(); $refs.requestKey.value = $store.cart.requestKey(); saveProfile($el); sending = true">
+              @submit="send($event)">
             @csrf
-            <input type="hidden" name="cart" x-ref="cart">
-            <input type="hidden" name="request_key" x-ref="requestKey">
+            <input type="hidden" name="cart">
+            <input type="hidden" name="request_key">
+            <input type="hidden" name="seen_subtotal">
+            <input type="hidden" name="seen_fee" :value="fulfillment === 'delivery' ? fee : ''">
 
             <section class="card card-body space-y-4">
                 <h2 class="section-title flex items-center gap-2"><x-icon name="user" class="size-5 text-ink" /> Seus dados</h2>
@@ -243,7 +241,7 @@
                         <label class="{{ $option }}" :class="fulfillment === 'delivery' ? 'border-primary bg-primary-tint ring-1 ring-primary' : 'border-line hover:bg-surface'">
                             <input type="radio" name="fulfillment" value="delivery" x-model="fulfillment" class="sr-only">
                             <x-icon name="truck" class="size-6 text-ink" />
-                            <span><span class="block font-semibold">Entrega</span><span class="block text-xs text-muted">{{ $zones->isNotEmpty() ? 'Taxa por bairro' : ($deliveryFee->isZero() ? 'Grátis' : $deliveryFee->format()) }}</span></span>
+                            <span><span class="block font-semibold">Entrega</span><span class="block text-xs text-muted" x-text="byZone ? 'Taxa por bairro' : (fees.base ? money(fees.base) : 'Grátis')">{{ $zones->isNotEmpty() ? 'Taxa por bairro' : ($deliveryFee->isZero() ? 'Grátis' : $deliveryFee->format()) }}</span></span>
                         </label>
                     @endif
                     @if ($acceptsPickup)
@@ -282,7 +280,7 @@
                             <select id="district" name="address[district]" data-cep-field="district" class="input h-11" x-model="district" :required="fulfillment === 'delivery'">
                                 <option value="">Escolha o bairro</option>
                                 @foreach ($zones as $zone)
-                                    <option value="{{ $zone->name }}">{{ $zone->name }} · {{ $zone->fee_cents->isZero() ? 'grátis' : $zone->fee_cents->format() }}</option>
+                                    <option value="{{ $zone->name }}" x-text="zoneLabel(@js($zone->name))" :disabled="! fees.zones[@js($zone->name)]">{{ $zone->name }} · {{ $zone->fee_cents->isZero() ? 'grátis' : $zone->fee_cents->format() }}</option>
                                 @endforeach
                             </select>
                             <p class="hint">Não achou seu bairro? Ainda não entregamos aí; você pode retirar no local.</p>
@@ -369,9 +367,9 @@
                 <p x-show="couponError" x-text="couponError" class="field-error"></p>
             </section>
 
-            <section class="card card-body space-y-2 text-sm">
+            <section class="card card-body space-y-2 text-sm" data-field="delivery_fee">
                 <div class="flex justify-between text-muted"><span>Subtotal</span><span x-text="money($store.cart.subtotal)"></span></div>
-                <div class="flex justify-between text-muted" x-show="fulfillment === 'delivery'"><span>Taxa de entrega</span><span x-text="byZone && ! district ? 'escolha o bairro' : (fee ? money(fee) : 'Grátis')"></span></div>
+                <div class="flex justify-between text-muted" x-show="fulfillment === 'delivery'"><span>Taxa de entrega</span><span><span class="mr-1 font-medium text-warning-ink" x-show="feeBefore" x-text="'antes ' + (seenFee ? money(seenFee) : 'grátis')"></span> <span x-text="byZone && ! fees.zones[district] ? 'escolha o bairro' : (fee ? money(fee) : 'Grátis')"></span></span></div>
                 <div class="flex justify-between font-medium text-success-ink" x-show="discount > 0"><span x-text="'Cupom ' + (coupon ? coupon.code : '')"></span><span x-text="'− ' + money(discount)"></span></div>
                 <div class="flex justify-between border-t border-line pt-2 text-base font-bold"><span>Total</span><span x-text="money(fullTotal)"></span></div>
                 <p class="flex items-center gap-1.5 pt-1 font-medium text-warning-ink" x-show="$store.cart.subtotal < minimum">
@@ -383,15 +381,17 @@
             <p class="text-center text-xs text-muted">O valor final é conferido pelo estabelecimento ao receber o pedido.</p>
             <p class="text-center text-xs text-muted">Seus dados vão para {{ $establishment->trade_name }}, para atender este pedido. <a href="{{ route('legal.privacy') }}" target="_blank" class="underline">Política de privacidade</a></p>
 
-            {{-- Barra fixa de envio --}}
-            <div class="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-xl border-t border-line bg-white px-4 pt-3 shadow-sheet" style="padding-bottom: max(env(safe-area-inset-bottom), 0.75rem)">
-                <button type="submit" class="btn-primary btn-lg w-full justify-between" :disabled="{{ $ordering ? 'false' : 'true' }} || $store.cart.subtotal < minimum || sending">
-                    <span x-text="sending ? 'Enviando...' : 'Enviar pedido'">Enviar pedido</span>
-                    <span x-text="money(fullTotal)"></span>
-                </button>
-            </div>
+            @include('public-menu.partials.send-bar', [
+                'label' => 'Enviar pedido', 'total' => 'fullTotal',
+                'disabled' => ($ordering ? '' : 'true || ').'$store.cart.subtotal < minimum || $store.cart.blocked',
+            ])
         </form>
     </main>
+
+    @include('public-menu.partials.send-splash', [
+        'sending' => 'Enviando seu pedido', 'done' => 'Pedido enviado!', 'doneText' => $establishment->trade_name.' já recebeu.',
+        'follow' => 'Acompanhar pedido', 'back' => 'Voltar para a sacola',
+    ])
 
     @include('public-menu.partials.cart-script')
 </x-layouts.public>

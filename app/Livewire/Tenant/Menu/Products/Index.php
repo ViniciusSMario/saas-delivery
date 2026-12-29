@@ -54,7 +54,7 @@ class Index extends Component
     public function render()
     {
         $products = Product::query()
-            ->with(['category', 'cover'])
+            ->with(['category', 'cover', 'sizes'])
             ->search($this->search)
             ->when($this->categoryId, fn ($q) => $q->where('category_id', $this->categoryId))
             ->when($this->status === 'active', fn ($q) => $q->where('is_active', true))

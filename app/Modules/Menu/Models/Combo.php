@@ -21,6 +21,9 @@ class Combo extends TenantModel
         return ['price_cents' => MoneyCast::class, 'is_active' => 'boolean', 'position' => 'integer'];
     }
 
+    /** Relações que a composição, o preço avulso e a disponibilidade usam. */
+    public const RELATIONS = ['items.product.sizes', 'items.size'];
+
     public function items(): HasMany
     {
         return $this->hasMany(ComboItem::class)->orderBy('id');
@@ -30,7 +33,7 @@ class Combo extends TenantModel
     public function regularPrice(): Money
     {
         return $this->items->reduce(
-            fn (Money $total, ComboItem $item) => $total->add(($item->product?->price_cents ?? Money::zero())->multiply($item->quantity)),
+            fn (Money $total, ComboItem $item) => $total->add(($item->price() ?? Money::zero())->multiply($item->quantity)),
             Money::zero(),
         );
     }
@@ -38,21 +41,22 @@ class Combo extends TenantModel
     /** Ex.: "1× Pizza, 2× Refrigerante". O pedido guarda este texto no momento da venda. */
     public function composition(): string
     {
-        return $this->items->map(fn (ComboItem $item) => "{$item->quantity}× {$item->product?->name}")->implode(', ');
+        return $this->items->map(fn (ComboItem $item) => "{$item->quantity}× {$item->label()}")->implode(', ');
     }
 
     /**
      * Os produtos do combo como estão agora, para o pedido guardar.
      *
-     * @return list<array{product_id: int, name: string, quantity: int, unit_price_cents: Money}>
+     * @return list<array{product_id: int, name: string, quantity: int, unit_price_cents: Money, stock_percent: int}>
      */
     public function soldProducts(): array
     {
         return $this->items->map(fn (ComboItem $item) => [
             'product_id' => $item->product_id,
-            'name' => $item->product->name,
+            'name' => $item->label(),
             'quantity' => $item->quantity,
-            'unit_price_cents' => $item->product->price_cents,
+            'unit_price_cents' => $item->price() ?? $item->product->price_cents,
+            'stock_percent' => $item->size?->stock_percent ?? 100,
         ])->values()->all();
     }
 
@@ -66,9 +70,6 @@ class Combo extends TenantModel
     /** Disponível só se todos os produtos do combo estão ativos e não esgotados. */
     public function isAvailable(): bool
     {
-        return $this->items->every(fn (ComboItem $item) => $item->product
-            && $item->product->is_active
-            && $item->product->is_available
-            && ! $item->product->trashed());
+        return $this->items->every(fn (ComboItem $item) => $item->isAvailable());
     }
 }

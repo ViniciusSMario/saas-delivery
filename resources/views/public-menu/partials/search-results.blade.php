@@ -26,7 +26,7 @@
                 <span class="block truncate font-semibold" x-text="product.name"></span>
                 <span class="block text-xs text-muted" x-text="product.category"></span>
                 <span class="mt-1 flex flex-wrap items-center gap-2 text-sm font-bold">
-                    <span x-text="money(product.price)"></span>
+                    <span><span class="font-normal text-muted" x-show="product.sizes.length">A partir de </span><span x-text="money(product.price)"></span></span>
                     <span class="badge-gray" x-show="! product.available">Esgotado</span>
                     <span class="badge-brand" x-show="$store.cart.qty(product.id)" x-text="$store.cart.qty(product.id) + ' no carrinho'"></span>
                 </span>

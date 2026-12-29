@@ -26,7 +26,7 @@ class Form extends Component
 
     public bool $is_active = true;
 
-    /** @var list<array{product_id: int|string|null, quantity: int}> */
+    /** @var list<array{product_id: int|string|null, size_id: int|string|null, quantity: int}> */
     public array $items = [];
 
     public $image;
@@ -42,7 +42,7 @@ class Form extends Component
             $this->price = $combo->price_cents->decimal();
             $this->is_active = $combo->is_active;
             $this->hasImage = (bool) $combo->image_path;
-            $this->items = $combo->items->map(fn ($i) => ['product_id' => $i->product_id, 'quantity' => $i->quantity])->all();
+            $this->items = $combo->items->map(fn ($i) => ['product_id' => $i->product_id, 'size_id' => $i->category_size_id, 'quantity' => $i->quantity])->all();
         }
 
         if ($this->items === []) {
@@ -52,7 +52,15 @@ class Form extends Component
 
     public function addItem(): void
     {
-        $this->items[] = ['product_id' => null, 'quantity' => 1];
+        $this->items[] = ['product_id' => null, 'size_id' => null, 'quantity' => 1];
+    }
+
+    /** Trocou o produto da linha: o tamanho era do outro. */
+    public function updatedItems(mixed $value, ?string $key = null): void
+    {
+        if ($key && str_ends_with($key, '.product_id')) {
+            $this->items[(int) $key]['size_id'] = null;
+        }
     }
 
     public function removeItem(int $index): void
@@ -73,6 +81,7 @@ class Form extends Component
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
             'items' => ['required', 'array', 'min:1', 'max:20'],
             'items.*.product_id' => ['required', Rule::exists('tenant.products', 'id')->whereNull('deleted_at')],
+            'items.*.size_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:20'],
         ];
     }
@@ -93,7 +102,7 @@ class Form extends Component
         $save->handle(
             $this->comboId ? Combo::findOrFail($this->comboId) : null,
             ['name' => $this->name, 'description' => $this->description ?: null, 'price' => Money::parse($this->price), 'is_active' => $this->is_active],
-            array_map(fn (array $row) => ['product_id' => (int) $row['product_id'], 'quantity' => (int) $row['quantity']], $this->items),
+            array_map(fn (array $row) => ['product_id' => (int) $row['product_id'], 'size_id' => ($row['size_id'] ?? null) ? (int) $row['size_id'] : null, 'quantity' => (int) $row['quantity']], $this->items),
             $this->image,
         );
 
@@ -103,11 +112,17 @@ class Form extends Component
 
     public function render()
     {
-        $products = Product::with('category')->orderBy('name')->get();
+        $products = Product::with(['category', 'sizes.size'])->orderBy('name')->get();
         $regular = collect($this->items)->reduce(function (Money $total, array $row) use ($products) {
             $product = $products->firstWhere('id', (int) $row['product_id']);
 
-            return $product ? $total->add($product->price_cents->multiply(max(1, (int) $row['quantity']))) : $total;
+            if (! $product) {
+                return $total;
+            }
+
+            $price = $product->sizes->firstWhere('category_size_id', (int) ($row['size_id'] ?? 0))?->price_cents ?? $product->price_cents;
+
+            return $total->add($price->multiply(max(1, (int) $row['quantity'])));
         }, Money::zero());
 
         return view('livewire.tenant.menu.combos.form', [

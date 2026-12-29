@@ -87,7 +87,7 @@
                     @forelse ($products as $row)
                         <tr>
                             <td class="font-medium">{{ $row['name'] }}</td>
-                            <td class="text-right">{{ $row['quantity'] }}</td>
+                            <td class="text-right">{{ rtrim(rtrim(number_format($row['quantity'], 2, ',', '.'), '0'), ',') }}</td>
                             <td class="text-right whitespace-nowrap">{{ $row['revenue']->format() }}</td>
                             <td class="text-right whitespace-nowrap">{{ $row['cost']?->format() ?? '—' }}</td>
                             <td class="text-right">{{ $row['margin'] !== null ? number_format($row['margin'], 1, ',', '.').'%' : '—' }}</td>

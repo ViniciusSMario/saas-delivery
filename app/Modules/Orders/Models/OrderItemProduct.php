@@ -16,7 +16,7 @@ class OrderItemProduct extends TenantModel
 
     protected function casts(): array
     {
-        return ['quantity' => 'integer', 'unit_price_cents' => MoneyCast::class];
+        return ['quantity' => 'integer', 'stock_percent' => 'integer', 'unit_price_cents' => MoneyCast::class];
     }
 
     public function product(): BelongsTo

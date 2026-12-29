@@ -19,14 +19,18 @@ class Recipes extends Component
         $byProduct = $recipes->whereNotNull('product_id')->keyBy('product_id');
         $byAddon = $recipes->whereNotNull('addon_id')->keyBy('addon_id');
 
-        $products = Product::with('category')->orderBy('name')->get()->map(function (Product $product) use ($byProduct) {
+        $products = Product::with(['category', 'sizes.size'])->orderBy('name')->get()->map(function (Product $product) use ($byProduct) {
             $recipe = $byProduct->get($product->id);
-            $cost = $recipe?->cost();
-            $margin = $cost && $product->price_cents->cents > 0
-                ? round(($product->price_cents->cents - $cost->cents) / $product->price_cents->cents * 100, 1)
-                : null;
+            $full = $recipe?->cost();
+            // Uma linha por tamanho: cada um tem o próprio preço e gasta uma parte da ficha.
+            $prices = $product->priceRows()->map(function (array $row) use ($full) {
+                $cost = $full ? Money::cents(intdiv($full->cents * $row['stock_percent'] + 50, 100)) : null;
+                $price = $row['price']->cents;
 
-            return compact('product', 'recipe', 'cost', 'margin');
+                return $row + ['cost' => $cost, 'margin' => $cost && $price > 0 ? round(($price - $cost->cents) / $price * 100, 1) : null];
+            });
+
+            return compact('product', 'recipe', 'prices');
         });
 
         return view('livewire.tenant.stock.recipes', [

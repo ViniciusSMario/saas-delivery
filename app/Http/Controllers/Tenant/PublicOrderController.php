@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Modules\Delivery\DeliveryCity;
 use App\Modules\Delivery\DeliveryFees;
+use App\Modules\Delivery\Models\DeliveryZone;
 use App\Modules\Establishment\Models\Establishment;
 use App\Modules\Establishment\Models\Setting;
 use App\Modules\Establishment\OpeningSchedule;
 use App\Modules\Fiscal\CheckoutCpf;
+use App\Modules\Menu\ItemChoice;
 use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Orders\Actions\ReviewOrder;
 use App\Modules\Orders\Enums\Fulfillment;
@@ -55,7 +57,7 @@ class PublicOrderController
             'acceptsPickup' => (bool) Setting::read('accepts_pickup', true),
             'deliveryFee' => app(DeliveryFees::class)->cheapest(),
             'zones' => DeliveryFees::byZone() ? app(DeliveryFees::class)->zones() : collect(),
-            'minOrder' => Money::cents((int) Setting::read('min_order_cents', 0)),
+            'fees' => $this->fees(),
             'paymentMethods' => PaymentMethod::active()->get(),
             'cpfMode' => CheckoutCpf::current(),
             'homeCity' => DeliveryCity::home(),
@@ -64,18 +66,19 @@ class PublicOrderController
         ]);
     }
 
-    public function store(Request $request, PlaceOrder $placeOrder): RedirectResponse
+    /** Envio do pedido. A sacola manda por JSON, para mostrar o resultado na hora; sem isso, redireciona. */
+    public function store(Request $request, PlaceOrder $placeOrder): RedirectResponse|JsonResponse
     {
         $base = $this->base($request, '/pedido');
         $key = 'online-order:'.tenant()->getKey().'|'.$request->ip();
 
         // Reenvio do mesmo pedido: leva ao que já existe, sem contar no limite.
         if ($repeated = PlaceOrder::repeated(PlaceOrder::requestKey($request->input('request_key')))) {
-            return $this->toOrder($base, $repeated);
+            return $this->toOrder($request, $base, $repeated);
         }
 
         if (RateLimiter::tooManyAttempts($key, self::MAX_ORDERS_PER_WINDOW)) {
-            return back()->withInput()->withErrors(['lines' => 'Muitos pedidos em pouco tempo. Aguarde alguns minutos.']);
+            return $this->refused($request, $base, ['lines' => ['Muitos pedidos em pouco tempo. Aguarde alguns minutos.']]);
         }
 
         $lines = self::cartLines($request);
@@ -99,23 +102,56 @@ class PublicOrderController
                 'coupon' => is_string($request->input('coupon')) ? $request->input('coupon') : null,
                 'notes' => $request->input('notes'),
                 'request_key' => $request->input('request_key'),
+                'seen_subtotal' => self::seenCents($request, 'seen_subtotal'),
+                'seen_fee' => self::seenCents($request, 'seen_fee'),
             ], OrderSource::Online);
         } catch (ValidationException $e) {
-            return redirect($base)->withInput($request->except('cart'))->withErrors($e->errors());
+            return $this->refused($request, $base, $e->errors());
         }
 
         if ($order->wasRecentlyCreated) {
             RateLimiter::hit($key, 600);
         }
 
-        return $this->toOrder($base, $order);
+        return $this->toOrder($request, $base, $order);
     }
 
-    private function toOrder(string $base, Order $order): RedirectResponse
+    private function toOrder(Request $request, string $base, Order $order): RedirectResponse|JsonResponse
     {
+        $url = $base.'/'.$order->public_token.'?novo=1';
         // Toque duplo chega junto e não precisa de explicação; reenvio depois de um tempo, sim.
-        return redirect($base.'/'.$order->public_token.'?novo=1')
-            ->with('order_repeated', ! $order->wasRecentlyCreated && $order->created_at->lt(now()->subSeconds(15)));
+        $repeated = ! $order->wasRecentlyCreated && $order->created_at->lt(now()->subSeconds(15));
+        $request->session()->flash('order_repeated', $repeated);
+
+        return $request->expectsJson()
+            ? response()->json(['url' => $url, 'number' => $order->number, 'repeated' => $repeated], $order->wasRecentlyCreated ? 201 : 200)
+            : redirect($url);
+    }
+
+    /** @param  array<string, list<string>>  $errors */
+    private function refused(Request $request, string $base, array $errors): RedirectResponse|JsonResponse
+    {
+        return $request->expectsJson()
+            ? response()->json(['errors' => $errors, 'fees' => $this->fees()], 422)
+            : redirect($base)->withInput($request->except('cart'))->withErrors($errors);
+    }
+
+    /**
+     * Taxas e pedido mínimo de agora, em centavos, para a conta da sacola. Sem bairros = taxa única.
+     *
+     * @return array{base: int, zones: array<string, array{fee: int, min: int|null}>, minimum: int}
+     */
+    private function fees(): array
+    {
+        $fees = app(DeliveryFees::class);
+
+        return [
+            'base' => $fees->cheapest()->cents,
+            'zones' => DeliveryFees::byZone()
+                ? $fees->zones()->mapWithKeys(fn (DeliveryZone $zone) => [$zone->name => ['fee' => $zone->fee_cents->cents, 'min' => $zone->min_order_cents?->cents]])->all()
+                : [],
+            'minimum' => (int) Setting::read('min_order_cents', 0),
+        ];
     }
 
     /** Itens do carrinho do navegador (JSON no campo "cart"); preços e regras são conferidos no PlaceOrder. */
@@ -131,9 +167,22 @@ class PublicOrderController
                 'quantity' => (int) ($line['quantity'] ?? 0),
                 'addons' => array_map('intval', (array) ($line['addons'] ?? [])),
                 'notes' => is_string($line['notes'] ?? null) ? $line['notes'] : null,
+                ...ItemChoice::read($line),
             ])
             ->values()
             ->all();
+    }
+
+    /** Valor que o cliente viu na tela ao enviar; nulo quando a página não mandou (aba antiga). */
+    public static function seenCents(Request $request, string $field): ?int
+    {
+        return filter_var($request->input($field), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0], 'flags' => FILTER_NULL_ON_FAILURE]);
+    }
+
+    /** A sacola conferida com o cardápio de agora (site e mesa): preço que mudou, item que esgotou. */
+    public function check(Request $request, PlaceOrder $placeOrder): JsonResponse
+    {
+        return response()->json(['lines' => $placeOrder->checkCart(self::cartLines($request))]);
     }
 
     public function show(Request $request, string $token, Loyalty $loyalty): View

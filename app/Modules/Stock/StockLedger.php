@@ -114,14 +114,14 @@ class StockLedger
      */
     public function requirements(Order $order): array
     {
-        $order->loadMissing(['items.addons', 'items.comboProducts', 'items.combo.items.product']);
+        $order->loadMissing(['items.addons', 'items.flavors', 'items.comboProducts', 'items.combo.items.product.sizes', 'items.combo.items.size']);
 
         $productIds = [];
         $addonIds = [];
 
         foreach ($order->items as $item) {
             if ($item->product_id) {
-                $productIds[] = $item->product_id;
+                array_push($productIds, $item->product_id, ...$item->flavors->pluck('product_id'));
             }
 
             foreach ($item->productsInCombo() as $part) {
@@ -142,26 +142,34 @@ class StockLedger
         $byAddon = $recipes->whereNotNull('addon_id')->keyBy('addon_id');
 
         $required = [];
-        $add = function (?Recipe $recipe, int $times) use (&$required) {
+        // Tamanho gasta uma porcentagem da ficha; sabor, a fração dele. Só arredonda no fim da soma.
+        $add = function (?Recipe $recipe, int $times, int $percent = 100, int $parts = 1) use (&$required) {
             foreach ($recipe?->items ?? [] as $line) {
                 $perUnit = $line->unit->convert($line->quantity, $line->stockItem->unit);
-                $required[$line->stock_item_id] = Quantity::add($required[$line->stock_item_id] ?? '0', Quantity::mul($perUnit, (string) $times));
+                $used = bcdiv(bcmul($perUnit, (string) ($times * $percent), 9), (string) (100 * $parts), 9);
+                $required[$line->stock_item_id] = bcadd($required[$line->stock_item_id] ?? '0', $used, 9);
             }
         };
 
         foreach ($order->items as $item) {
             if ($item->product_id) {
-                $add($byProduct->get($item->product_id), $item->quantity);
+                $flavors = $item->flavors->isEmpty() ? [[$item->product_id, 1]] : $item->flavors->map(fn ($flavor) => [$flavor->product_id, $flavor->parts]);
+
+                foreach ($flavors as [$productId, $parts]) {
+                    $add($byProduct->get($productId), $item->quantity, $item->stock_percent, $parts);
+                }
             }
 
             foreach ($item->productsInCombo() as $part) {
-                $add($byProduct->get($part->product_id), $part->quantity * $item->quantity);
+                $add($byProduct->get($part->product_id), $part->quantity * $item->quantity, $part->stock_percent ?? 100);
             }
 
             foreach ($item->addons as $addon) {
                 $add($addon->addon_id ? $byAddon->get($addon->addon_id) : null, $item->quantity);
             }
         }
+
+        $required = array_map(fn (string $q) => Quantity::round($q, Quantity::SCALE), $required);
 
         return array_filter($required, fn (string $q) => Quantity::isPositive($q));
     }

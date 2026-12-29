@@ -94,7 +94,7 @@ class Categories extends Component
     public function render()
     {
         return view('livewire.tenant.menu.categories', [
-            'categories' => Category::ordered()->withCount('products')->get(),
+            'categories' => Category::ordered()->with('sizes')->withCount('products')->get(),
         ]);
     }
 }

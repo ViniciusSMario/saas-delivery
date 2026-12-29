@@ -28,7 +28,7 @@
     <div class="card overflow-x-auto">
         <table class="table table-cards">
             <thead>
-                <tr><th class="w-20" data-card="field">Ordem</th><th data-card="title">Categoria</th><th>Produtos</th><th class="text-right">Ações</th></tr>
+                <tr><th class="w-20" data-card="field">Ordem</th><th data-card="title">Categoria</th><th>Produtos</th><th>Tamanhos e sabores</th><th class="text-right">Ações</th></tr>
             </thead>
             <tbody>
                 @forelse ($categories as $category)
@@ -49,6 +49,9 @@
                         <td>
                             <a href="{{ route('menu.products.index', ['categoria' => $category->id]) }}" class="btn-link" wire:navigate>{{ $category->products_count }}</a>
                         </td>
+                        <td>
+                            <a href="{{ route('menu.categories.sizes', $category) }}" class="btn-link" wire:navigate aria-label="Tamanhos e sabores de {{ $category->name }}">{{ $category->choicesSummary() ?: 'Definir' }}</a>
+                        </td>
                         <td class="text-right whitespace-nowrap">
                             <button type="button" wire:click="edit({{ $category->id }})" class="btn-link">Editar</button>
                             <button type="button" wire:click="toggle({{ $category->id }})" class="btn-link ml-3">{{ $category->is_active ? 'Desativar' : 'Ativar' }}</button>
@@ -56,7 +59,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="4">
+                    <tr><td colspan="5">
                         <x-ui.empty icon="tag" title="Nenhuma categoria ainda" text="Crie acima (ex.: Pizzas, Bebidas, Sobremesas) ou importe o cardápio pela planilha: as categorias vêm junto.">
                             <a href="{{ route('menu.import') }}" class="btn-secondary" wire:navigate><x-icon name="file" class="size-4" /> Importar planilha</a>
                         </x-ui.empty>

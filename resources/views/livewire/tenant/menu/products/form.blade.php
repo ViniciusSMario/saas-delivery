@@ -20,7 +20,7 @@
         </div>
         <div class="sm:col-span-3">
             <label for="category_id" class="label">Categoria</label>
-            <select wire:model="category_id" id="category_id" class="input">
+            <select wire:model.live="category_id" id="category_id" class="input">
                 @foreach ($categories as $category)
                     <option value="{{ $category->id }}">{{ $category->name }}</option>
                 @endforeach
@@ -28,10 +28,31 @@
             @error('category_id') <p class="field-error">{{ $message }}</p> @enderror
         </div>
         <div class="sm:col-span-3">
-            <label for="price" class="label">Preço (R$)</label>
-            <input wire:model="price" id="price" type="text" inputmode="decimal" class="input" placeholder="39,90" required>
-            @error('price') <p class="field-error">{{ $message }}</p> @enderror
+            @if ($sizes->isEmpty() || ! $bySize)
+                <label for="price" class="label">Preço (R$)</label>
+                <input wire:model="price" id="price" type="text" inputmode="decimal" class="input" placeholder="39,90" required>
+                @error('price') <p class="field-error">{{ $message }}</p> @enderror
+            @endif
+            @if ($sizes->isNotEmpty())
+                <label @class(['flex items-center gap-2 text-sm', 'mt-2' => ! $bySize, 'sm:mt-8' => $bySize])><input type="checkbox" wire:model.live="bySize" class="checkbox"> Vender por tamanho</label>
+            @endif
         </div>
+        @if ($sizes->isNotEmpty() && $bySize)
+            <fieldset class="sm:col-span-6">
+                <legend class="label">Preço em cada tamanho (R$)</legend>
+                <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    @foreach ($sizes as $size)
+                        <div wire:key="size-{{ $size->id }}">
+                            <label for="size-{{ $size->id }}" class="text-sm text-muted">{{ $size->name }}{{ $size->is_active ? '' : ' (fora de venda)' }}</label>
+                            <input wire:model="sizePrices.{{ $size->id }}" id="size-{{ $size->id }}" type="text" inputmode="decimal" class="input" placeholder="59,90">
+                            @error("sizePrices.{$size->id}") <p class="field-error">{{ $message }}</p> @enderror
+                        </div>
+                    @endforeach
+                </div>
+                @error('bySize') <p class="field-error">{{ $message }}</p> @enderror
+                <p class="hint">Em branco: não é vendido naquele tamanho. Os tamanhos são os mesmos para a categoria toda; mude em <a href="{{ route('menu.categories.sizes', $category_id) }}" class="btn-link text-xs" wire:navigate>Tamanhos e sabores</a>.</p>
+            </fieldset>
+        @endif
         <div class="sm:col-span-6">
             <label for="description" class="label">Descrição</label>
             <textarea wire:model="description" id="description" rows="3" class="input" placeholder="Ingredientes, tamanho, serve quantas pessoas..."></textarea>

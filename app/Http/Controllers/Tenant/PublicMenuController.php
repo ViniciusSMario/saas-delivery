@@ -60,17 +60,20 @@ class PublicMenuController
         $tableState = $table ? $ordering->state($table) : null;
 
         $categories = Category::active()->ordered()
-            ->with(['products' => fn ($q) => $q->active()
+            ->with(['sizes', 'products' => fn ($q) => $q->active()
                 ->with([
                     'images',
+                    'sizes.size',
                     'addonGroups' => fn ($q) => $q->where('is_active', true),
                     'addonGroups.addons' => fn ($q) => $q->where('is_active', true),
                 ])])
             ->get()
             ->filter(fn (Category $category) => $category->products->isNotEmpty())
+            // Os sabores dependem da categoria: já está carregada, não precisa buscar de novo por produto.
+            ->each(fn (Category $category) => $category->products->each->setRelation('category', $category))
             ->values();
 
-        $combos = Combo::where('is_active', true)->orderBy('position')->with('items.product')->get()
+        $combos = Combo::where('is_active', true)->orderBy('position')->with(Combo::RELATIONS)->get()
             ->filter(fn (Combo $combo) => $combo->isAvailable())
             ->values();
 
@@ -172,14 +175,17 @@ class PublicMenuController
     {
         return Cache::remember('menu-popular:'.tenant()->getKey(), 600, fn () => DB::connection('tenant')->table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->leftJoin('order_item_flavors', 'order_item_flavors.order_item_id', '=', 'order_items.id')
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
             ->where('orders.created_at', '>=', now()->subDays(30))
             ->whereNotNull('order_items.product_id')
-            ->groupBy('order_items.product_id')
+            // Meio a meio conta uma vez para cada sabor.
+            ->selectRaw('coalesce(order_item_flavors.product_id, order_items.product_id) as product_id')
+            ->groupByRaw('1')
             ->havingRaw('sum(order_items.quantity) >= 3')
             ->orderByRaw('sum(order_items.quantity) desc')
             ->limit(3)
-            ->pluck('order_items.product_id')
+            ->pluck('product_id')
             ->map(fn ($id) => (int) $id)
             ->all());
     }
@@ -193,7 +199,15 @@ class PublicMenuController
             'description' => $product->description,
             'category' => $category->name,
             'price' => $product->price_cents->cents,
-            'available' => (bool) $product->is_available,
+            'available' => $product->canBeSold(),
+            'categoryId' => $category->id,
+            'sizes' => $product->sizeOptions()->map(fn ($row) => [
+                'id' => $row->category_size_id, 'name' => $row->size->name, 'price' => $row->price_cents->cents, 'maxFlavors' => $row->size->max_flavors,
+            ]),
+            // Sem tamanho escolhido; com tamanhos, vale o limite de cada um.
+            'maxFlavors' => $product->maxFlavors(null),
+            'flavorRule' => $category->flavor_price_rule->value,
+            'flavorRuleText' => $category->flavor_price_rule->customerText(),
             'images' => $product->images->map(fn (ProductImage $image) => $base.'/imagens/'.$image->id)->values(),
             'groups' => $product->addonGroups
                 ->filter(fn ($group) => $group->addons->isNotEmpty())

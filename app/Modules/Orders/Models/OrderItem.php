@@ -24,6 +24,7 @@ class OrderItem extends TenantModel
             'addons_cents' => MoneyCast::class,
             'total_cents' => MoneyCast::class,
             'quantity' => 'integer',
+            'stock_percent' => 'integer',
         ];
     }
 
@@ -35,6 +36,20 @@ class OrderItem extends TenantModel
     public function addons(): HasMany
     {
         return $this->hasMany(OrderItemAddon::class)->orderBy('id');
+    }
+
+    /** Só em item dividido em 2 sabores ou mais. O product_id do item é o primeiro. */
+    public function flavors(): HasMany
+    {
+        return $this->hasMany(OrderItemFlavor::class)->orderBy('id');
+    }
+
+    /** Para a cozinha: "Grande, 2 sabores" (os sabores vão nas linhas de baixo) ou o nome do item. */
+    public function kitchenTitle(): string
+    {
+        return $this->flavors->isEmpty()
+            ? $this->name
+            : ($this->size_name ? $this->size_name.', ' : '').$this->flavors->count().' sabores';
     }
 
     /** Só em combo, e só em pedido feito depois que o sistema passou a guardar. */

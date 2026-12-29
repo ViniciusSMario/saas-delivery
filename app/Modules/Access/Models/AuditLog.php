@@ -65,6 +65,7 @@ class AuditLog extends TenantModel
             'onboarding.dismissed' => 'Escondeu os primeiros passos',
             'data.imported' => 'Importou dados por planilha',
             'data.import_undone' => 'Desfez uma importação de dados',
+            'category.sizes_updated' => 'Alterou tamanhos e sabores',
             'menu.imported' => 'Importou o cardápio por planilha',
             'menu.import_undone' => 'Desfez uma importação do cardápio',
             'loyalty.updated' => 'Alterou o cartão fidelidade',

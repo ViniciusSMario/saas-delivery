@@ -142,6 +142,7 @@ Route::middleware(['auth', AuthenticateSession::class, EnsureUserIsActive::class
 
     Route::middleware('can:menu.manage')->name('menu.')->group(function () {
         Route::get('/categorias', Menu\Categories::class)->name('categories');
+        Route::get('/categorias/{category}/tamanhos', Menu\CategorySizes::class)->whereNumber('category')->name('categories.sizes');
 
         Route::get('/produtos', Menu\Products\Index::class)->name('products.index');
         // Importação por planilha (modelo, cardápio atual no mesmo formato e a tela de importar).

@@ -15,21 +15,34 @@ class SaveCombo
 {
     /**
      * @param  array{name: string, description?: string|null, price: Money, is_active?: bool}  $data
-     * @param  list<array{product_id: int, quantity: int}>  $items
+     * @param  list<array{product_id: int, quantity: int, size_id?: int|null}>  $items
      */
     public function handle(?Combo $combo, array $data, array $items, ?UploadedFile $image = null): Combo
     {
         $items = collect($items)
-            ->groupBy('product_id')
-            ->map(fn ($rows, $productId) => ['product_id' => (int) $productId, 'quantity' => (int) $rows->sum('quantity')])
+            ->groupBy(fn (array $row) => $row['product_id'].'|'.($row['size_id'] ?? ''))
+            ->map(fn ($rows) => ['product_id' => (int) $rows[0]['product_id'], 'quantity' => (int) $rows->sum('quantity'), 'category_size_id' => $rows[0]['size_id'] ?? null])
             ->values();
 
         if ($items->isEmpty()) {
             throw ValidationException::withMessages(['items' => 'Adicione pelo menos um produto ao combo.']);
         }
 
-        if (Product::whereKey($items->pluck('product_id'))->count() !== $items->count()) {
-            throw ValidationException::withMessages(['items' => 'Um dos produtos do combo não existe mais.']);
+        $products = Product::with('sizes')->whereKey($items->pluck('product_id'))->get()->keyBy('id');
+
+        foreach ($items->groupBy('product_id') as $productId => $rows) {
+            $product = $products->get($productId);
+            $problem = match (true) {
+                ! $product => 'Um dos produtos do combo não existe mais.',
+                $rows->count() > 1 => "{$product->name} já está no combo em outro tamanho. Use um tamanho só.",
+                $product->isSized() && ! $rows[0]['category_size_id'] => "Escolha o tamanho de {$product->name}.",
+                $rows[0]['category_size_id'] && ! $product->sizes->contains('category_size_id', $rows[0]['category_size_id']) => "{$product->name} não é vendido neste tamanho.",
+                default => null,
+            };
+
+            if ($problem) {
+                throw ValidationException::withMessages(['items' => $problem]);
+            }
         }
 
         $isNew = $combo === null;

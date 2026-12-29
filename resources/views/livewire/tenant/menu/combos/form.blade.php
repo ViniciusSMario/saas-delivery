@@ -40,10 +40,19 @@
                         <select wire:model.live="items.{{ $index }}.product_id" class="input" aria-label="Produto">
                             <option value="">Escolha um produto</option>
                             @foreach ($products as $product)
-                                <option value="{{ $product->id }}">{{ $product->name }} · {{ $product->category->name }} · {{ $product->price_cents->format() }}</option>
+                                <option value="{{ $product->id }}">{{ $product->name }} · {{ $product->category->name }} · {{ $product->priceLabel() }}</option>
                             @endforeach
                         </select>
                         @error("items.$index.product_id") <p class="field-error">{{ $message }}</p> @enderror
+                        @php($chosen = $products->firstWhere('id', (int) $item['product_id']))
+                        @if ($chosen?->isSized())
+                            <select wire:key="size-{{ $index }}-{{ $chosen->id }}" wire:model.live="items.{{ $index }}.size_id" class="input mt-2" aria-label="Tamanho de {{ $chosen->name }}">
+                                <option value="">Escolha o tamanho</option>
+                                @foreach ($chosen->sizes->sortBy('size.position') as $row)
+                                    <option value="{{ $row->category_size_id }}">{{ $row->size->name }} · {{ $row->price_cents->format() }}</option>
+                                @endforeach
+                            </select>
+                        @endif
                     </div>
                     <button type="button" wire:click="removeItem({{ $index }})" class="btn-secondary h-9 px-3 text-accent-deep" aria-label="Remover item" @disabled(count($items) === 1)>×</button>
                 </div>

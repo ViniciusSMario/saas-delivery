@@ -28,6 +28,8 @@ Route::middleware(EnsureTenantVerified::class)->group(function () {
     // Pedido online
     Route::get('/pedido', [PublicOrderController::class, 'checkout']);
     Route::post('/pedido', [PublicOrderController::class, 'store']);
+    // Preço que mudou ou item que esgotou depois de ir para a sacola (site e mesa).
+    Route::post('/pedido/conferir', [PublicOrderController::class, 'check'])->middleware('throttle:60,1');
     // Prévia do cupom no checkout (limite contra tentativa e erro de códigos).
     Route::post('/pedido/cupom', [PublicOrderController::class, 'coupon'])->middleware('throttle:20,1');
     Route::get('/pedido/{token}', [PublicOrderController::class, 'show']);

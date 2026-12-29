@@ -173,7 +173,13 @@
                                             @if ($row['photo'])<span title="Com foto do .zip"><x-icon name="eye" class="inline size-3.5 text-faint" /></span>@endif
                                             <span class="block text-xs text-muted">{{ $row['category'] }}{{ $row['code'] ? ' · cód. '.$row['code'] : '' }}</span>
                                         </td>
-                                        <td class="text-right whitespace-nowrap tabular-nums">{{ $money($row['price']) }}</td>
+                                        <td class="text-right whitespace-nowrap tabular-nums">
+                                            @forelse ($row['sizes'] ?? [] as $size)
+                                                <span class="block"><span class="text-xs text-muted">{{ $size['name'] }}</span> {{ $money($size['price']) }}</span>
+                                            @empty
+                                                {{ $row['price'] === null ? 'por tamanho' : $money($row['price']) }}
+                                            @endforelse
+                                        </td>
                                         <td class="text-xs text-muted">{{ $row['action'] === 'create' ? '' : implode(' · ', $row['changes']) }}</td>
                                     </tr>
                                 @endforeach

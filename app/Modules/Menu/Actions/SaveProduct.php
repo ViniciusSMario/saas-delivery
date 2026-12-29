@@ -5,6 +5,7 @@ namespace App\Modules\Menu\Actions;
 use App\Modules\Access\Audit;
 use App\Modules\Menu\Models\Product;
 use App\Modules\Menu\Models\ProductImage;
+use App\Modules\Menu\SizePrices;
 use App\Support\Money;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -15,9 +16,14 @@ class SaveProduct
 {
     public const MAX_IMAGES = 5;
 
+    public function __construct(private SizePrices $sizePrices)
+    {
+    }
+
     /**
      * @param  array{category_id: int, code?: string|null, name: string, description?: string|null, price: Money,
-     *               is_active?: bool, is_available?: bool, is_featured?: bool}  $data
+     *               is_active?: bool, is_available?: bool, is_featured?: bool, sizes?: array<int, Money|null>}  $data
+     *                                                                                                               sizes: category_size_id => preço; sem a chave, os preços por tamanho ficam como estão
      * @param  list<int>  $addonGroupIds  na ordem em que aparecem para o cliente
      * @param  list<UploadedFile>  $newImages
      */
@@ -74,7 +80,17 @@ class SaveProduct
                     $product->images()->create(['path' => $path, 'position' => ++$position]);
                 }
 
-                $changes = $isNew ? ['nome' => $product->name, 'preco' => $product->price_cents->format()] : Audit::diff($product);
+                $before = $isNew ? '' : $this->sizePrices->describe($product->load('sizes.size'));
+                $diff = Audit::diff($product);
+                // Quem mudou de categoria perde os tamanhos da antiga.
+                $this->sizePrices->sync($product, $data['sizes'] ?? $this->sizePrices->current($product));
+                $after = $this->sizePrices->describe($product);
+
+                $changes = $isNew ? ['nome' => $product->name, 'preco' => $product->price_cents->format()] : $diff;
+
+                if (! $isNew && $before !== $after) {
+                    $changes['precos_por_tamanho'] = ['de' => $before, 'para' => $after];
+                }
 
                 if ($newImages !== []) {
                     $changes['fotos_adicionadas'] = count($newImages);

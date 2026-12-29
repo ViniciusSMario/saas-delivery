@@ -10,7 +10,7 @@
         'id' => $combo->id,
         'name' => $combo->name,
         'price' => $combo->price_cents->cents,
-        'items' => $combo->items->map(fn ($i) => $i->quantity.'× '.$i->product?->name)->implode(' · '),
+        'items' => $combo->items->map(fn ($i) => $i->quantity.'× '.$i->label())->implode(' · '),
         'description' => $combo->description,
         'image' => $combo->image_path ? $base.'/combos/'.$combo->id.'/imagem' : null,
     ])->values();
@@ -229,7 +229,7 @@
                                         class="relative w-[78%] max-w-80 shrink-0 snap-start overflow-hidden rounded-2xl border border-line bg-white text-left transition active:scale-[0.98]">
                                     <div class="relative">
                                         @if ($product->images->first())
-                                            <img src="{{ $productImage($product->images->first()) }}" alt="" loading="lazy" @class(['aspect-[16/10] w-full object-cover', 'grayscale' => ! $product->is_available])>
+                                            <img src="{{ $productImage($product->images->first()) }}" alt="" loading="lazy" @class(['aspect-[16/10] w-full object-cover', 'grayscale' => ! $product->canBeSold()])>
                                         @else
                                             <div class="flex h-24 w-full items-center justify-center bg-surface text-muted">
                                                 <x-icon name="utensils" class="size-8" />
@@ -245,11 +245,11 @@
                                         <div class="min-w-0 flex-1">
                                             <p class="truncate text-lg font-extrabold tracking-[-0.015em]">{{ $product->name }}</p>
                                             @if ($product->description)<p class="mt-0.5 truncate text-sm text-muted">{{ $product->description }}</p>@endif
-                                            <p class="mt-1.5 font-bold tabular-nums">{{ $product->price_cents->format() }}</p>
+                                            <p class="mt-1.5 font-bold tabular-nums">@if ($product->isSized())<span class="font-normal text-muted">A partir de</span> @endif{{ $product->price_cents->format() }}</p>
                                         </div>
-                                        @if ($ordering && $product->is_available)
+                                        @if ($ordering && $product->canBeSold())
                                             <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary"><x-icon name="plus" class="size-5" stroke="2.4" /></span>
-                                        @elseif (! $product->is_available)
+                                        @elseif (! $product->canBeSold())
                                             <span class="badge-gray shrink-0">Esgotado</span>
                                         @endif
                                     </div>
@@ -276,7 +276,7 @@
                                                 <span class="badge-green shrink-0">−{{ $combo->savings()->format() }}</span>
                                             @endunless
                                         </div>
-                                        <p class="mt-0.5 text-xs text-muted">{{ $combo->items->map(fn ($i) => $i->quantity.'× '.$i->product?->name)->implode(' · ') }}</p>
+                                        <p class="mt-0.5 text-xs text-muted">{{ $combo->items->map(fn ($i) => $i->quantity.'× '.$i->label())->implode(' · ') }}</p>
                                         @if ($combo->description)
                                             <p class="mt-1 line-clamp-2 text-sm text-muted">{{ $combo->description }}</p>
                                         @endif
@@ -308,7 +308,7 @@
                             @foreach ($category->products as $product)
                                 <button type="button" @click="$dispatch('open-product', {{ $product->id }})"
                                         class="flex w-full gap-3 p-4 text-left transition hover:bg-surface active:bg-surface">
-                                    <div @class(['min-w-0 flex-1', 'dim' => ! $product->is_available])>
+                                    <div @class(['min-w-0 flex-1', 'dim' => ! $product->canBeSold()])>
                                         @if (in_array($product->id, $popular, true))
                                             <span class="flag mb-1.5"><x-icon name="flame" class="size-3.5" /> Mais pedido</span>
                                         @endif
@@ -318,10 +318,10 @@
                                         @endif
                                         <p class="mt-2 flex flex-wrap items-center gap-2 text-sm">
                                             <span class="font-bold text-ink">
-                                                @if ($product->addonGroups->contains(fn ($g) => $g->isRequired()))<span class="font-normal text-muted">A partir de</span>@endif
+                                                @if ($product->isSized() || $product->addonGroups->contains(fn ($g) => $g->isRequired()))<span class="font-normal text-muted">A partir de</span>@endif
                                                 {{ $product->price_cents->format() }}
                                             </span>
-                                            @unless ($product->is_available)
+                                            @unless ($product->canBeSold())
                                                 <span class="badge-gray">Esgotado</span>
                                             @endunless
                                             <span x-cloak x-show="$store.cart.qty({{ $product->id }})" x-text="$store.cart.qty({{ $product->id }}) + ' no carrinho'" class="badge-brand"></span>
@@ -329,9 +329,9 @@
                                     </div>
                                     <div class="relative shrink-0">
                                         @if ($product->images->first())
-                                            <img src="{{ $productImage($product->images->first()) }}" alt="" loading="lazy" @class(['size-28 rounded-xl object-cover', 'grayscale' => ! $product->is_available])>
+                                            <img src="{{ $productImage($product->images->first()) }}" alt="" loading="lazy" @class(['size-28 rounded-xl object-cover', 'grayscale' => ! $product->canBeSold()])>
                                         @endif
-                                        @if ($ordering && $product->is_available)
+                                        @if ($ordering && $product->canBeSold())
                                             <span @class([
                                                 'flex size-9 items-center justify-center rounded-full bg-primary text-on-primary ring-2 ring-white',
                                                 'absolute -right-1 -bottom-1' => $product->images->isNotEmpty(),
@@ -627,10 +627,87 @@
                                     <p class="stat-label" x-text="product.category"></p>
                                     <h3 class="mt-1 text-2xl font-black tracking-[-0.018em]" x-text="product.name"></h3>
                                     <p class="mt-2 text-sm whitespace-pre-line text-muted" x-show="product.description" x-text="product.description"></p>
-                                    <p class="mt-3 text-lg font-extrabold tabular-nums" x-text="money(product.price)"></p>
+                                    <p class="mt-3 text-lg font-extrabold tabular-nums"><span class="text-sm font-normal text-muted" x-show="product.sizes.length && ! size">A partir de </span><span x-text="money(unit)"></span></p>
                                     <p x-show="! product.available" class="alert-warning mt-3">Esgotado no momento.</p>
                                     <p x-show="product.available && ! ordering" class="mt-3 text-sm text-muted">Pedidos online indisponíveis agora.</p>
                                 </div>
+
+                                <template x-if="product.available && product.sizes.length">
+                                    <div class="-mx-5">
+                                        <div class="flex items-center justify-between gap-2 bg-surface px-5 py-3">
+                                            <p class="font-semibold">Tamanho</p>
+                                            <span :class="size ? 'badge-green' : 'badge-gray'" x-text="size ? 'OK' : 'Obrigatório'"></span>
+                                        </div>
+                                        <ul class="divide-y divide-line">
+                                            <template x-for="option in product.sizes" :key="option.id">
+                                                <li>
+                                                    <button type="button" class="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left text-sm"
+                                                            @click="pickSize(option.id)" :disabled="! canOrder" :aria-pressed="sizeId === option.id">
+                                                        <span class="min-w-0">
+                                                            <span class="block font-medium" x-text="option.name"></span>
+                                                            <span class="block text-muted" x-text="money(option.price) + (option.maxFlavors > 1 ? ' · até ' + option.maxFlavors + ' sabores' : '')"></span>
+                                                        </span>
+                                                        <span x-show="canOrder" class="flex size-6 shrink-0 items-center justify-center rounded-full border-[1.5px] transition duration-150"
+                                                              :class="sizeId === option.id ? 'border-primary bg-primary text-on-primary' : 'border-faint'">
+                                                            <x-icon name="check" class="size-4" stroke="3" x-show="sizeId === option.id" />
+                                                        </span>
+                                                    </button>
+                                                </li>
+                                            </template>
+                                        </ul>
+                                    </div>
+                                </template>
+
+                                <template x-if="canOrder && maxFlavors > 1 && flavorOptions.length">
+                                    <div class="-mx-5">
+                                        <div class="flex items-center justify-between gap-2 bg-surface px-5 py-3">
+                                            <div>
+                                                <p class="font-semibold">Sabores</p>
+                                                <p class="text-xs text-muted" x-text="product.flavorRuleText"></p>
+                                            </div>
+                                            <template x-if="parts > 1">
+                                                <span :class="flavors.length === parts - 1 ? 'badge-green' : 'badge-gray'" x-text="(flavors.length + 1) + ' de ' + parts"></span>
+                                            </template>
+                                        </div>
+                                        <div class="flex flex-wrap gap-2 px-5 pt-3">
+                                            <template x-for="n in Math.min(maxFlavors, flavorOptions.length + 1)" :key="n">
+                                                <button type="button" class="chip h-10" :class="parts === n && 'chip-active'" :aria-pressed="parts === n" @click="setParts(n)"
+                                                        x-text="n === 1 ? '1 sabor' : (n === 2 ? 'Meio a meio' : n + ' sabores')"></button>
+                                            </template>
+                                        </div>
+                                        <ul class="mt-3 divide-y divide-line" x-show="parts > 1">
+                                            <template x-for="(flavor, i) in chosenFlavors" :key="flavor.id">
+                                                <li class="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+                                                    <span class="min-w-0">
+                                                        <span class="block font-medium" x-text="'1/' + parts + ' ' + flavor.name"></span>
+                                                        <span class="block text-muted" x-text="money(priceIn(flavor))"></span>
+                                                    </span>
+                                                    <button type="button" class="btn-secondary btn-sm" x-show="i > 0" @click="removeFlavor(flavor.id)" :aria-label="'Trocar ' + flavor.name">Trocar</button>
+                                                </li>
+                                            </template>
+                                        </ul>
+                                        <div x-show="flavors.length < parts - 1">
+                                            <div class="px-5 pt-3" x-show="flavorOptions.length > 6">
+                                                <input type="search" x-model="flavorTerm" class="input" placeholder="Buscar sabor" aria-label="Buscar sabor">
+                                            </div>
+                                            <ul class="mt-2 divide-y divide-line border-t border-line">
+                                                <template x-for="flavor in flavorResults" :key="flavor.id">
+                                                    <li>
+                                                        <button type="button" class="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left text-sm" @click="addFlavor(flavor.id)">
+                                                            <span class="min-w-0">
+                                                                <span class="block font-medium" x-text="flavor.name"></span>
+                                                                <span class="block truncate text-xs text-muted" x-show="flavor.description" x-text="flavor.description"></span>
+                                                                <span class="block text-muted" x-text="money(priceIn(flavor))"></span>
+                                                            </span>
+                                                            <x-icon name="plus" class="size-5 shrink-0" stroke="2.4" />
+                                                        </button>
+                                                    </li>
+                                                </template>
+                                                <li class="px-5 py-3 text-sm text-muted" x-show="! flavorResults.length">Nenhum sabor com esse nome.</li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </template>
 
                                 <template x-for="group in product.groups" :key="group.id">
                                     <div class="-mx-5">

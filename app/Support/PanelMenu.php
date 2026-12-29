@@ -30,7 +30,7 @@ final class PanelMenu
             ['route' => 'printing.station', 'label' => 'Estação de impressão', 'icon' => 'printer', 'can' => 'orders.view', 'keywords' => 'impressora cupom fila'],
             ['section' => 'Cardápio', 'can' => 'menu.manage'],
             ['route' => 'menu.products.index', 'label' => 'Produtos', 'icon' => 'book', 'can' => 'menu.manage', 'keywords' => 'cardápio itens preço esgotado'],
-            ['route' => 'menu.categories', 'label' => 'Categorias', 'icon' => 'tag', 'can' => 'menu.manage'],
+            ['route' => 'menu.categories', 'label' => 'Categorias', 'icon' => 'tag', 'can' => 'menu.manage', 'keywords' => 'tamanhos sabores meio a meio broto grande'],
             ['route' => 'menu.addon-groups.index', 'label' => 'Adicionais', 'icon' => 'plus-circle', 'can' => 'menu.manage', 'keywords' => 'complementos opcionais borda sabores'],
             ['route' => 'menu.combos.index', 'label' => 'Combos', 'icon' => 'gift', 'can' => 'menu.manage'],
             ['route' => 'menu.coupons', 'label' => 'Cupons', 'icon' => 'ticket', 'can' => 'menu.manage', 'keywords' => 'desconto promoção código'],

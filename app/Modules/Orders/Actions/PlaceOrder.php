@@ -11,6 +11,8 @@ use App\Modules\Delivery\DeliveryFees;
 use App\Modules\Establishment\Models\Setting;
 use App\Modules\Establishment\OpeningSchedule;
 use App\Modules\Fiscal\CheckoutCpf;
+use App\Modules\Menu\InvalidChoice;
+use App\Modules\Menu\ItemChoice;
 use App\Modules\Menu\Models\Combo;
 use App\Modules\Menu\Models\Product;
 use App\Modules\Orders\Enums\Fulfillment;
@@ -22,10 +24,12 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\PaymentMethod;
 use App\Modules\Orders\RushMode;
 use App\Modules\Promotions\CouponRules;
+use App\Modules\Promotions\CouponType;
 use App\Modules\Promotions\Models\Coupon;
 use App\Modules\Promotions\Models\CouponRedemption;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -63,6 +67,8 @@ class PlaceOrder
      *     coupon?: string|null,
      *     notes?: string|null,
      *     request_key?: string|null,
+     *     seen_subtotal?: int|null,
+     *     seen_fee?: int|null,
      * }  $input
      * @return Order  o pedido novo ou, num envio repetido, o que já existia (wasRecentlyCreated = false)
      */
@@ -101,6 +107,12 @@ class PlaceOrder
         $lines = $this->priceLines($input['lines'] ?? [], $online || $viaQr);
 
         $subtotal = array_reduce($lines, fn (Money $sum, array $line) => $sum->add($line['total']), Money::zero());
+
+        // O cliente confirmou um valor na tela: se os itens subiram desde então, ele vê o novo antes de pedir.
+        if (($seen = $input['seen_subtotal'] ?? null) !== null && $subtotal->cents > $seen) {
+            $this->fail('lines', 'O preço mudou depois que você escolheu: os itens agora somam '.$subtotal->format().' (antes, '.Money::cents($seen)->format().'). Confira e envie de novo.');
+        }
+
         $discount = $this->discount($input['discount'] ?? null, $subtotal, $online, $actor);
         // Taxa única ou por bairro (bairro fora da área de entrega é recusado).
         ['fee' => $deliveryFee, 'zone' => $zone] = $fulfillment === Fulfillment::Delivery
@@ -126,6 +138,11 @@ class PlaceOrder
             $coupon = Coupon::findByCode($input['coupon']) ?? $this->fail('coupon', 'Cupom não encontrado. Confira o código.');
             $this->assertCoupon($coupon, $subtotal, $customer['phone'], $fulfillment);
             $discount = $coupon->discountFor($subtotal, $deliveryFee);
+        }
+
+        // O mesmo com a taxa de entrega; o cupom de entrega grátis cobre a taxa que for.
+        if (($seen = $input['seen_fee'] ?? null) !== null && $deliveryFee->cents > $seen && $coupon?->type !== CouponType::FreeDelivery) {
+            $this->fail('delivery_fee', "A taxa de entrega mudou: agora é {$deliveryFee->format()} (antes, ".($seen === 0 ? 'grátis' : Money::cents($seen)->format()).'). Confira o novo total e envie de novo.');
         }
 
         $total = $subtotal->subtract($discount)->add($deliveryFee);
@@ -215,10 +232,14 @@ class PlaceOrder
                     'addons_cents' => $line['addons_price'],
                     'total_cents' => $line['total'],
                     'notes' => $line['notes'],
+                    'category_size_id' => $line['size']?->id,
+                    'size_name' => $line['size']?->name,
+                    'stock_percent' => $line['size']?->stock_percent ?? 100,
                 ]);
 
                 $item->addons()->createMany($line['addons']);
                 $item->comboProducts()->createMany($line['combo_products']);
+                $item->flavors()->createMany($line['flavors']);
             }
 
             $order->history()->create(['from_status' => null, 'to_status' => OrderStatus::Received, 'user_id' => $actor?->id]);
@@ -246,6 +267,33 @@ class PlaceOrder
         }
 
         return $order;
+    }
+
+    /**
+     * Confere os itens da sacola com o cardápio de agora, sem criar pedido: o nome e os preços de
+     * hoje, ou o motivo de o item não poder ser vendido. O cliente vê o que mudou antes de enviar.
+     *
+     * @param  list<array<string, mixed>>  $lines
+     * @return list<array{name: string, unit: int, addons: list<array{id: int, name: string, price: int}>}|array{problem: string}>  na ordem dos itens
+     */
+    public function checkCart(array $lines): array
+    {
+        $lines = array_slice($lines, 0, self::MAX_LINES);
+        $menu = $this->menuFor($lines);
+
+        return array_map(function (array $line) use ($menu) {
+            try {
+                $priced = $this->priceLine($menu, $line, 'lines', online: true);
+            } catch (ValidationException $e) {
+                return ['problem' => collect($e->errors())->flatten()->first()];
+            }
+
+            return [
+                'name' => $priced['name'],
+                'unit' => $priced['unit_price']->cents,
+                'addons' => array_map(fn (array $addon) => ['id' => $addon['addon_id'], 'name' => $addon['name'], 'price' => $addon['unit_price_cents']->cents], $priced['addons']),
+            ];
+        }, $lines);
     }
 
     /** Código do envio que veio do navegador; fora do formato, é como se não viesse. */
@@ -374,44 +422,67 @@ class PlaceOrder
             $this->fail('lines', 'Pedido com itens demais.');
         }
 
-        $productIds = collect($lines)->where('type', 'product')->pluck('id')->map(fn ($id) => (int) $id)->unique();
-        $comboIds = collect($lines)->where('type', 'combo')->pluck('id')->map(fn ($id) => (int) $id)->unique();
+        $menu = $this->menuFor($lines);
 
-        $products = Product::query()
-            ->with(['category', 'addonGroups' => fn ($q) => $q->where('is_active', true), 'addonGroups.addons' => fn ($q) => $q->where('is_active', true)])
-            ->whereKey($productIds)
-            ->get()
-            ->keyBy('id');
-        $combos = Combo::query()->with('items.product')->whereKey($comboIds)->get()->keyBy('id');
-
-        $priced = [];
-
-        foreach (array_values($lines) as $index => $line) {
-            $key = "lines.{$index}";
-            $quantity = (int) ($line['quantity'] ?? 0);
-
-            if ($quantity < 1 || $quantity > self::MAX_QUANTITY) {
-                $this->fail($key, 'Quantidade inválida.');
-            }
-
-            $priced[] = match ($line['type'] ?? null) {
-                'product' => $this->priceProduct($products->get((int) $line['id']), $line, $quantity, $key, $online),
-                'combo' => $this->priceCombo($combos->get((int) $line['id']), $line, $quantity, $key),
-                default => $this->fail($key, 'Item inválido.'),
-            };
-        }
-
-        return $priced;
+        return array_map(fn (array $line, int $index) => $this->priceLine($menu, $line, "lines.{$index}", $online), array_values($lines), array_keys(array_values($lines)));
     }
 
-    private function priceProduct(?Product $product, array $line, int $quantity, string $key, bool $online): array
+    /**
+     * Produtos (com os dos outros sabores) e combos dos itens, como estão no cardápio agora.
+     *
+     * @return array{products: Collection<int, Product>, combos: Collection<int, Combo>}  por id
+     */
+    private function menuFor(array $lines): array
     {
+        $productIds = collect($lines)->where('type', 'product')
+            ->flatMap(fn (array $line) => [(int) $line['id'], ...ItemChoice::read($line)['flavors']])->unique();
+        $comboIds = collect($lines)->where('type', 'combo')->pluck('id')->map(fn ($id) => (int) $id)->unique();
+
+        return [
+            'products' => Product::query()
+                ->with([...ItemChoice::RELATIONS, 'addonGroups' => fn ($q) => $q->where('is_active', true), 'addonGroups.addons' => fn ($q) => $q->where('is_active', true)])
+                ->whereKey($productIds)
+                ->get()
+                ->keyBy('id'),
+            'combos' => Combo::query()->with(Combo::RELATIONS)->whereKey($comboIds)->get()->keyBy('id'),
+        ];
+    }
+
+    /** @param  array{products: Collection<int, Product>, combos: Collection<int, Combo>}  $menu */
+    private function priceLine(array $menu, array $line, string $key, bool $online): array
+    {
+        $quantity = (int) ($line['quantity'] ?? 0);
+
+        if ($quantity < 1 || $quantity > self::MAX_QUANTITY) {
+            $this->fail($key, 'Quantidade inválida.');
+        }
+
+        return match ($line['type'] ?? null) {
+            'product' => $this->priceProduct($menu['products'], $line, $quantity, $key, $online),
+            'combo' => $this->priceCombo($menu['combos']->get((int) $line['id']), $line, $quantity, $key),
+            default => $this->fail($key, 'Item inválido.'),
+        };
+    }
+
+    /** @param  Collection<int, Product>  $products  os da linha e os dos outros sabores, por id */
+    private function priceProduct(Collection $products, array $line, int $quantity, string $key, bool $online): array
+    {
+        $product = $products->get((int) $line['id']);
+
         if (! $product || ! $product->is_active || ($online && ! $product->category?->is_active)) {
             $this->fail($key, 'Um item do pedido não está mais no cardápio.');
         }
 
         if (! $product->is_available) {
             $this->fail($key, "{$product->name} está esgotado no momento.");
+        }
+
+        ['size_id' => $sizeId, 'flavors' => $flavors] = ItemChoice::read($line);
+
+        try {
+            $choice = ItemChoice::make($product, $sizeId, $flavors, $products);
+        } catch (InvalidChoice $e) {
+            $this->fail($key, $e->getMessage());
         }
 
         $selected = collect($line['addons'] ?? [])->map(fn ($id) => (int) $id);
@@ -451,15 +522,17 @@ class PlaceOrder
         return [
             'product_id' => $product->id,
             'combo_id' => null,
-            'name' => $product->name,
+            'name' => $choice->name(),
             'description' => null,
-            'unit_price' => $product->price_cents,
+            'unit_price' => $choice->price,
             'addons_price' => $addonsPrice,
             'quantity' => $quantity,
-            'total' => $product->price_cents->add($addonsPrice)->multiply($quantity),
+            'total' => $choice->price->add($addonsPrice)->multiply($quantity),
             'notes' => $this->clean($line['notes'] ?? null, 255),
             'addons' => $addons,
             'combo_products' => [],
+            'size' => $choice->size,
+            'flavors' => $choice->soldFlavors(),
         ];
     }
 
@@ -481,6 +554,8 @@ class PlaceOrder
             'notes' => $this->clean($line['notes'] ?? null, 255),
             'addons' => [],
             'combo_products' => $combo->soldProducts(),
+            'size' => null,
+            'flavors' => [],
         ];
     }
 

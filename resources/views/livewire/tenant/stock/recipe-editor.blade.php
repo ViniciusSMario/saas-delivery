@@ -40,9 +40,12 @@
     </section>
 
     <section class="card card-body grid gap-4 text-sm sm:grid-cols-3">
-        <div><p class="text-muted">Custo pela ficha</p><p class="text-lg font-semibold">{{ $cost->format() }}</p></div>
-        <div><p class="text-muted">Preço de venda</p><p class="text-lg font-semibold">{{ $price->format() }}</p></div>
-        <div><p class="text-muted">Margem</p><p class="text-lg font-semibold">{{ $margin !== null ? number_format($margin, 1, ',', '.').'%' : '—' }}</p></div>
-        <p class="hint sm:col-span-3">Custo calculado pelo custo médio atual de cada insumo (atualizado a cada entrada).</p>
+        @foreach ($prices as $row)
+            @php($size = $row['size'] ? ' · '.$row['size'] : '')
+            <div><p class="text-muted">Custo pela ficha{{ $size }}</p><p class="text-lg font-semibold">{{ $row['cost']->format() }}</p></div>
+            <div><p class="text-muted">Preço de venda{{ $size }}</p><p class="text-lg font-semibold">{{ $row['price']->format() }}</p></div>
+            <div><p class="text-muted">Margem{{ $size }}</p><p class="text-lg font-semibold">{{ $row['margin'] !== null ? number_format($row['margin'], 1, ',', '.').'%' : '—' }}</p></div>
+        @endforeach
+        <p class="hint sm:col-span-3">Custo calculado pelo custo médio atual de cada insumo (atualizado a cada entrada).{{ $prices->count() > 1 ? ' Cada tamanho gasta a parte da ficha definida em Categorias, Tamanhos e sabores.' : '' }}</p>
     </section>
 </form>

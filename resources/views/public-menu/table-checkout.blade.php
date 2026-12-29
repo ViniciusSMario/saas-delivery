@@ -13,7 +13,7 @@
         </button>
     </header>
 
-    <main class="space-y-4 px-4 pt-4 pb-40" x-data="{ sending: false }">
+    <main class="space-y-4 px-4 pt-4 pb-40" x-data x-init="$nextTick(() => $store.cart.check(@js($checkUrl)))">
         @if ($errors->any())
             <div class="alert-error">
                 <x-icon name="alert" class="mt-0.5 size-4" />
@@ -32,44 +32,26 @@
             <div class="alert-warning"><x-icon name="info" class="mt-0.5 size-4" /> <span>{{ $state['reason'] }}</span></div>
         @endunless
 
+        @include('public-menu.partials.cart-notice')
+
         <section class="card overflow-hidden">
             <template x-if="$store.cart.count === 0">
                 <x-ui.empty icon="utensils" title="Nenhum item escolhido" text="Escolha no cardápio e volte aqui para enviar.">
                     <a href="{{ $tableUrl }}" class="btn-primary">Ver cardápio</a>
                 </x-ui.empty>
             </template>
-            <ul class="divide-y divide-line">
-                <template x-for="(item, index) in $store.cart.items" :key="item.sig">
-                    <li class="flex gap-3 p-4">
-                        <div class="min-w-0 flex-1">
-                            <p class="font-semibold" x-text="item.name"></p>
-                            <p class="text-xs text-muted" x-show="item.addons.length" x-text="item.addons.map(a => a.name).join(', ')"></p>
-                            <p class="text-xs text-muted" x-show="item.notes" x-text="'Obs.: ' + item.notes"></p>
-                            <p class="mt-1 text-sm font-bold" x-text="money($store.cart.lineTotal(item))"></p>
-                        </div>
-                        <div class="flex h-9 items-center self-center rounded-full border-[1.5px] border-line text-ink">
-                            <button type="button" class="flex size-9 items-center justify-center" @click="$store.cart.setQuantity(index, item.quantity - 1)" :aria-label="item.quantity === 1 ? 'Remover' : 'Diminuir'">
-                                <x-icon name="trash" class="size-4" x-show="item.quantity === 1" />
-                                <x-icon name="minus" class="size-4" stroke="2.4" x-show="item.quantity > 1" />
-                            </button>
-                            <span class="w-6 text-center text-sm font-bold text-ink" x-text="item.quantity"></span>
-                            <button type="button" class="flex size-9 items-center justify-center" @click="$store.cart.setQuantity(index, item.quantity + 1)" aria-label="Aumentar">
-                                <x-icon name="plus" class="size-4" stroke="2.4" />
-                            </button>
-                        </div>
-                    </li>
-                </template>
-            </ul>
+            @include('public-menu.partials.cart-lines')
             <a href="{{ $tableUrl }}" x-show="$store.cart.count > 0" class="flex items-center justify-center gap-1 border-t border-line py-3.5 text-sm font-extrabold text-accent hover:bg-surface">
                 <x-icon name="plus" class="size-4" /> Adicionar mais itens
             </a>
         </section>
 
         <form method="POST" action="{{ $tableUrl }}/pedido" class="space-y-4" x-show="$store.cart.count > 0"
-              @submit="$refs.cart.value = $store.cart.payload(); $refs.requestKey.value = $store.cart.requestKey(); sending = true">
+              @submit="$store.cart.submit($event)">
             @csrf
-            <input type="hidden" name="cart" x-ref="cart">
-            <input type="hidden" name="request_key" x-ref="requestKey">
+            <input type="hidden" name="cart">
+            <input type="hidden" name="request_key">
+            <input type="hidden" name="seen_subtotal">
 
             <section class="card card-body space-y-4">
                 <div>
@@ -84,14 +66,16 @@
 
             <p class="text-center text-xs text-muted">O pedido entra na conta da mesa {{ $table->name }}. O pagamento é no final, com o garçom ou no caixa.</p>
 
-            <div class="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-xl border-t border-line bg-white px-4 pt-3 shadow-sheet" style="padding-bottom: max(env(safe-area-inset-bottom), 0.75rem)">
-                <button type="submit" class="btn-primary btn-lg w-full justify-between" :disabled="{{ $state['ordering'] ? 'false' : 'true' }} || sending">
-                    <span x-text="sending ? 'Enviando...' : 'Enviar para a cozinha'">Enviar para a cozinha</span>
-                    <span x-text="money($store.cart.subtotal)"></span>
-                </button>
-            </div>
+            @include('public-menu.partials.send-bar', [
+                'label' => 'Enviar para a cozinha', 'total' => '$store.cart.subtotal', 'disabled' => ($state['ordering'] ? '' : 'true || ').'$store.cart.blocked',
+            ])
         </form>
     </main>
+
+    @include('public-menu.partials.send-splash', [
+        'sending' => 'Enviando para a cozinha', 'done' => 'Pedido enviado!', 'doneText' => 'já está com a cozinha.',
+        'follow' => 'Ver a conta da mesa', 'back' => 'Voltar para o pedido',
+    ])
 
     <script>
         window.cartScope = @js('mesa-'.$table->id);

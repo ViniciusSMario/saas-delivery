@@ -20,8 +20,9 @@
                                 {{ $combo->name }}
                                 @unless ($combo->is_active)<span class="badge ml-1 bg-surface-2 text-muted">inativo</span>@endunless
                                 @if ($combo->is_active && ! $combo->isAvailable())<span class="badge ml-1 bg-primary-tint text-warning-ink">fora do cardápio: item indisponível</span>@endif
+                                @if ($combo->items->contains(fn ($i) => $i->needsSize()))<span class="badge-amber ml-1">escolha o tamanho</span>@endif
                             </p>
-                            <p class="text-xs text-muted">{{ $combo->items->map(fn ($i) => $i->quantity.'× '.$i->product?->name)->implode(' · ') }}</p>
+                            <p class="text-xs text-muted">{{ $combo->items->map(fn ($i) => $i->quantity.'× '.$i->label())->implode(' · ') }}</p>
                         </td>
                         <td class="text-right whitespace-nowrap">{{ $combo->price_cents->format() }}</td>
                         <td class="text-right whitespace-nowrap text-muted">{{ $combo->regularPrice()->format() }}</td>

@@ -5,9 +5,11 @@ namespace App\Livewire\Tenant\Menu\Products;
 use App\Modules\Menu\Actions\SaveProduct;
 use App\Modules\Menu\Models\AddonGroup;
 use App\Modules\Menu\Models\Category;
+use App\Modules\Menu\Models\CategorySize;
 use App\Modules\Menu\Models\Product;
 use App\Modules\Menu\Models\ProductImage;
 use App\Support\Money;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -29,6 +31,12 @@ class Form extends Component
     public string $description = '';
 
     public string $price = '';
+
+    /** Preço por tamanho (só aparece se a categoria tem tamanhos) em vez de preço único. */
+    public bool $bySize = false;
+
+    /** @var array<int, string> category_size_id => preço digitado */
+    public array $sizePrices = [];
 
     public bool $is_active = true;
 
@@ -54,22 +62,53 @@ class Form extends Component
             $this->is_active = $product->is_active;
             $this->is_available = $product->is_available;
             $this->is_featured = $product->is_featured;
+            $this->bySize = $product->isSized();
+            $this->sizePrices = $product->sizes->mapWithKeys(fn ($row) => [$row->category_size_id => $row->price_cents->decimal()])->all();
             $this->addonGroupIds = $product->addonGroups()->pluck('addon_groups.id')->all();
         } else {
             $this->category_id = (int) request()->query('categoria') ?: Category::ordered()->value('id');
+            $this->bySize = $this->sizes()->isNotEmpty();
         }
+    }
+
+    /** Cada categoria tem os próprios tamanhos: o que foi digitado para a outra não vale. */
+    public function updatedCategoryId(): void
+    {
+        $this->bySize = $this->sizes()->isNotEmpty();
+        $this->sizePrices = array_intersect_key($this->sizePrices, $this->sizes()->keyBy('id')->all());
+    }
+
+    /** @return Collection<int, CategorySize> */
+    private function sizes(): Collection
+    {
+        return CategorySize::where('category_id', $this->category_id)->ordered()->get()->toBase();
+    }
+
+    /** @return array<int, Money> preços por tamanho preenchidos; vazio = preço único */
+    private function chosenSizePrices(): array
+    {
+        return $this->bySize ? $this->sizes()
+            ->filter(fn (CategorySize $size) => Money::isValid($this->sizePrices[$size->id] ?? '') && trim((string) ($this->sizePrices[$size->id] ?? '')) !== '')
+            ->mapWithKeys(fn (CategorySize $size) => [$size->id => Money::parse($this->sizePrices[$size->id])])->all() : [];
     }
 
     protected function rules(): array
     {
+        $money = fn ($attr, $value, $fail) => trim((string) $value) === '' || (Money::isValid($value) && Money::parse($value)->cents >= 0)
+            ? null
+            : $fail('Informe um preço válido, ex.: 39,90.');
+        $bySize = $this->bySize && $this->sizes()->isNotEmpty();
+
         return [
             'category_id' => ['required', Rule::exists('tenant.categories', 'id')],
             'code' => ['nullable', 'string', 'max:20', 'regex:/^[A-Za-z0-9\-_.]+$/'],
             'name' => ['required', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:1000'],
-            'price' => ['required', fn ($attr, $value, $fail) => Money::isValid($value) && Money::parse($value)->cents >= 0
-                ? null
-                : $fail('Informe um preço válido, ex.: 39,90.')],
+            'price' => $bySize ? ['nullable'] : ['required', $money],
+            'bySize' => ['boolean', fn ($attr, $value, $fail) => $bySize && ! array_filter($this->sizePrices, fn ($price) => trim((string) $price) !== '')
+                ? $fail('Informe o preço de pelo menos um tamanho.')
+                : null],
+            'sizePrices.*' => [$money],
             'is_active' => ['boolean'],
             'is_available' => ['boolean'],
             'is_featured' => ['boolean'],
@@ -128,6 +167,8 @@ class Form extends Component
         $this->authorize('menu.manage');
         $this->validate();
 
+        $sizes = $this->chosenSizePrices();
+
         $save->handle(
             $this->productId ? Product::findOrFail($this->productId) : null,
             [
@@ -135,7 +176,8 @@ class Form extends Component
                 'code' => $this->code,
                 'name' => $this->name,
                 'description' => $this->description ?: null,
-                'price' => Money::parse($this->price),
+                'price' => $sizes ? Money::cents(min(array_map(fn (Money $price) => $price->cents, $sizes))) : Money::parse($this->price),
+                'sizes' => $sizes,
                 'is_active' => $this->is_active,
                 'is_available' => $this->is_available,
                 'is_featured' => $this->is_featured,
@@ -154,6 +196,7 @@ class Form extends Component
 
         return view('livewire.tenant.menu.products.form', [
             'categories' => Category::ordered()->get(),
+            'sizes' => $this->sizes(),
             'images' => $this->productId ? ProductImage::where('product_id', $this->productId)->orderBy('position')->orderBy('id')->get() : collect(),
             'selectedGroups' => collect($this->addonGroupIds)->map(fn ($id) => $groups->firstWhere('id', $id))->filter()->values(),
             'availableGroups' => $groups->whereNotIn('id', $this->addonGroupIds)->values(),
