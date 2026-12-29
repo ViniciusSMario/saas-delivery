@@ -66,9 +66,10 @@
         </section>
 
         <form method="POST" action="{{ $tableUrl }}/pedido" class="space-y-4" x-show="$store.cart.count > 0"
-              @submit="$refs.cart.value = $store.cart.payload(); sending = true">
+              @submit="$refs.cart.value = $store.cart.payload(); $refs.requestKey.value = $store.cart.requestKey(); sending = true">
             @csrf
             <input type="hidden" name="cart" x-ref="cart">
+            <input type="hidden" name="request_key" x-ref="requestKey">
 
             <section class="card card-body space-y-4">
                 <div>

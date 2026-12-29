@@ -225,6 +225,7 @@
             </div>
         </div>
         <div class="miolo rodape-pe">
+            <a href="{{ route('home') }}"><x-marca negativo class="marca-logo" /></a>
             <p>© {{ now()->year }} {{ config('app.name') }}. Telas com um restaurante fictício. Fotos: Pexels.</p>
             <nav aria-label="Rodapé">
                 <a href="{{ route('legal.terms') }}">Termos de uso</a>

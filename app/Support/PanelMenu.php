@@ -53,7 +53,7 @@ final class PanelMenu
             ['route' => 'domains', 'label' => 'Domínio próprio', 'icon' => 'external', 'can' => 'establishment.manage'],
             ['route' => 'settings.edit', 'label' => 'Configurações', 'icon' => 'sliders', 'can' => 'settings.manage', 'keywords' => 'pagamento formas taxa entrega pedido mínimo tempo'],
             ['route' => 'printing.settings', 'label' => 'Impressoras', 'icon' => 'printer', 'can' => 'settings.manage', 'keywords' => 'setores cozinha bar'],
-            ['route' => 'whatsapp.settings', 'label' => 'WhatsApp', 'icon' => 'phone', 'can' => 'settings.manage', 'keywords' => 'mensagens avisos cliente'],
+            ['route' => 'whatsapp.settings', 'label' => 'Avisos ao cliente', 'icon' => 'bell', 'can' => 'settings.manage', 'keywords' => 'whatsapp notificação push mensagens evolution'],
             ['route' => 'delivery.zones', 'label' => 'Bairros e taxas', 'icon' => 'pin', 'can' => 'settings.manage', 'keywords' => 'frete taxa entrega bairro'],
             ['route' => 'users.index', 'label' => 'Usuários', 'icon' => 'user', 'can' => 'users.view', 'keywords' => 'equipe funcionários convidar'],
             ['route' => 'roles.index', 'label' => 'Perfis e permissões', 'icon' => 'shield', 'can' => 'roles.manage', 'keywords' => 'acesso permissão cargo'],

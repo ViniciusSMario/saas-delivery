@@ -43,6 +43,7 @@
 
         <div class="flex flex-wrap items-center gap-2 text-sm text-muted">
             <span>{{ $order->items->sum('quantity') }} item(ns)</span>
+            @if ($order->customerGetsPush())<span class="badge-gray normal-case" title="O cliente recebe os avisos no celular"><x-icon name="bell" class="size-3.5" /> com avisos</span>@endif
             @if ($mode === 'other' && $order->courier)<span class="badge-gray normal-case">{{ $order->courier->name }}</span>@endif
         </div>
         @if ($order->notes)
@@ -52,11 +53,11 @@
 
     <div class="space-y-2 border-t border-line p-3">
         @if ($mode !== 'ready')
-            <div class="grid grid-cols-3 gap-2">
+            <div @class(['grid gap-2', 'grid-cols-3' => $whatsapp || ! $digits, 'grid-cols-2' => ! $whatsapp && $digits])>
                 <a href="{{ $mapUrl }}" target="_blank" rel="noopener" class="btn-secondary h-12 flex-col gap-0.5 text-xs"><x-icon name="pin" class="size-5" /> Mapa</a>
                 @if ($digits)
                     <a href="tel:{{ $digits }}" class="btn-secondary h-12 flex-col gap-0.5 text-xs"><x-icon name="phone" class="size-5" /> Ligar</a>
-                    <a href="{{ \App\Modules\Messaging\OrderMessages::link($order, 'dispatched') }}" target="_blank" rel="noopener" class="btn-secondary h-12 flex-col gap-0.5 text-xs text-success-ink"><x-icon name="share" class="size-5" /> WhatsApp</a>
+                    @if ($whatsapp)<a href="{{ \App\Modules\Messaging\OrderMessages::link($order, 'dispatched') }}" target="_blank" rel="noopener" class="btn-secondary h-12 flex-col gap-0.5 text-xs text-success-ink"><x-icon name="share" class="size-5" /> WhatsApp</a>@endif
                 @else
                     <span class="col-span-2 flex items-center justify-center rounded-xl border border-dashed border-line text-xs text-muted">Sem telefone</span>
                 @endif

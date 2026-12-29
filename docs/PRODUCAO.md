@@ -6,7 +6,7 @@ Um servidor Linux com Docker roda tudo: app (PHP-FPM), fila, agendador, PostgreS
 
 | Item | Sugestão | Custo aproximado |
 |---|---|---|
-| Servidor (VPS) | Hetzner CX22 / CPX21, DigitalOcean 2 GB, Contabo VPS S. Ubuntu 24.04, 2 vCPU, 4 GB de RAM, 40 GB de disco | R$ 30 a 60/mês |
+| Servidor (VPS) | Ubuntu 24.04, 2 vCPU, 4 GB de RAM, 40 GB de disco; de preferência em São Paulo. Hospedagem compartilhada não serve (precisa de Docker) | varia: compare o preço da renovação, não só o da promoção |
 | Domínio | Registro.br (`.com.br`) | R$ 40/ano |
 | E-mail transacional | Amazon SES, Brevo, Resend ou Mailgun | grátis a poucos reais no começo |
 | Backup fora do servidor | Backblaze B2, Cloudflare R2 ou Wasabi (compatíveis com S3) | centavos por GB |
@@ -53,6 +53,7 @@ nano .env    # preencha os campos <...>
 - `CADDY_ASK_TOKEN`: `openssl rand -hex 32`
 - Senhas do banco: `openssl rand -base64 24`
 - Notificações no celular: `docker compose -f docker-compose.production.yml run --rm --no-deps app php artisan push:vapid` e copie as duas linhas para `VAPID_PUBLIC_KEY` e `VAPID_PRIVATE_KEY`; em `VAPID_SUBJECT`, `mailto:` com o e-mail de contato. Gere uma vez só: trocar depois obriga cada celular a ativar as notificações de novo.
+- **Cobrança (Asaas):** `BILLING_DRIVER=asaas`, a chave de produção em `ASAAS_API_KEY` e um segredo seu em `ASAAS_WEBHOOK_TOKEN` (`openssl rand -hex 32`), o mesmo cadastrado no webhook do Asaas (`https://seudominio.com.br/webhooks/billing/asaas`). O modo de teste (`fake`) não vale em produção: sem o Asaas, o cadastro e o teste grátis funcionam, mas ninguém consegue assinar. Admin → Saúde mostra o que faltar.
 - **Termos e privacidade** (`LEGAL_*`): os textos de `/termos` e `/privacidade` são um rascunho. Preencha os dados, peça a revisão de um advogado e só então use `LEGAL_REVIEWED=true`. Se mudar o texto (`resources/views/central/legal`), mude também a data em `config/platform.php`.
 - **Guarde o `.env` num gerenciador de senhas.** Sem a `APP_KEY`, as credenciais criptografadas (WhatsApp) e as sessões ficam inválidas.
 
@@ -70,7 +71,7 @@ Abra `https://admin.seudominio.com.br`, entre e configure o 2FA. Depois, `https:
 - **Automático:** cada push na `main` roda os testes no GitHub Actions; passando, ele entra no servidor por SSH e roda `./scripts/deploy.sh`. Configure em *Settings → Secrets and variables → Actions*: `DEPLOY_HOST`, `DEPLOY_USER` (deploy), `DEPLOY_SSH_KEY` (chave privada cuja pública está em `~deploy/.ssh/authorized_keys`) e, se mudar a pasta, `DEPLOY_PATH`.
 - **Manual:** `cd /opt/saas-delivery && ./scripts/deploy.sh`.
 
-O deploy confere se a versão nova inicia, coloca o sistema em manutenção por alguns segundos, roda as migrations da plataforma e de todos os estabelecimentos, sobe os containers novos e confere `/saude`.
+O deploy confere se a versão nova inicia, coloca o sistema em manutenção (cerca de meio minuto fora do ar: prefira atualizar fora do horário de pico), roda as migrations da plataforma e de todos os estabelecimentos, sobe os containers novos e confere `/saude`.
 
 Se uma migration falhar (mesmo em um estabelecimento só), o deploy para com erro, o sistema sai da manutenção sozinho e a versão anterior continua no ar. A mensagem diz qual estabelecimento falhou; corrija e rode o deploy de novo (o que já passou não roda outra vez). Por isso, prefira migrations que a versão anterior também aceite: crie a coluna nova num deploy e apague a antiga no seguinte.
 

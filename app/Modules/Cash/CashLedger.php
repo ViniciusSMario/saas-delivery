@@ -8,6 +8,7 @@ use App\Modules\Cash\Events\CashSessionClosed;
 use App\Modules\Cash\Models\CashMovement;
 use App\Modules\Cash\Models\CashRegister;
 use App\Modules\Cash\Models\CashSession;
+use App\Modules\Orders\Enums\PaymentStatus;
 use App\Modules\Orders\Models\OrderPayment;
 use App\Modules\Orders\Models\PaymentMethod;
 use App\Support\Money;
@@ -173,7 +174,8 @@ class CashLedger
     {
         $session ??= $this->sessionForPayment($user);
 
-        if (! $session) {
+        // Pedido que saiu de graça (cupom de 100%) não tem o que lançar.
+        if (! $session || $payment->amount_cents->isZero()) {
             return;
         }
 
@@ -181,14 +183,53 @@ class CashLedger
         $payment->update(['cash_session_id' => $session->id]);
     }
 
-    /** Estorno de um pagamento já recebido, se o caixa onde entrou ainda está aberto. */
-    public function refundOrderPayment(OrderPayment $payment, ?User $user): void
+    /**
+     * Estorno de um pagamento já recebido. Se o caixa em que ele entrou já fechou, sai do que está
+     * aberto agora: é de lá que o dinheiro volta para o cliente.
+     *
+     * @param  bool  $mustRecord  sem caixa aberto, recusa em vez de seguir sem lançar
+     */
+    public function refundOrderPayment(OrderPayment $payment, ?User $user, bool $mustRecord = false): void
     {
-        $session = $payment->cash_session_id ? CashSession::find($payment->cash_session_id) : null;
-
-        if ($session?->isOpen()) {
+        if ($session = $this->sessionToCorrect($payment, $user, $mustRecord)) {
             $this->move($session, MovementType::Refund, $payment->method, $payment->amount_cents, $user, ['order_id' => $payment->order_id], 'Pedido cancelado');
         }
+    }
+
+    /** Troca a forma de um pagamento; o que já entrou no caixa sai de uma forma e entra na outra. */
+    public function changePaymentMethod(OrderPayment $payment, PaymentMethod $method, User $user): void
+    {
+        $session = $payment->status === PaymentStatus::Paid ? $this->sessionToCorrect($payment, $user, mustRecord: true) : null;
+
+        if ($session) {
+            $reason = "Forma de pagamento trocada: {$payment->method->name} → {$method->name}";
+            $this->move($session, MovementType::Refund, $payment->method, $payment->amount_cents, $user, ['order_id' => $payment->order_id], $reason);
+            $this->move($session, MovementType::Sale, $method, $payment->amount_cents, $user, ['order_id' => $payment->order_id], $reason);
+        }
+
+        $payment->update([
+            'payment_method_id' => $method->id,
+            'change_for_cents' => null,
+            'cash_session_id' => $session->id ?? $payment->cash_session_id,
+        ]);
+        $payment->setRelation('method', $method);
+    }
+
+    /** Caixa onde corrigir um pagamento: o mesmo em que ele entrou ou, se já fechou, o aberto agora. Null: nada a lançar. */
+    private function sessionToCorrect(OrderPayment $payment, ?User $user, bool $mustRecord): ?CashSession
+    {
+        if (! $payment->cash_session_id || $payment->amount_cents->isZero()) {
+            return null;
+        }
+
+        $original = CashSession::find($payment->cash_session_id);
+        $session = $original?->isOpen() ? $original : $this->sessionForPayment($user);
+
+        if (! $session && $mustRecord) {
+            throw ValidationException::withMessages(['cash' => 'O caixa em que este pagamento entrou já foi fechado. Abra um caixa para lançar a correção.']);
+        }
+
+        return $session;
     }
 
     public function cash(): PaymentMethod

@@ -50,7 +50,7 @@ class OrderAlarm extends Component
     {
         $this->onBoard = request()->routeIs('orders.board');
         $this->raised = request()->routeIs('tables.command');
-        $this->compact = $this->raised || request()->routeIs('orders.counter');
+        $this->compact = $this->raised || request()->routeIs('orders.counter', 'orders.show');
     }
 
     /** Aceitar = iniciar o preparo. Se outra pessoa aceitou antes, o cartão só atualiza. */

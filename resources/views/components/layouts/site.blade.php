@@ -8,7 +8,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#ee5729">
     <title>{{ $title }} · {{ config('app.name') }}</title>
-    <link rel="icon" href="/site/icone.svg" type="image/svg+xml">
+    @include('partials.favicon')
     <link rel="preload" href="{{ Vite::asset('resources/fonts/archivo.woff2') }}" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css', 'resources/css/site.css', 'resources/js/app.js'])
 </head>
@@ -31,6 +31,7 @@
     </main>
 
     <footer class="miolo rodape-pe">
+        <a href="{{ route('home') }}"><x-marca class="marca-logo" /></a>
         <p>© {{ now()->year }} {{ config('app.name') }}. Sistema para restaurantes, pizzarias e lanchonetes.</p>
         <nav aria-label="Rodapé">
             <a href="{{ route('legal.terms') }}">Termos de uso</a>

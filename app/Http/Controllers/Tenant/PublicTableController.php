@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Modules\Establishment\Models\Establishment;
 use App\Modules\Tables\Models\DiningTable;
+use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Tables\TableOrdering;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -43,6 +44,7 @@ class PublicTableController
                 PublicOrderController::cartLines($request),
                 is_string($request->input('name')) ? $request->input('name') : null,
                 is_string($request->input('notes')) ? $request->input('notes') : null,
+                PlaceOrder::requestKey($request->input('request_key')),
             );
         } catch (ValidationException $e) {
             return redirect($tableUrl.'/pedido')->withInput($request->except('cart'))->withErrors($e->errors());

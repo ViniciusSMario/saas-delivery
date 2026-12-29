@@ -90,8 +90,12 @@ class TableOrdering
      *
      * @param  list<array>  $lines
      */
-    public function place(DiningTable $table, array $lines, ?string $name, ?string $notes): Order
+    public function place(DiningTable $table, array $lines, ?string $name, ?string $notes, ?string $requestKey = null): Order
     {
+        if ($repeated = PlaceOrder::repeated(PlaceOrder::requestKey($requestKey))) {
+            return $repeated;
+        }
+
         ['ordering' => $ordering, 'reason' => $reason, 'command' => $command] = $this->state($table);
 
         if (! $ordering) {
@@ -114,6 +118,7 @@ class TableOrdering
             'customer' => ['name' => $command->displayName().($name !== '' ? ' · '.mb_substr($name, 0, 40) : '')],
             'notes' => $notes,
             'via_qr' => true,
+            'request_key' => $requestKey,
         ], OrderSource::Table);
 
         RateLimiter::hit($key, 600);

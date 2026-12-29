@@ -103,7 +103,8 @@ Route::middleware(['auth', AuthenticateSession::class, EnsureUserIsActive::class
     Route::get('/exportar-dados', \App\Livewire\Tenant\DataExports::class)->middleware('can:billing.manage')->name('data-exports');
     Route::get('/exportar-dados/{export}/baixar', \App\Http\Controllers\Tenant\DataExportDownloadController::class)->whereNumber('export')->middleware('can:billing.manage')->name('data-exports.download');
     Route::get('/dominio',\App\Livewire\Tenant\Domains::class)->middleware('can:establishment.manage')->name('domains');
-    Route::get('/whatsapp',\App\Livewire\Tenant\Messaging\Settings::class)->middleware('can:settings.manage')->name('whatsapp.settings');
+    Route::redirect('/whatsapp', '/avisos-ao-cliente');
+    Route::get('/avisos-ao-cliente', \App\Livewire\Tenant\Messaging\Settings::class)->middleware('can:settings.manage')->name('whatsapp.settings');
 
     Route::get('/impressao', \App\Livewire\Tenant\Printing\Station::class)->middleware('can:orders.view')->name('printing.station');
     Route::get('/impressoras', \App\Livewire\Tenant\Printing\Settings::class)->middleware('can:settings.manage')->name('printing.settings');

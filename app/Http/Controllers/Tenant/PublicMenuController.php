@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Modules\Delivery\DeliveryFees;
+use App\Modules\Establishment\AppIcon;
 use App\Modules\Establishment\Models\Establishment;
 use App\Modules\Establishment\Models\Setting;
 use App\Modules\Establishment\OpeningSchedule;
@@ -137,23 +138,27 @@ class PublicMenuController
     }
 
     /** Manifesto para "Adicionar à tela inicial": o cardápio abre como um app. */
-    public function manifest(Request $request): JsonResponse
+    public function manifest(Request $request, AppIcon $icon): JsonResponse
     {
         $establishment = Establishment::current();
         $base = $this->base($request, '/manifest.webmanifest');
         $name = $establishment->trade_name ?: tenant()->name;
+        $version = $icon->version();
 
         return response()->json([
             'name' => $name,
             'short_name' => mb_strimwidth($name, 0, 24, '…'),
             'start_url' => $base,
-            'scope' => $base.'/',
+            'scope' => $base, // sem barra no fim: precisa conter o start_url
             'display' => 'standalone',
             'background_color' => '#ffffff',
             'theme_color' => '#ffc72c',
-            'icons' => $establishment->logo_path
-                ? [['src' => $base.'/logo', 'sizes' => '512x512', 'purpose' => 'any']]
-                : [],
+            // Sem um ícone de 192 e um de 512, o Android não oferece a instalação.
+            'icons' => [
+                ['src' => "{$base}/app-icon/192.png?v={$version}", 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => "{$base}/app-icon/512.png?v={$version}", 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => "{$base}/app-icon/maskable.png?v={$version}", 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+            ],
         ], headers: ['Content-Type' => 'application/manifest+json']);
     }
 

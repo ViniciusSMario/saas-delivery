@@ -15,6 +15,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title ?? 'Início' }} · {{ tenant()->name }}</title>
+    @include('partials.favicon')
     <link rel="preload" href="{{ Vite::asset('resources/fonts/archivo-ui.woff2') }}" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css', 'resources/js/app.js', 'resources/js/alarm.js'])
     @include('partials.pwa-head')
@@ -67,7 +68,7 @@
         @include('partials.toasts-flash')
 
         @if (! $detail && ! request()->routeIs('profile') && \App\Modules\Push\StaffAlerts::receivesAlerts($user))
-            @include('partials.push-banner', ['what' => 'quando um pedido ficar pronto'])
+            @include('partials.push-banner', ['what' => \App\Modules\Push\StaffAlerts::summaryFor($user), 'auto' => true])
         @endif
 
         {{ $slot }}

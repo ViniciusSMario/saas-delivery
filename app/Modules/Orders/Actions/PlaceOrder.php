@@ -41,6 +41,9 @@ class PlaceOrder
 
     public const MAX_QUANTITY = 99;
 
+    /** Por quanto tempo o mesmo código de envio quer dizer "é o mesmo pedido". */
+    public const REPEAT_MINUTES = 60;
+
     public function __construct(
         private readonly CashLedger $ledger,
         private readonly DeliveryFees $fees,
@@ -59,10 +62,19 @@ class PlaceOrder
      *     discount?: Money|null,
      *     coupon?: string|null,
      *     notes?: string|null,
+     *     request_key?: string|null,
      * }  $input
+     * @return Order  o pedido novo ou, num envio repetido, o que já existia (wasRecentlyCreated = false)
      */
     public function handle(array $input, OrderSource $source, ?User $actor = null): Order
     {
+        // Antes das outras regras: o cupom de uso único, por exemplo, já foi gasto pelo primeiro envio.
+        $requestKey = self::requestKey($input['request_key'] ?? null);
+
+        if ($repeated = self::repeated($requestKey)) {
+            return $repeated;
+        }
+
         $online = $source === OrderSource::Online;
         $table = $source === OrderSource::Table;
         // Pedido do cliente pelo QR code da mesa: confere o cardápio como no pedido online.
@@ -134,8 +146,15 @@ class PlaceOrder
         $cashSession = $paidNow ? $this->ledger->requireSession($actor) : null;
 
         $order = DB::connection('tenant')->transaction(function () use (
-            $viaQr, $source, $fulfillment, $customer, $cpf, $address, $lines, $subtotal, $discount, $deliveryFee, $zone, $total, $method, $changeFor, $input, $actor, $paidNow, $cashSession, $coupon
+            $requestKey, $viaQr, $source, $fulfillment, $customer, $cpf, $address, $lines, $subtotal, $discount, $deliveryFee, $zone, $total, $method, $changeFor, $input, $actor, $paidNow, $cashSession, $coupon
         ) {
+            // Dois envios ao mesmo tempo (do mesmo pedido ou do mesmo cliente) passam um de cada vez.
+            $this->serialize($requestKey, $customer['phone']);
+
+            if ($repeated = self::repeated($requestKey)) {
+                return $repeated;
+            }
+
             // Cupom travado e conferido de novo: dois pedidos juntos não passam do limite de usos.
             if ($coupon) {
                 $locked = Coupon::query()->lockForUpdate()->find($coupon->id) ?? $this->fail('coupon', 'Cupom não encontrado. Confira o código.');
@@ -146,6 +165,7 @@ class PlaceOrder
 
             $order = Order::create([
                 'public_token' => Str::random(32),
+                'request_key' => $this->freeKey($requestKey),
                 'source' => $source,
                 'fulfillment' => $fulfillment,
                 'status' => OrderStatus::Received,
@@ -221,9 +241,40 @@ class PlaceOrder
             return $order->refresh();
         });
 
-        event(new OrderPlaced($order));
+        if ($order->wasRecentlyCreated) {
+            event(new OrderPlaced($order));
+        }
 
         return $order;
+    }
+
+    /** Código do envio que veio do navegador; fora do formato, é como se não viesse. */
+    public static function requestKey(mixed $key): ?string
+    {
+        return is_string($key) && preg_match('/^[a-f0-9]{32}$/', $key) ? $key : null;
+    }
+
+    /** Pedido que este mesmo envio já criou há pouco (a resposta se perdeu e o cliente enviou de novo). */
+    public static function repeated(?string $requestKey): ?Order
+    {
+        return $requestKey === null ? null : Order::where('request_key', $requestKey)
+            ->where('status', '!=', OrderStatus::Cancelled->value)
+            ->where('created_at', '>=', now()->subMinutes(self::REPEAT_MINUTES))
+            ->first();
+    }
+
+    /** O código já serviu a um pedido antigo ou cancelado: o novo fica sem código. */
+    private function freeKey(?string $requestKey): ?string
+    {
+        return $requestKey !== null && Order::where('request_key', $requestKey)->exists() ? null : $requestKey;
+    }
+
+    /** Travas até o fim da transação, sempre na mesma ordem (código e depois telefone). */
+    private function serialize(?string $requestKey, ?string $phone): void
+    {
+        foreach (array_filter([$requestKey ? "envio:{$requestKey}" : null, $phone ? "cliente:{$phone}" : null]) as $name) {
+            DB::connection('tenant')->select('select pg_advisory_xact_lock(hashtextextended(current_schema() || ?::text, 0))', [":{$name}"]);
+        }
     }
 
     private function assertAcceptingOnlineOrders(Fulfillment $fulfillment): void
@@ -265,7 +316,7 @@ class PlaceOrder
         }
 
         if ($required && ! $phone) {
-            $this->fail('customer.phone', 'Informe o telefone (WhatsApp) com DDD.');
+            $this->fail('customer.phone', 'Informe o telefone com DDD.');
         }
 
         if ($phone && ! Customer::isValidPhone($phone)) {

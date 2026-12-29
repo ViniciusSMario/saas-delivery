@@ -50,7 +50,7 @@ modo escuro (o sistema não tem).
 
 O cartão de aviso é o mesmo no painel e nos apps (`partials/alarm-header`): topo amarelo, uma linha por
 item e o botão que resolve. Cada tipo tem um toque próprio, para reconhecer sem olhar
-(`resources/js/alarm.js`). Nas telas de cobrança (comanda e PDV) ele encolhe para uma pílula no centro,
+(`resources/js/alarm.js`). Nas telas de cobrança (comanda, PDV e página do pedido) ele encolhe para uma pílula no centro,
 para nunca cobrir "Fechar conta" e "Finalizar pedido".
 
 ## Ao mudar uma tela

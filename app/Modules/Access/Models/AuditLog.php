@@ -55,6 +55,7 @@ class AuditLog extends TenantModel
             'combo.deleted' => 'Excluiu combo',
             'order.cancelled' => 'Cancelou pedido',
             'order.paid' => 'Marcou pedido como pago',
+            'order.payment_changed' => 'Trocou a forma de pagamento do pedido',
             'cash.opened' => 'Abriu o caixa',
             'cash.withdrawal' => 'Fez sangria',
             'cash.deposit' => 'Fez suprimento',

@@ -16,8 +16,8 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Throwable;
 
-/** WhatsApp: provedor, credenciais, quais avisos mandar e o texto de cada um. */
-#[Title('WhatsApp')]
+/** Avisos ao cliente: a notificação no celular (sempre ligada) e o WhatsApp, opcional. */
+#[Title('Avisos ao cliente')]
 class Settings extends Component
 {
     use Toasts;
@@ -25,6 +25,8 @@ class Settings extends Component
     public bool $enabled = false;
 
     public string $provider = 'manual';
+
+    public bool $onlyWithoutPush = true;
 
     public string $evolutionUrl = '';
 
@@ -55,6 +57,7 @@ class Settings extends Component
 
         $this->enabled = WhatsAppSettings::enabled();
         $this->provider = WhatsAppSettings::provider();
+        $this->onlyWithoutPush = WhatsAppSettings::onlyWithoutPush();
         $this->evolutionUrl = $c['evolution_url'] ?? '';
         $this->evolutionInstance = $c['evolution_instance'] ?? '';
         $this->cloudPhoneId = $c['cloud_phone_id'] ?? '';
@@ -118,12 +121,13 @@ class Settings extends Component
 
         Setting::write('whatsapp_enabled', $this->enabled);
         Setting::write('whatsapp_provider', $this->provider);
+        Setting::write('whatsapp_only_without_push', $this->onlyWithoutPush);
         Setting::write('whatsapp_events', array_map('boolval', $this->events));
         Setting::write('whatsapp_templates', array_map('trim', $this->templates));
 
         Audit::record('settings.updated', null, ['whatsapp' => $this->enabled ? WhatsAppSettings::PROVIDERS[$this->provider] : 'desligado']);
         $this->reset('evolutionKey', 'cloudToken');
-        $this->toast('WhatsApp salvo.');
+        $this->toast($this->enabled ? 'WhatsApp salvo.' : 'Salvo: WhatsApp desligado.');
     }
 
     public function sendTest(WhatsApp $whatsapp): void

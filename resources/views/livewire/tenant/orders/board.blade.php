@@ -156,6 +156,7 @@
                                     @if ($order->source->value === 'online')<span class="badge-gray">online</span>@endif
                                     @if ($order->via_qr)<span class="badge-gray"><x-icon name="qr" class="size-3.5" /> pelo celular</span>@endif
                                     <span class="truncate text-xs font-medium text-muted">{{ $order->customer_name }}</span>
+                                    @if ($getsPush = $order->customerGetsPush())<span class="badge-gray normal-case" title="O cliente recebe os avisos no celular"><x-icon name="bell" class="size-3.5" /> com avisos</span>@endif
                                     @if ($order->courier_id)<span class="badge-gray normal-case"><x-icon name="truck" class="size-3.5" /> {{ $order->courier?->name }}</span>@endif
                                     @if ($order->address_district && $order->fulfillment->value === 'delivery')<span class="text-xs text-muted">· {{ $order->address_district }}</span>@endif
                                 </p>
@@ -172,6 +173,12 @@
                                         </li>
                                     @endforeach
                                 </ul>
+                                {{-- Pronto para retirar e ninguém avisa o cliente sozinho: a equipe liga. --}}
+                                @if ($getsPush === false && ! $whatsappSends && $order->fulfillment === Fulfillment::Pickup && $order->status->value === 'ready')
+                                    <a href="tel:{{ $order->customer_phone }}" class="mt-3 flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-2 text-xs font-semibold text-ink hover:bg-surface">
+                                        <x-icon name="phone" class="size-3.5 shrink-0" /> <span>Sem avisos no celular. Ligar: {{ \App\Modules\Customers\Models\Customer::formatPhone($order->customer_phone) }}</span>
+                                    </a>
+                                @endif
                                 @if ($order->notes)
                                     <p class="mt-3 flex items-start gap-1.5 rounded-lg bg-primary-tint px-2.5 py-2 text-xs font-medium text-ink">
                                         <x-icon name="alert" class="size-3.5 shrink-0" /> {{ $order->notes }}

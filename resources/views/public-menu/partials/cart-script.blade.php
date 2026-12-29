@@ -43,6 +43,7 @@
             items: [],
             toast: '',
             pulse: false,
+            sending: null,
             init() {
                 this.items = read(this.key, []);
 
@@ -104,7 +105,23 @@
             },
             clear() {
                 this.items = [];
+                this.sending = null;
+                try { localStorage.removeItem('envio:' + this.key); } catch (e) {}
                 this.save();
+            },
+            // Código deste envio. Se a resposta se perder (internet caiu) e a pessoa enviar de novo, o
+            // servidor reconhece o código e mostra o pedido que já entrou. Some quando o carrinho é
+            // esvaziado ou o pedido é confirmado; depois de 30 minutos parado, começa outro.
+            requestKey() {
+                const saved = this.sending || read('envio:' + this.key, null);
+                if (saved && Date.now() - saved.at < 30 * 60 * 1000) {
+                    this.sending = saved;
+                } else {
+                    const bytes = crypto.getRandomValues(new Uint8Array(16));
+                    this.sending = { key: Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''), at: Date.now() };
+                }
+                write('envio:' + this.key, this.sending);
+                return this.sending.key;
             },
             lineTotal(item) {
                 return (item.unit + item.addons.reduce((sum, a) => sum + a.price, 0)) * item.quantity;

@@ -39,6 +39,8 @@ class SystemHealth
             $this->backups(),
             $this->databaseBackup(),
             $this->offsiteBackups(),
+            $this->billing(),
+            $this->push(),
             $this->webhooks(),
             $this->stuckTenants(),
             $this->disk(),
@@ -166,6 +168,42 @@ class SystemHealth
             'title' => 'Cópia dos backups fora do servidor',
             'status' => $pending ? self::WARNING : self::OK,
             'message' => $pending ? "{$pending} backup(s) dos últimos 7 dias ainda não foram copiados." : 'Backups copiados para o armazenamento externo.',
+        ];
+    }
+
+    /** Só em produção: sem gateway de verdade ninguém consegue pagar, e o teste grátis acaba em suspensão. */
+    private function billing(): ?array
+    {
+        if (! app()->isProduction()) {
+            return null;
+        }
+
+        $asaas = config('services.asaas');
+
+        [$status, $message] = match (true) {
+            config('platform.billing.driver') !== 'asaas' => [self::ERROR, 'Desligada (BILLING_DRIVER diferente de asaas): ninguém consegue assinar, e as contas são suspensas quando o teste grátis acaba.'],
+            blank($asaas['key']) => [self::ERROR, 'Falta a chave do Asaas (ASAAS_API_KEY): ninguém consegue assinar.'],
+            blank($asaas['webhook_token']) => [self::ERROR, 'Falta o ASAAS_WEBHOOK_TOKEN: os pagamentos não são confirmados.'],
+            str_contains((string) $asaas['url'], 'sandbox') => [self::ERROR, 'O Asaas está no ambiente de testes (ASAAS_URL com "sandbox"): nenhum dinheiro é cobrado.'],
+            default => [self::OK, 'Asaas em produção, com chave e token do webhook.'],
+        };
+
+        return ['key' => 'billing', 'title' => 'Cobrança das assinaturas', 'status' => $status, 'message' => $message];
+    }
+
+    private function push(): ?array
+    {
+        if (config('push.driver') === 'fake') {
+            return null;
+        }
+
+        $ready = filled(config('push.vapid.public_key')) && filled(config('push.vapid.private_key'));
+
+        return [
+            'key' => 'push',
+            'title' => 'Notificações no celular',
+            'status' => $ready ? self::OK : self::ERROR,
+            'message' => $ready ? 'Chaves configuradas.' : 'Faltam as chaves VAPID no .env (php artisan push:vapid): nem o cliente nem a equipe recebem avisos.',
         ];
     }
 

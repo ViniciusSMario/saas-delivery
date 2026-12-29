@@ -25,11 +25,6 @@
     text-wrap: balance;
 }
 
-.site .marca .size-5 {
-    width: 20px;
-    height: 20px;
-}
-
 /* ---------- Painel de tomate com o trilho; o papel pendurado atravessa a borda ---------- */
 .site .capa {
     --folga: clamp(150px, 20vw, 240px);
@@ -306,6 +301,21 @@
 .acesso .sobre {
     padding: 0 20px 8px;
     font: 700 15px / 1.4 var(--mono);
+}
+
+/* Equipe do sistema: a logo no lugar da linha de cima. Restaurante: assina embaixo da folha. */
+.acesso .marca-logo {
+    height: 44px;
+    margin: 0 auto 8px;
+}
+
+.acesso .assina {
+    padding: 24px 20px 0;
+}
+
+.acesso .assina .marca-logo {
+    height: 36px;
+    margin-bottom: 0;
 }
 
 .acesso .papel-saida {

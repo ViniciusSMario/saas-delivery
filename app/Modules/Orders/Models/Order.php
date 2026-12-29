@@ -8,6 +8,7 @@ use App\Modules\Orders\Enums\Fulfillment;
 use App\Modules\Orders\Enums\OrderSource;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Enums\PaymentStatus;
+use App\Modules\Push\Models\OrderPushSubscription;
 use App\Support\Casts\MoneyCast;
 use App\Tenancy\TenantModel;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,6 +18,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Order extends TenantModel
 {
+    /** Por quantos dias um pedido concluído ainda pode ser corrigido (cancelar, trocar a forma de pagamento). */
+    public const CORRECTION_DAYS = 7;
+
     protected $guarded = ['id', 'number'];
 
     protected function casts(): array
@@ -90,6 +94,25 @@ class Order extends TenantModel
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** Celulares do cliente inscritos para acompanhar este pedido (apagados quando ele termina). */
+    public function pushSubscriptions(): HasMany
+    {
+        return $this->hasMany(OrderPushSubscription::class);
+    }
+
+    /**
+     * O celular do cliente recebe os avisos deste pedido? null quando não se aplica: pedido
+     * terminado, de mesa ou de balcão, ou sem telefone para ligar.
+     */
+    public function customerGetsPush(): ?bool
+    {
+        if ($this->status->isFinal() || ! $this->customer_phone || ! in_array($this->fulfillment, [Fulfillment::Delivery, Fulfillment::Pickup], true)) {
+            return null;
+        }
+
+        return (bool) ($this->push_subscriptions_exists ?? $this->pushSubscriptions()->exists());
+    }
+
     /** Entregador que saiu com o pedido. */
     public function courier(): BelongsTo
     {
@@ -99,6 +122,14 @@ class Order extends TenantModel
     public function scopeOpen(Builder $query): void
     {
         $query->whereIn('status', array_map(fn (OrderStatus $s) => $s->value, OrderStatus::active()));
+    }
+
+    /** Concluído há pouco e com pagamento próprio (o de mesa é pago na conta da comanda, já fechada). */
+    public function completedCanBeCorrected(): bool
+    {
+        return $this->status === OrderStatus::Completed
+            && $this->command_id === null
+            && (bool) $this->completed_at?->greaterThan(now()->subDays(self::CORRECTION_DAYS));
     }
 
     public function isPaid(): bool

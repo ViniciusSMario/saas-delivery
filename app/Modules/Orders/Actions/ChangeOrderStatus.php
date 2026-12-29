@@ -60,15 +60,7 @@ class ChangeOrderStatus
             }
 
             if ($to === OrderStatus::Cancelled) {
-                $locked->cancelled_at = now();
-                $locked->cancel_reason = mb_substr($reason, 0, 255);
-
-                foreach ($locked->payments()->where('status', PaymentStatus::Paid)->get() as $payment) {
-                    $this->ledger->refundOrderPayment($payment, $actor);
-                    $payment->update(['status' => PaymentStatus::Refunded]);
-                }
-
-                Audit::record('order.cancelled', $locked, ['numero' => $locked->number, 'motivo' => $reason], $actor);
+                $this->cancelled($locked, $reason, $actor);
             }
 
             $locked->save();
@@ -80,6 +72,57 @@ class ChangeOrderStatus
         event(new OrderStatusChanged($order));
 
         return $order;
+    }
+
+    /**
+     * Cancela um pedido já concluído: devolve o pagamento pelo caixa e tira a venda dos relatórios.
+     * Fica fora do handle() de propósito: quem cancela por uma tela desatualizada, sem saber que o
+     * pedido acabou de ser concluído, continua sendo barrado.
+     */
+    public function cancelCompleted(Order $order, User $actor, string $reason): Order
+    {
+        $reason = trim($reason);
+
+        if ($reason === '') {
+            throw ValidationException::withMessages(['reason' => 'Informe o motivo do cancelamento.']);
+        }
+
+        DB::connection('tenant')->transaction(function () use ($order, $actor, $reason) {
+            $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $from = $locked->status;
+
+            if (! $locked->completedCanBeCorrected()) {
+                throw ValidationException::withMessages(['status' => match (true) {
+                    $from !== OrderStatus::Completed => "O pedido #{$locked->number} está \"{$from->label()}\". Atualize a página.",
+                    $locked->command_id !== null => 'Pedido de mesa: a conta da comanda já foi fechada e não dá para cancelar por aqui.',
+                    default => 'Só dá para cancelar até '.Order::CORRECTION_DAYS.' dias depois de concluído.',
+                }]);
+            }
+
+            $locked->status = OrderStatus::Cancelled;
+            $this->cancelled($locked, $reason, $actor, afterCompletion: true);
+            $locked->save();
+            $locked->history()->create(['from_status' => $from, 'to_status' => OrderStatus::Cancelled, 'user_id' => $actor->id, 'note' => $reason]);
+
+            $order->setRawAttributes($locked->getAttributes(), true);
+        });
+
+        event(new OrderStatusChanged($order, OrderStatus::Completed));
+
+        return $order;
+    }
+
+    private function cancelled(Order $order, string $reason, ?User $actor, bool $afterCompletion = false): void
+    {
+        $order->cancelled_at = now();
+        $order->cancel_reason = mb_substr($reason, 0, 255);
+
+        foreach ($order->payments()->where('status', PaymentStatus::Paid)->with('method')->get() as $payment) {
+            $this->ledger->refundOrderPayment($payment, $actor, mustRecord: $afterCompletion);
+            $payment->update(['status' => PaymentStatus::Refunded]);
+        }
+
+        Audit::record('order.cancelled', $order, ['numero' => $order->number, 'motivo' => $reason] + ($afterCompletion ? ['ja_concluido' => 'sim'] : []), $actor);
     }
 
     public function markPaid(Order $order, ?User $actor = null): void

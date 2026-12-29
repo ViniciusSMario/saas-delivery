@@ -15,7 +15,7 @@ use Livewire\Component;
  * Primeira etapa: e-mail e senha. O login só se completa depois do código 2FA
  * (TwoFactor); até lá o usuário fica apenas "pendente" na sessão.
  */
-#[Layout('components.layouts.guest', ['brand' => 'Admin da plataforma', 'eyebrow' => 'Equipe do SaaS'])]
+#[Layout('components.layouts.guest', ['brand' => 'Admin da plataforma'])]
 #[Title('Entrar')]
 class Login extends Component
 {

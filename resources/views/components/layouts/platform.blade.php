@@ -9,6 +9,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title ?? 'Admin' }} · {{ config('app.name') }} Admin</title>
+    @include('partials.favicon')
     <link rel="preload" href="{{ Vite::asset('resources/fonts/archivo-ui.woff2') }}" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
@@ -16,10 +17,7 @@
     <header class="sticky top-0 z-20 border-b border-white/10 bg-ink text-white print:hidden">
         <div class="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-6 lg:px-8">
             <a href="{{ route('platform.dashboard') }}" wire:navigate class="flex shrink-0 items-center gap-3">
-                <span class="flex size-9 items-center justify-center rounded-full bg-primary text-on-primary">
-                    <x-icon name="building" class="size-5" />
-                </span>
-                <span class="hidden font-semibold sm:inline">{{ config('app.name') }}</span>
+                <x-marca negativo class="h-9 w-auto" />
                 <span class="badge bg-white/10 text-primary">Admin</span>
             </a>
 

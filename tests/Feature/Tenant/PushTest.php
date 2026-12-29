@@ -21,10 +21,16 @@ use App\Modules\Push\StaffAlerts;
 use App\Modules\Push\Transports\FakePushTransport;
 use App\Modules\Push\Transports\WebPushTransport;
 use App\Modules\Tables\Actions\ManageCommand;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\Response;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Minishlink\WebPush\VAPID;
 
 beforeEach(fn () => FakePushTransport::reset());
 
@@ -177,7 +183,7 @@ it('celular que desinstalou o app sai da lista; aviso que falha não atrapalha o
     // Serviço de push fora do ar: o pedido fica pronto do mesmo jeito.
     app()->instance(PushTransport::class, new class implements PushTransport
     {
-        public function send(Collection $subscriptions, array $payload): array
+        public function send(Collection $subscriptions, array $payload, ?int $ttl = null): array
         {
             throw new RuntimeException('serviço de push fora do ar');
         }
@@ -209,6 +215,40 @@ it('garçom e entregador ativam e testam pela tela; quem não atende pedidos só
     $this->flushSession();
     $this->actingAs($estoquista)->get(tenantUrl($tenant, '/minha-conta'))->assertOk()
         ->assertSee('App no celular')->assertDontSee('Ativar notificações');
+});
+
+it('garçom e entregador são convidados a instalar o app e ligar os avisos, com o passo a passo', function () {
+    $tenant = provisionTenant('push');
+    $garcom = createTenantUser($tenant, ['garcom']);
+    $entregador = createTenantUser($tenant, ['entregador']);
+    $dono = createTenantUser($tenant);
+    skipOnboarding($tenant);
+
+    // Modo app: a folha abre sozinha na primeira vez e diz do que cada um é avisado.
+    $this->actingAs($garcom)->get(tenantUrl($tenant, '/mesas'))->assertOk()
+        ->assertSee('autoOpen: true', false)
+        ->assertSee('Prepare este celular')
+        ->assertSee('quando um prato da mesa ficar pronto')
+        ->assertDontSee('quando uma entrega ficar pronta')
+        ->assertSee('Adicionar à Tela de Início') // iPhone
+        ->assertSee('Instalar app') // Android
+        ->assertSee('Abrir no navegador'); // link aberto por dentro de outro aplicativo
+
+    $this->flushSession();
+    $this->actingAs($entregador)->get(tenantUrl($tenant, '/entregas'))->assertOk()
+        ->assertSee('autoOpen: true', false)
+        ->assertSee('quando uma entrega ficar pronta ou for mandada para você')
+        ->assertDontSee('quando um prato da mesa ficar pronto');
+
+    // Suporte usando a conta: o aparelho não é do entregador, então a folha não abre sozinha.
+    $this->withSession(['support_access' => ['id' => 1, 'email' => 'equipe@saas.test', 'user' => $entregador->name]])
+        ->get(tenantUrl($tenant, '/entregas'))->assertOk()->assertSee('autoOpen: false', false);
+
+    // Painel: só o aviso no topo, sem abrir por cima do trabalho.
+    $this->flushSession();
+    $this->actingAs($dono)->get(tenantUrl($tenant, '/pedidos'))->assertOk()
+        ->assertSee('autoOpen: false', false)
+        ->assertSee('quando chegar um pedido pelo cardápio online');
 });
 
 /** Pedido do cardápio online (entrega no Centro, cliente Rita). */
@@ -355,4 +395,34 @@ it('manda à Apple um assunto que ela aceita, igual para o mesmo pedido', functi
     }
 
     expect(WebPushTransport::topic('pedido-1'))->not->toBe(WebPushTransport::topic('pedido-2'));
+});
+
+it('tenta de novo quando o serviço de push falha por um instante e tira da lista quem não existe mais', function () {
+    Sleep::fake();
+    $keys = VAPID::createVapidKeys();
+    config(['push.vapid' => ['subject' => 'mailto:contato@restaurante.com.br', 'public_key' => $keys['publicKey'], 'private_key' => $keys['privateKey']]]);
+    $requests = [];
+    $handler = HandlerStack::create(function ($request) use (&$requests) {
+        $path = $request->getUri()->getPath();
+        $requests[] = [$path, $request->getHeaderLine('TTL')];
+        $first = count(array_filter($requests, fn ($r) => $r[0] === $path)) === 1;
+
+        return Create::promiseFor(new Response(match (true) {
+            $path === '/instavel' && $first => 503,
+            $path === '/sumiu' => 410,
+            $path === '/recusado' => 403,
+            default => 201,
+        }));
+    });
+    $phones = collect(['ok', 'instavel', 'sumiu', 'recusado'])->map(fn ($name) => (new PushSubscription)->forceFill([
+        'endpoint' => "https://push.example.com/{$name}", 'public_key' => VAPID::createVapidKeys()['publicKey'],
+        'auth_token' => rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='), 'content_encoding' => 'aes128gcm',
+    ]));
+
+    // Coleção do Eloquent, como a que o job manda.
+    $expired = (new WebPushTransport(['handler' => $handler]))->send($phones->pipeInto(EloquentCollection::class), ['title' => 'Pronto', 'body' => '', 'url' => '/', 'tag' => 'acompanhar-1'], 3600);
+
+    expect($expired)->toBe(['https://push.example.com/sumiu'])
+        ->and(array_count_values(array_column($requests, 0)))->toBe(['/ok' => 1, '/instavel' => 2, '/sumiu' => 1, '/recusado' => 1])
+        ->and(array_unique(array_column($requests, 1)))->toBe(['3600']);
 });

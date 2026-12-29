@@ -17,10 +17,7 @@
 @endphp
 <x-layouts.public :title="'Cardápio · '.$name">
     <x-slot:head>
-        <link rel="manifest" href="{{ $base }}/manifest.webmanifest">
-        @if ($establishment->logo_path)
-            <link rel="apple-touch-icon" href="{{ $base }}/logo">
-        @endif
+        @include('public-menu.partials.app-head')
     </x-slot:head>
 
     <div x-data="menuApp()" class="pb-40">
@@ -104,6 +101,11 @@
                             <p class="mt-3 border-t border-line pt-3 text-sm text-muted">{{ $welcome }}</p>
                         @endif
                     </div>
+
+                    {{-- Na mesa o garçom está ali: sem convite. --}}
+                    @if (! $table && $ordering)
+                        @include('public-menu.partials.app-invite')
+                    @endif
 
                     {{-- Cupons divulgados: "Usar" guarda o código, que o checkout já aplica. --}}
                     @if (! $table && $ordering && $coupons->isNotEmpty())
@@ -345,7 +347,7 @@
                     </section>
                 @endforeach
 
-                <p class="pt-2 pb-4 text-center text-xs text-muted">Cardápio digital · {{ config('app.name') }}</p>
+                <p class="flex items-center justify-center gap-2 pt-2 pb-4 text-xs text-muted">Cardápio digital <x-marca class="h-6 w-auto" /></p>
             </main>
         </div>
 
@@ -534,6 +536,25 @@
                 </section>
             @endif
 
+            @unless ($table)
+                <section class="card" x-show="$store.device.platform !== 'desktop'">
+                    <div class="card-header"><h2 class="section-title flex items-center gap-2"><x-icon name="download" class="size-5 text-ink" /> No seu celular</h2></div>
+                    <div class="divide-y divide-line text-sm">
+                        <div class="flex items-center gap-3 px-5 py-4">
+                            <p class="min-w-0 flex-1"><span class="block font-semibold">Cardápio na tela do celular</span> <span class="text-muted" x-text="$store.device.installed ? 'Instalado neste aparelho.' : 'Abre direto pelo ícone, sem procurar o link.'"></span></p>
+                            <button type="button" x-show="! $store.device.installed" @click="$store.device.install()" class="btn-secondary btn-sm shrink-0" x-text="$store.device.canInstall ? 'Instalar' : 'Como fazer'">Como fazer</button>
+                        </div>
+                        <div class="flex items-center gap-3 px-5 py-4" x-show="! $store.device.needsBrowser">
+                            <p class="min-w-0 flex-1"><span class="block font-semibold">Avisos do pedido</span>
+                                <span class="text-muted" x-text="$store.device.alertsOn ? 'Ligados: o celular avisa a cada etapa dos próximos pedidos.' : ($store.device.needsHomeScreen ? 'No iPhone, primeiro coloque o cardápio na Tela de Início.' : ($store.device.canEnable ? 'O celular avisa a cada etapa do pedido.' : ($store.device.permission === 'denied' ? 'Bloqueados. Libere as notificações deste site nas configurações do celular.' : 'Este navegador não recebe avisos. Use o Chrome.')))"></span>
+                                <span x-show="$store.device.error" x-text="$store.device.error" class="mt-1 block font-medium text-accent-deep"></span></p>
+                            <button type="button" x-show="$store.device.canEnable" @click="$store.device.enableAlerts()" :disabled="$store.device.busy" class="btn-secondary btn-sm shrink-0">Ligar</button>
+                            <button type="button" x-show="$store.device.alertsOn" @click="$store.device.alertsChanged(false)" class="btn-ghost btn-sm shrink-0 text-muted">Desligar</button>
+                        </div>
+                    </div>
+                </section>
+            @endunless
+
             @if ($establishment->legal_name || $establishment->document)
                 <p class="text-center text-xs text-muted">{{ collect([$establishment->legal_name, $establishment->document])->filter()->implode(' · ') }}</p>
             @endif
@@ -565,6 +586,10 @@
             <x-icon name="check" class="size-4 text-white" />
             <span x-text="$store.cart.toast"></span>
         </div>
+
+        @unless ($table)
+            @include('public-menu.partials.app-guide')
+        @endunless
 
         {{-- Folha de detalhe do produto --}}
         <div x-data="picker()" @open-product.window="show($event.detail)" @popstate.window="open && hide()">

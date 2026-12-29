@@ -13,6 +13,10 @@ class AlertCustomer
 
     public function handle(OrderStatusChanged $event): void
     {
+        if ($event->isCorrection()) {
+            return;
+        }
+
         // Aviso que falha nunca atrapalha o pedido.
         try {
             $this->alerts->statusChanged($event->order);

@@ -6,6 +6,7 @@ use App\Platform\Billing\AsaasGateway;
 use App\Platform\Billing\BillingGateway;
 use App\Platform\Billing\FakeGateway;
 use App\Platform\Billing\Portal;
+use App\Platform\Billing\UnavailableGateway;
 use App\Platform\Models\PlatformUser;
 use App\Tenancy\Contracts\SubscriptionPortal;
 use Illuminate\Support\Facades\Gate;
@@ -17,10 +18,11 @@ class PlatformServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Gateway de cobrança conforme config/platform.php (fake em desenvolvimento e testes).
+        // Gateway de cobrança conforme config/platform.php (fake só em desenvolvimento e testes:
+        // em produção ele deixaria o restaurante dar a própria fatura como paga).
         $this->app->singleton(BillingGateway::class, fn () => match (config('platform.billing.driver')) {
             'asaas' => new AsaasGateway,
-            default => new FakeGateway,
+            default => $this->app->isProduction() ? new UnavailableGateway : new FakeGateway,
         });
 
         $this->app->bind(SubscriptionPortal::class, Portal::class);

@@ -14,6 +14,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title ?? 'Início' }} · {{ tenant()->name }}</title>
+    @include('partials.favicon')
     <link rel="preload" href="{{ Vite::asset('resources/fonts/archivo-ui.woff2') }}" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @include('partials.pwa-head')
@@ -83,12 +84,15 @@
                         <span class="block truncate text-xs text-muted">{{ $user->roles->pluck('name')->implode(', ') }}</span>
                     </span>
                 </a>
-                <form method="POST" action="{{ route('logout') }}" class="mt-1">
-                    @csrf
-                    <button type="submit" class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold text-ink hover:bg-surface lg:py-2">
-                        <x-icon name="logout" class="size-[18px]" /> Sair
-                    </button>
-                </form>
+                <div class="mt-1 flex items-center gap-2">
+                    <form method="POST" action="{{ route('logout') }}" class="flex-1">
+                        @csrf
+                        <button type="submit" class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold text-ink hover:bg-surface lg:py-2">
+                            <x-icon name="logout" class="size-[18px]" /> Sair
+                        </button>
+                    </form>
+                    <x-marca class="mr-2 h-7 w-auto shrink-0" />
+                </div>
             </div>
         </aside>
 

@@ -48,6 +48,15 @@ Travas: sem vidro, sem brilho neon, sem ícone dentro de círculo, sem emoji, se
 | `--tinta` / `--tinta-2` | `#240f08` / `#5f4238` | texto |
 | `--noite` / `--claro` | `#1b0c07` / `#fff4ee` | cozinha e texto sobre ela |
 
+**Marca.** A logo é o nome Commy com a seta amarela em forma de sorriso. Use `<x-marca>`, nunca o nome digitado no lugar dela:
+
+- em cores (`#d9291c`, `#ffc42b`, `#181818`) só sobre branco ou quase branco: folha, painel, cardápio, e-mail;
+- `<x-marca negativo>` (letras e ponto brancos, seta amarela) sobre o tomate e o preto. O vermelho da logo some no tomate;
+- não estique, não incline, não mude as cores nem separe a seta. Altura mínima de 24px; abaixo disso, use o ícone;
+- os arquivos ficam em `public/marca/` (vetor da logo, ícone, PNG do e-mail) e em `public/favicon.ico`. O ícone é o C da logo com a seta; em 16px, só o C.
+
+O restaurante vem primeiro nas telas dele: no painel, na entrada e no cardápio a logo do sistema só assina, pequena, no fim. O app instalado no celular leva o ícone do restaurante.
+
 O branco do título sobre o tomate tem 3,3:1. É o mínimo para letra grande: não clareie o painel e não ponha texto pequeno branco ali.
 
 ## 4. Letra

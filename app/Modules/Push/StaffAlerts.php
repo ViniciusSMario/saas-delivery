@@ -51,6 +51,19 @@ class StaffAlerts
 
     public const WAITING_MINUTES_DEFAULT = 5;
 
+    /** Do que a pessoa é avisada, para completar "O celular avisa ...". */
+    public static function summaryFor(User $user): string
+    {
+        if (! $user->usesFieldMode()) {
+            return 'quando chegar um pedido pelo cardápio online';
+        }
+
+        return implode(' e ', array_filter([
+            $user->hasPermission(Permission::TablesManage) ? 'quando um prato da mesa ficar pronto' : null,
+            $user->hasPermission(Permission::DeliveriesOperate) ? 'quando uma entrega ficar pronta ou for mandada para você' : null,
+        ]));
+    }
+
     public static function receivesAlerts(User $user): bool
     {
         if ($user->usesFieldMode()) {

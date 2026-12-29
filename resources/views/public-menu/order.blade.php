@@ -27,7 +27,7 @@
 @endphp
 <x-layouts.public :title="'Pedido #'.$order->number.' · '.$establishment->trade_name">
     <x-slot:head>
-        <meta name="push-key" content="{{ config('push.vapid.public_key') }}">
+        @include('public-menu.partials.app-head', ['base' => $menuUrl])
         @vite('resources/js/order-push.js')
     </x-slot:head>
 
@@ -48,12 +48,32 @@
               label: @js($order->status->customerLabel($order->fulfillment)), total: @js($order->total_cents->format()),
               placed_at: @js($placedAt->format('d/m \à\s H:i')),
           })">
-        @if (request()->boolean('novo'))
+        @if (session('order_repeated'))
+            <div class="alert-warning">
+                <x-icon name="check" class="mt-0.5 size-4" />
+                <span>Este pedido já tinha chegado ao restaurante na primeira tentativa, então não criamos outro. Se você mudou algo antes de enviar de novo, fale com o restaurante.</span>
+            </div>
+        @elseif (request()->boolean('novo'))
             <div class="alert-success">
                 <x-icon name="check" class="mt-0.5 size-4" />
                 <span>Pedido enviado! Ele fica salvo na aba <strong>Pedidos</strong> deste aparelho.</span>
             </div>
         @endif
+
+        {{-- Convite para os avisos: em cima, porque é a hora em que o cliente quer saber do pedido --}}
+        @unless ($final)
+            <section class="card p-4" x-cloak x-show="ready && canInvite">
+                <div class="flex items-start gap-3">
+                    <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-tint text-ink"><x-icon name="bell" class="size-5" /></span>
+                    <p class="min-w-0 flex-1 text-sm">
+                        <span class="block text-base font-extrabold">Quer ser avisado?</span>
+                        <span class="text-muted">{{ $order->fulfillment === Fulfillment::Delivery ? 'O celular avisa quando o pedido for aceito, sair e chegar.' : 'O celular avisa quando o pedido for aceito e quando ficar pronto.' }}</span>
+                    </p>
+                </div>
+                <button type="button" @click="enable()" :disabled="busy" class="btn-primary mt-3 w-full"><x-icon name="bell" class="size-4" /> Receber avisos</button>
+                <p x-show="error" x-text="error" class="field-error mt-2"></p>
+            </section>
+        @endunless
 
         {{-- Situação --}}
         <section class="card overflow-hidden">
@@ -123,33 +143,40 @@
             @endunless
         </section>
 
-        {{-- Avisos no celular do cliente --}}
+        {{-- Avisos no celular do cliente: já ligados, iPhone fora da Tela de Início, sem suporte ou bloqueados --}}
         @unless ($final)
-            <section class="card p-4" x-cloak>
+            <section class="card p-4" x-cloak x-show="ready && ! canInvite">
                 <template x-if="subscribed">
                     <div class="flex items-center gap-3">
                         <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-success-tint text-success-ink"><x-icon name="bell" class="size-5" /></span>
-                        <p class="min-w-0 flex-1 text-sm"><span class="block font-semibold">Avisos ativados</span><span class="text-muted">Você recebe uma notificação a cada etapa.</span></p>
+                        <p class="min-w-0 flex-1 text-sm"><span class="block font-semibold">Avisos ligados</span><span class="text-muted">O celular avisa a cada etapa, neste e nos próximos pedidos.</span></p>
                         <button type="button" @click="disable()" :disabled="busy" class="btn-ghost btn-sm text-muted">Desligar</button>
                     </div>
                 </template>
-                <template x-if="! subscribed && pushSupported && permission !== 'denied'">
-                    <div class="flex items-center gap-3">
+                <template x-if="! subscribed && ! pushSupported && ($store.device.needsHomeScreen || $store.device.needsBrowser)">
+                    <div class="flex items-start gap-3">
                         <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-tint text-ink"><x-icon name="bell" class="size-5" /></span>
-                        <p class="min-w-0 flex-1 text-sm"><span class="block font-semibold">Quer ser avisado?</span><span class="text-muted">Mandamos uma notificação quando o pedido for aceito, sair e chegar.</span></p>
-                        <button type="button" @click="enable()" :disabled="busy" class="btn-primary btn-sm shrink-0">Avisar</button>
+                        <div class="min-w-0 flex-1 text-sm">
+                            <span class="block font-semibold" x-text="$store.device.needsBrowser ? 'Abra no navegador para ser avisado' : 'Quer que o iPhone avise nos próximos?'"></span>
+                            <span class="text-muted" x-text="$store.device.needsBrowser ? 'Ou deixe esta página aberta: ela se atualiza sozinha.' : 'Este pedido você acompanha aqui: a página se atualiza sozinha.'"></span>
+                            <button type="button" @click="$store.device.guide = true" class="btn-secondary btn-sm mt-2.5">Como fazer</button>
+                        </div>
                     </div>
                 </template>
-                <template x-if="! subscribed && ! pushSupported && needsInstall">
-                    <p class="flex items-start gap-2 text-sm text-muted"><x-icon name="info" class="mt-0.5 size-4 shrink-0 text-ink" /> No iPhone, para receber avisos: toque em Compartilhar e em <strong>Adicionar à Tela de Início</strong>, abra o cardápio por lá e volte a este pedido.</p>
-                </template>
-                <template x-if="! subscribed && ! pushSupported && ! needsInstall">
+                <template x-if="! subscribed && ! pushSupported && ! $store.device.needsHomeScreen && ! $store.device.needsBrowser">
                     <p class="flex items-start gap-2 text-sm text-muted"><x-icon name="info" class="mt-0.5 size-4 shrink-0 text-ink" /> Deixe esta página aberta: ela se atualiza sozinha a cada etapa.</p>
+                </template>
+                {{-- Já avisa; falta o ícone na tela (Android). --}}
+                <template x-if="subscribed && $store.device.canInstall && ! $store.device.installed">
+                    <div class="mt-4 flex items-center gap-3 border-t border-line pt-4">
+                        <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-tint text-ink"><x-icon name="download" class="size-5" /></span>
+                        <p class="min-w-0 flex-1 text-sm"><span class="block font-semibold">Cardápio na tela do celular</span><span class="text-muted">No próximo pedido, abra direto pelo ícone.</span></p>
+                        <button type="button" @click="$store.device.install()" class="btn-secondary btn-sm shrink-0">Instalar</button>
+                    </div>
                 </template>
                 <template x-if="! subscribed && pushSupported && permission === 'denied'">
                     <p class="flex items-start gap-2 text-sm text-muted"><x-icon name="info" class="mt-0.5 size-4 shrink-0 text-ink" /> As notificações estão bloqueadas neste navegador. A página continua se atualizando sozinha.</p>
                 </template>
-                <p x-show="error" x-text="error" class="field-error mt-2"></p>
             </section>
         @endunless
 
@@ -360,12 +387,15 @@
         <span x-text="$store.cart.toast"></span>
     </div>
 
+    @include('public-menu.partials.app-guide')
+
     @include('public-menu.partials.bottom-nav', ['menuUrl' => $menuUrl, 'current' => 'pedidos'])
 
     @if (request()->boolean('novo'))
         <script>
             try {
                 localStorage.removeItem('cart:{{ tenant()->getKey() }}');
+                localStorage.removeItem('envio:cart:{{ tenant()->getKey() }}');
                 localStorage.removeItem('cupom:{{ tenant()->getKey() }}');
             } catch (e) {}
         </script>

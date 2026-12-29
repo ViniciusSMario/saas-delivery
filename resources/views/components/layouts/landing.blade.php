@@ -11,6 +11,7 @@
         'operatingSystem' => 'Web',
         'inLanguage' => 'pt-BR',
         'url' => route('home'),
+        'image' => url('/marca/icone-512.png'),
         'description' => $description,
         'offers' => $plans->map(fn ($plan) => [
             '@type' => 'Offer',
@@ -29,7 +30,7 @@
     <meta name="theme-color" content="#ee5729">
     <title>{{ $title }} | {{ config('app.name') }}</title>
     <meta name="description" content="{{ $description }}">
-    <link rel="icon" href="/site/icone.svg" type="image/svg+xml">
+    @include('partials.favicon')
     <link rel="canonical" href="{{ route('home') }}">
     <meta property="og:type" content="website">
     <meta property="og:locale" content="pt_BR">

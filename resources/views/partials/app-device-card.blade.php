@@ -3,12 +3,6 @@
     $user = auth()->user();
     $receives = \App\Modules\Push\StaffAlerts::receivesAlerts($user);
     $choices = \App\Modules\Push\StaffAlerts::choicesFor($user);
-    $alerts = $user->usesFieldMode()
-        ? array_filter([
-            $user->can('tables.manage') ? 'quando um prato da mesa ficar pronto' : null,
-            $user->can('deliveries.operate') ? 'quando uma entrega ficar pronta ou for mandada para você' : null,
-        ])
-        : ['quando chegar um pedido pelo cardápio online'];
 @endphp
 <section class="card card-body space-y-4" x-data="appDevice" x-cloak>
     <div>
@@ -24,19 +18,10 @@
         <template x-if="! installed && canInstall">
             <button type="button" @click="install()" class="btn-primary btn-xl sm:w-auto"><x-icon name="download" class="size-5" /> Instalar app</button>
         </template>
-        <template x-if="! installed && ! canInstall && isIos">
-            <div class="space-y-2 text-sm">
-                <p class="font-semibold">Para instalar no iPhone (pelo Safari):</p>
-                <ol class="space-y-2">
-                    <li class="flex items-center gap-3"><span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-bold text-white">1</span> <span>Toque em <strong>Compartilhar</strong> <x-icon name="share" class="inline size-4 align-text-bottom" /> na barra do Safari.</span></li>
-                    <li class="flex items-center gap-3"><span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-bold text-white">2</span> <span>Escolha <strong>Adicionar à Tela de Início</strong>.</span></li>
-                    <li class="flex items-center gap-3"><span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-bold text-white">3</span> <span>Abra pelo ícone novo e entre com seu e-mail e senha.</span></li>
-                </ol>
-            </div>
-        </template>
-        <template x-if="! installed && ! canInstall && ! isIos">
-            <p class="text-sm text-muted">No Android, abra este endereço no <strong>Chrome</strong> e toque em <strong>Instalar app</strong> (ou "Adicionar à tela inicial") no menu <strong>⋮</strong>. No computador, use o ícone de instalar na barra de endereço.</p>
-        </template>
+        <div x-show="! installed && ! canInstall">
+            <p class="mb-3 text-sm font-semibold" x-show="platform !== 'desktop'" x-text="platform === 'ios' ? 'Para instalar no iPhone:' : (platform === 'inapp' ? 'Primeiro, abra no navegador:' : 'Para instalar no Android:')"></p>
+            @include('partials.install-steps', ['platform' => 'platform', 'after' => 'Abra pelo ícone novo e entre com seu e-mail e senha.'])
+        </div>
     </div>
 
     @if ($receives)
@@ -44,7 +29,7 @@
         <div class="space-y-3 rounded-2xl border border-line p-4">
             <div>
                 <p class="flex items-center gap-2 font-semibold"><x-icon name="bell" class="size-5 text-ink" /> Notificações</p>
-                <p class="mt-1 text-sm text-muted">Avisa no celular {{ implode(' e ', $alerts) }}, mesmo com a tela bloqueada.</p>
+                <p class="mt-1 text-sm text-muted">Avisa no celular {{ \App\Modules\Push\StaffAlerts::summaryFor($user) }}, mesmo com a tela bloqueada.</p>
             </div>
 
             <template x-if="needsInstallForPush">

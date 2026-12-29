@@ -249,9 +249,21 @@ it('aceita o pedido pelo site nos dois formatos de endereço e mostra o acompanh
 
 it('oferece o manifesto para instalar o cardápio como app', function () {
     foreach ([tenantUrl($this->a, '/cardapio'), 'http://localhost/cardapio/teste1'] as $base) {
-        $this->get($base.'/manifest.webmanifest')
+        $manifest = $this->get($base.'/manifest.webmanifest')
             ->assertOk()
             ->assertJson(['start_url' => $base, 'display' => 'standalone']);
+
+        // O navegador só instala se o endereço inicial estiver dentro do escopo e houver ícones de 192 e 512.
+        expect($manifest->json('start_url'))->toStartWith($manifest->json('scope'))
+            ->and(collect($manifest->json('icons'))->map(fn ($icon) => $icon['sizes'].' '.$icon['purpose'])->all())
+            ->toBe(['192x192 any', '512x512 any', '512x512 maskable']);
+
+        foreach ($manifest->json('icons') as $icon) {
+            expect($icon['src'])->toStartWith($base.'/app-icon/');
+            $png = $this->get($icon['src'])->assertOk()->assertHeader('Content-Type', 'image/png')->getContent();
+            expect(getimagesizefromstring($png)[0].'x'.getimagesizefromstring($png)[1])->toBe($icon['sizes']);
+        }
+        $this->get($base.'/app-icon/999.png')->assertNotFound();
     }
 });
 

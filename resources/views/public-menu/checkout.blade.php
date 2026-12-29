@@ -9,6 +9,10 @@
         $option = 'flex cursor-pointer items-center gap-3 rounded-xl border-[1.5px] p-3.5 transition duration-150 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink';
     @endphp
 
+    <x-slot:head>
+        @include('public-menu.partials.app-head', ['base' => $menuUrl])
+    </x-slot:head>
+
     {{-- Barra superior do app --}}
     <header class="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-white px-2 py-2">
         <a href="{{ $menuUrl }}" class="btn-icon btn-ghost" aria-label="Voltar ao cardápio">
@@ -31,7 +35,7 @@
               baseFee: {{ $deliveryFee->cents }},
               // Taxa por bairro: {bairro: {fee, min}}; vazio = taxa única.
               zones: @js($zones->mapWithKeys(fn ($z) => [$z->name => ['fee' => $z->fee_cents->cents, 'min' => $z->min_order_cents?->cents]])),
-              district: @js(old('address.district', '')),
+              district: @js(old('address.district') ?? ''),
               baseMinimum: {{ $minOrder->cents }},
               sending: false,
               profileKey: 'cliente:{{ tenant()->getKey() }}',
@@ -41,7 +45,7 @@
               get deliveryFee() { return this.fulfillment === 'delivery' ? this.fee : 0 },
               get fullTotal() { return this.$store.cart.subtotal - this.discount + this.deliveryFee },
               // Cupom: o servidor diz se vale e devolve a regra; o desconto é recalculado aqui a cada mudança.
-              couponCode: @js(old('coupon', '')),
+              couponCode: @js(old('coupon') ?? ''),
               coupon: null,
               couponError: '',
               couponBusy: false,
@@ -205,9 +209,10 @@
         </section>
 
         <form method="POST" action="{{ $base }}" class="space-y-4" x-show="$store.cart.count > 0"
-              @submit="$refs.cart.value = $store.cart.payload(); saveProfile($el); sending = true">
+              @submit="$refs.cart.value = $store.cart.payload(); $refs.requestKey.value = $store.cart.requestKey(); saveProfile($el); sending = true">
             @csrf
             <input type="hidden" name="cart" x-ref="cart">
+            <input type="hidden" name="request_key" x-ref="requestKey">
 
             <section class="card card-body space-y-4">
                 <h2 class="section-title flex items-center gap-2"><x-icon name="user" class="size-5 text-ink" /> Seus dados</h2>
@@ -217,7 +222,7 @@
                         <input id="name" name="name" type="text" class="input h-11" value="{{ old('name') }}" autocomplete="name" required maxlength="120">
                     </div>
                     <div>
-                        <label for="phone" class="label">Telefone (WhatsApp)</label>
+                        <label for="phone" class="label">Telefone</label>
                         <input id="phone" name="phone" type="tel" data-mask="phone" class="input h-11" value="{{ old('phone') }}" autocomplete="tel" placeholder="(11) 98888-7777" required>
                     </div>
                     @if ($asksCpf)

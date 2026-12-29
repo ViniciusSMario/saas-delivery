@@ -6,6 +6,7 @@ use App\Modules\Access\Models\User;
 use App\Modules\Access\Permission;
 use App\Modules\Delivery\Actions\Deliveries;
 use App\Modules\Establishment\Models\Establishment;
+use App\Modules\Messaging\WhatsAppSettings;
 use App\Modules\Orders\Enums\Fulfillment;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
@@ -75,7 +76,7 @@ class Board extends Component
 
     private function base()
     {
-        return Order::query()->where('fulfillment', Fulfillment::Delivery->value)->with(['courier', 'payments.method', 'items']);
+        return Order::query()->where('fulfillment', Fulfillment::Delivery->value)->with(['courier', 'payments.method', 'items'])->withExists('pushSubscriptions');
     }
 
     private function mineQuery()
@@ -126,6 +127,7 @@ class Board extends Component
         return view('livewire.tenant.delivery.board', [
             'manager' => $manager,
             'city' => $city,
+            'whatsapp' => WhatsAppSettings::enabled(),
             'ready' => $this->base()->where('status', OrderStatus::Ready->value)->oldest()->get(),
             'preparing' => $this->base()->whereIn('status', [OrderStatus::Received->value, OrderStatus::Preparing->value])->oldest()->get(),
             'mine' => $mine,

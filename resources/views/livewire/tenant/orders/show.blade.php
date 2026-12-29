@@ -15,7 +15,7 @@
         <div class="flex flex-wrap gap-2">
             <button type="button" onclick="window.print()" class="btn-secondary"><x-icon name="printer" class="size-4" /> Imprimir</button>
             <button type="button" wire:click="reprint" class="btn-secondary"><x-icon name="flame" class="size-4" /> Reimprimir nos setores</button>
-            @if ($waLink = \App\Modules\Messaging\OrderMessages::link($order))
+            @if ($whatsapp && $waLink = \App\Modules\Messaging\OrderMessages::link($order))
                 <a href="{{ $waLink }}" target="_blank" rel="noopener" class="btn-secondary text-success-ink"><x-icon name="phone" class="size-4" /> Avisar no WhatsApp</a>
             @endif
             @if (\App\Modules\Fiscal\FiscalFeature::enabled() && ! $order->command_id && $order->status !== OrderStatus::Cancelled && auth()->user()->can('fiscal.manage'))
@@ -30,9 +30,9 @@
                 @endif
             @endcan
             @can('orders.cancel')
-                @unless ($order->status->isFinal())
-                    <button type="button" wire:click="$set('cancelling', true)" class="btn-secondary text-accent-deep">Cancelar pedido</button>
-                @endunless
+                @if ($canCancel)
+                    <button type="button" wire:click="startCancelling" class="btn-secondary text-accent-deep">Cancelar pedido</button>
+                @endif
             @endcan
         </div>
     </div>
@@ -41,12 +41,15 @@
 
     @if ($cancelling)
         <form wire:submit="cancel" class="card card-body flex flex-wrap items-end gap-3 print:hidden">
+            @if ($cancellingCompleted)
+                <p class="basis-full text-sm text-ink">Este pedido já foi concluído. Ao cancelar, o valor recebido sai do caixa aberto como estorno e a venda deixa de contar nos relatórios. O cliente não recebe aviso.</p>
+            @endif
             <div class="min-w-64 flex-1">
                 <label for="reason" class="label">Motivo do cancelamento</label>
                 <input wire:model="cancelReason" id="reason" type="text" class="input" maxlength="255">
                 @error('cancelReason') <p class="field-error">{{ $message }}</p> @enderror
             </div>
-            <button type="button" wire:click="$set('cancelling', false)" class="btn-secondary">Voltar</button>
+            <button type="button" wire:click="stopCancelling" class="btn-secondary">Voltar</button>
             <button type="submit" class="btn-danger">Confirmar cancelamento</button>
         </form>
     @endif
@@ -92,7 +95,7 @@
                 <h2 class="section-title">{{ $order->fulfillment->label() }} · {{ $order->source->label() }}</h2>
                 <p>{{ $order->customer_name ?? 'Sem identificação' }}</p>
                 @if ($order->customer_phone)
-                    <p><a href="https://wa.me/55{{ $order->customer_phone }}" target="_blank" class="btn-link">{{ Customer::formatPhone($order->customer_phone) }}</a></p>
+                    <p><a href="{{ $whatsapp ? 'https://wa.me/55'.$order->customer_phone : 'tel:'.$order->customer_phone }}" @if ($whatsapp) target="_blank" rel="noopener" @endif class="btn-link">{{ Customer::formatPhone($order->customer_phone) }}</a></p>
                 @endif
                 {{-- CPF só para quem cobra ou cuida da nota; nunca no papel que vai com a entrega. --}}
                 @if ($order->customer_cpf && auth()->user()->canAny(['pos.use', 'fiscal.manage']))
@@ -101,6 +104,12 @@
                 @if ($order->fulfillment === Fulfillment::Delivery)
                     <p class="pt-1 text-ink">{{ $order->address() }}</p>
                     @if ($order->address_reference)<p class="text-xs text-muted">Ref.: {{ $order->address_reference }}</p>@endif
+                @endif
+                @if (($getsPush = $order->customerGetsPush()) !== null)
+                    <p @class(['flex items-start gap-1.5 pt-1 print:hidden', 'font-medium text-success-ink' => $getsPush || $whatsappSends, 'text-muted' => ! $getsPush && ! $whatsappSends])>
+                        <x-icon :name="$getsPush || $whatsappSends ? 'bell' : 'phone'" class="mt-0.5 size-4 shrink-0" />
+                        {{ $getsPush ? 'Recebe os avisos no celular' : ($whatsappSends ? 'Recebe os avisos pelo WhatsApp' : 'Sem avisos no celular: se precisar, ligue') }}
+                    </p>
                 @endif
                 <p class="pt-1 text-xs text-muted">Feito em {{ $order->created_at->timezone($timezone)->format('d/m/Y H:i') }}{{ $order->createdBy ? ' por '.$order->createdBy->name : '' }}</p>
             </section>
@@ -111,6 +120,27 @@
                     <p>{{ $payment->method->name }} · {{ $payment->amount_cents->format() }} · <span @class(['font-medium', 'text-success-ink' => $payment->status === PaymentStatus::Paid, 'text-warning-ink' => $payment->status === PaymentStatus::Pending])>{{ $payment->status->label() }}</span></p>
                     @if ($payment->change())
                         <p class="text-warning-ink">Levar troco: {{ $payment->change()->format() }} (para {{ $payment->change_for_cents->format() }})</p>
+                    @endif
+                    @if ($changingPayment === $payment->id)
+                        <form wire:submit="changePayment" class="space-y-2 pt-2 print:hidden">
+                            <label for="new-method" class="label">Nova forma de pagamento</label>
+                            <select wire:model="newMethod" id="new-method" class="input">
+                                <option value="">Escolha</option>
+                                @foreach ($methods->where('id', '!=', $payment->payment_method_id) as $method)
+                                    <option value="{{ $method->code }}">{{ $method->name }}</option>
+                                @endforeach
+                            </select>
+                            @error('newMethod') <p class="field-error">{{ $message }}</p> @enderror
+                            @if ($payment->status === PaymentStatus::Paid)
+                                <p class="hint">O caixa é acertado junto: o valor sai de {{ $payment->method->name }} e entra na forma nova.</p>
+                            @endif
+                            <div class="flex flex-wrap justify-end gap-2">
+                                <button type="button" wire:click="stopChangingPayment" class="btn-secondary btn-sm">Voltar</button>
+                                <button type="submit" class="btn-primary btn-sm">Trocar</button>
+                            </div>
+                        </form>
+                    @elseif (in_array($payment->id, $changeable, true))
+                        <button type="button" wire:click="startChangingPayment({{ $payment->id }})" class="btn-link print:hidden">Trocar forma de pagamento</button>
                     @endif
                 @endforeach
             </section>

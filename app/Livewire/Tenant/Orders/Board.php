@@ -4,6 +4,7 @@ namespace App\Livewire\Tenant\Orders;
 
 use App\Livewire\Tenant\Concerns\Toasts;
 use App\Modules\Access\Models\User;
+use App\Modules\Messaging\WhatsAppSettings;
 use App\Modules\Orders\Actions\ChangeOrderStatus;
 use App\Modules\Orders\Enums\OrderSource;
 use App\Modules\Orders\Enums\OrderStatus;
@@ -93,7 +94,7 @@ class Board extends Component
 
     public function render()
     {
-        $orders = Order::open()->with(['items.addons', 'courier'])->oldest()->get()->groupBy(fn (Order $o) => $o->status->value);
+        $orders = Order::open()->with(['items.addons', 'courier'])->withExists('pushSubscriptions')->oldest()->get()->groupBy(fn (Order $o) => $o->status->value);
         $newest = (int) Order::max('id');
 
         // Pedido novo de balcão desde a última atualização: bipe curto. O pedido online e o de
@@ -111,6 +112,7 @@ class Board extends Component
         return view('livewire.tenant.orders.board', [
             'columns' => OrderStatus::active(),
             'orders' => $orders,
+            'whatsappSends' => WhatsAppSettings::automatic(),
             'todayDone' => Order::whereIn('status', [OrderStatus::Completed->value, OrderStatus::Cancelled->value])
                 ->where('updated_at', '>=', now()->startOfDay())->count(),
         ]);

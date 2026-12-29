@@ -69,6 +69,11 @@ class PublicOrderController
         $base = $this->base($request, '/pedido');
         $key = 'online-order:'.tenant()->getKey().'|'.$request->ip();
 
+        // Reenvio do mesmo pedido: leva ao que já existe, sem contar no limite.
+        if ($repeated = PlaceOrder::repeated(PlaceOrder::requestKey($request->input('request_key')))) {
+            return $this->toOrder($base, $repeated);
+        }
+
         if (RateLimiter::tooManyAttempts($key, self::MAX_ORDERS_PER_WINDOW)) {
             return back()->withInput()->withErrors(['lines' => 'Muitos pedidos em pouco tempo. Aguarde alguns minutos.']);
         }
@@ -93,14 +98,24 @@ class PublicOrderController
                 'change_for' => $changeFor,
                 'coupon' => is_string($request->input('coupon')) ? $request->input('coupon') : null,
                 'notes' => $request->input('notes'),
+                'request_key' => $request->input('request_key'),
             ], OrderSource::Online);
         } catch (ValidationException $e) {
             return redirect($base)->withInput($request->except('cart'))->withErrors($e->errors());
         }
 
-        RateLimiter::hit($key, 600);
+        if ($order->wasRecentlyCreated) {
+            RateLimiter::hit($key, 600);
+        }
 
-        return redirect($base.'/'.$order->public_token.'?novo=1');
+        return $this->toOrder($base, $order);
+    }
+
+    private function toOrder(string $base, Order $order): RedirectResponse
+    {
+        // Toque duplo chega junto e não precisa de explicação; reenvio depois de um tempo, sim.
+        return redirect($base.'/'.$order->public_token.'?novo=1')
+            ->with('order_repeated', ! $order->wasRecentlyCreated && $order->created_at->lt(now()->subSeconds(15)));
     }
 
     /** Itens do carrinho do navegador (JSON no campo "cart"); preços e regras são conferidos no PlaceOrder. */
