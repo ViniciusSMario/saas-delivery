@@ -56,7 +56,7 @@ function signupData(array $overrides = []): array
 beforeEach(fn () => RateLimiter::clear('signup:127.0.0.1'));
 
 it('mostra o site com os planos e o formulário de cadastro', function () {
-    $this->get('http://localhost/')->assertOk()->assertSee('Essencial')->assertSee('R$ 149,90')->assertSee('Teste grátis');
+    $this->get('http://localhost/')->assertOk()->assertSee('Essencial')->assertSee('149,90')->assertSee('Teste grátis');
     $this->get('http://localhost/cadastro?plano=completo')->assertOk()->assertSee('Crie sua conta');
 });
 

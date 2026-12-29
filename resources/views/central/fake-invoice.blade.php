@@ -1,5 +1,5 @@
 <x-layouts.site title="Fatura de teste">
-    <section class="mx-auto max-w-md px-4 py-16 sm:px-6">
+    <section class="recado pt-16">
         <div class="alert-warning mb-6">
             <x-icon name="alert" class="mt-0.5 size-4" />
             <span>Ambiente de teste (BILLING_DRIVER=fake): nenhum dinheiro é cobrado. Com o Asaas, este link abre a fatura real com Pix, boleto e cartão.</span>

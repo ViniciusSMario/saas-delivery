@@ -1,12 +1,32 @@
 @props(['title'])
-{{-- Página de texto legal (termos e privacidade), com a faixa de rascunho até a revisão. --}}
-<x-layouts.site :title="$title">
-    <article class="mx-auto max-w-3xl px-4 py-12 text-stone-700 sm:px-6 [&_a]:font-semibold [&_a]:text-brand-700 [&_a]:underline [&_h2]:mt-10 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-stone-900 [&_li]:mt-1.5 [&_p]:mt-3 [&_p]:leading-relaxed [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:pl-5">
-        <h1 class="text-3xl font-extrabold tracking-tight text-stone-900">{{ $title }}</h1>
-        <p class="text-sm text-stone-500">{{ config('app.name') }} · versão de {{ \Illuminate\Support\Carbon::parse(config('platform.legal.version'))->format('d/m/Y') }}</p>
-        @unless (config('platform.legal.reviewed'))
-            <div class="alert-warning mt-6"><x-icon name="alert" class="mt-0.5 size-5" /> <span><strong>Rascunho.</strong> Este texto ainda não foi revisado por um advogado.</span></div>
-        @endunless
-        {{ $slot }}
-    </article>
+{{-- Página de texto legal (termos e privacidade), com a faixa de rascunho até a revisão. O índice sai dos <h2> numerados. --}}
+@php
+    $clauses = [];
+    $text = preg_replace_callback('/<h2>(\d+)\. (.*?)<\/h2>/', function (array $match) use (&$clauses) {
+        $clauses[$match[1]] = $match[2];
+
+        return "<h2 id=\"clausula-{$match[1]}\">{$match[1]}. {$match[2]}</h2>";
+    }, $slot->toHtml());
+@endphp
+<x-layouts.site :title="$title" :lead="config('app.name').' · versão de '.\Illuminate\Support\Carbon::parse(config('platform.legal.version'))->format('d/m/Y')">
+    <div class="legal miolo">
+        <nav class="papel-saida clausulas" aria-label="Neste texto">
+            <div class="papel">
+                <p class="papel-centro">NESTE TEXTO</p>
+                <ol class="papel-itens">
+                    @foreach ($clauses as $number => $clause)
+                        <li><b aria-hidden="true">{{ $number }}</b><a href="#clausula-{{ $number }}">{!! $clause !!}</a></li>
+                    @endforeach
+                </ol>
+            </div>
+        </nav>
+        <article class="papel-saida prosa">
+            <div class="papel ficha">
+                @unless (config('platform.legal.reviewed'))
+                    <div class="alert-warning"><x-icon name="alert" class="mt-0.5 size-5" /> <span><strong>Rascunho.</strong> Este texto ainda não foi revisado por um advogado.</span></div>
+                @endunless
+                {!! $text !!}
+            </div>
+        </article>
+    </div>
 </x-layouts.site>
