@@ -342,6 +342,7 @@
             </section>
 
             <p class="text-center text-xs text-stone-500">O valor final é conferido pelo estabelecimento ao receber o pedido.</p>
+            <p class="text-center text-xs text-stone-500">Seus dados vão para {{ $establishment->trade_name }}, para atender este pedido. <a href="{{ route('legal.privacy') }}" target="_blank" class="underline">Política de privacidade</a></p>
 
             {{-- Barra fixa de envio --}}
             <div class="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-xl border-t border-stone-200/80 bg-white/95 px-4 pt-3 backdrop-blur-lg" style="padding-bottom: max(env(safe-area-inset-bottom), 0.75rem)">

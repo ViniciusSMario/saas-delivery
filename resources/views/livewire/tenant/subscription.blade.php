@@ -59,6 +59,14 @@
     <section>
         <h2 class="section-title">{{ in_array($data['status'], ['active', 'past_due'], true) ? 'Trocar de plano' : 'Escolha seu plano' }}</h2>
         <p class="text-sm text-stone-500">Pagamento mensal por Pix, boleto ou cartão.{{ $data['status'] === 'trialing' ? ' A primeira cobrança vence no fim do teste.' : '' }}</p>
+        @if ($data['needs_document'])
+            <div class="mt-4 max-w-xs">
+                <label for="document" class="label">CPF ou CNPJ de quem vai pagar</label>
+                <input wire:model="document" id="document" type="text" data-mask="doc" class="input" placeholder="00.000.000/0000-00" autocomplete="off">
+                @error('document') <p class="field-error">{{ $message }}</p> @enderror
+                <p class="hint">Obrigatório para emitir a cobrança.</p>
+            </div>
+        @endif
         <div class="mt-4 grid gap-4 lg:grid-cols-3">
             @foreach ($data['plans'] as $plan)
                 <div @class(['flex flex-col rounded-2xl border bg-white p-5', 'border-brand-500 ring-1 ring-brand-500' => $plan['current'], 'border-stone-200' => ! $plan['current']])>

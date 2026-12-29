@@ -60,7 +60,7 @@ class EditEstablishment extends Component
         return [
             'form.trade_name' => ['required', 'string', 'max:120'],
             'form.legal_name' => ['nullable', 'string', 'max:160'],
-            'form.document' => ['nullable', 'string', 'regex:/^\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}$/'],
+            'form.document' => ['nullable', 'string', 'regex:/^[0-9A-Z]{2}\.?[0-9A-Z]{3}\.?[0-9A-Z]{3}\/?[0-9A-Z]{4}-?\d{2}$/i'],
             'form.phone' => ['nullable', 'string', 'max:20'],
             'form.email' => ['nullable', 'email', 'max:160'],
             'form.zip_code' => ['nullable', 'string', 'regex:/^\d{5}-?\d{3}$/'],

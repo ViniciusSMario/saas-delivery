@@ -3,10 +3,15 @@
 namespace App\Platform\Billing;
 
 use App\Platform\Models\Plan;
+use App\Support\TaxId;
 use App\Tenancy\Models\Tenant;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Closure;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -32,7 +37,7 @@ class AsaasGateway implements BillingGateway
         return $this->post('/customers', array_filter([
             'name' => $customer['name'],
             'email' => $customer['email'],
-            'cpfCnpj' => preg_replace('/\D/', '', (string) ($customer['document'] ?? '')) ?: null,
+            'cpfCnpj' => TaxId::normalize($customer['document'] ?? null) ?: null,
             'mobilePhone' => preg_replace('/\D/', '', (string) ($customer['phone'] ?? '')) ?: null,
             'externalReference' => $tenant->id,
             'notificationDisabled' => false,
@@ -51,7 +56,14 @@ class AsaasGateway implements BillingGateway
             'externalReference' => $tenant->id,
         ]);
 
-        $payments = $this->client()->get("/subscriptions/{$subscription['id']}/payments")->throw()->json('data', []);
+        // A assinatura já existe no Asaas: se só a leitura das cobranças falhar, segue sem elas
+        // (chegam pelo webhook). Lançar o erro faria a pessoa assinar de novo, em dobro.
+        try {
+            $payments = $this->send(fn (PendingRequest $http) => $http->get("/subscriptions/{$subscription['id']}/payments"))['data'] ?? [];
+        } catch (GatewayException $e) {
+            report($e->getPrevious() ?? $e);
+            $payments = [];
+        }
 
         return [
             'subscription_id' => $subscription['id'],
@@ -69,7 +81,7 @@ class AsaasGateway implements BillingGateway
 
     public function cancelSubscription(string $subscriptionId): void
     {
-        $this->client()->delete("/subscriptions/{$subscriptionId}")->throw();
+        $this->send(fn (PendingRequest $http) => $http->delete("/subscriptions/{$subscriptionId}"));
     }
 
     public function parseWebhook(Request $request): ?WebhookEvent
@@ -116,7 +128,24 @@ class AsaasGateway implements BillingGateway
 
     private function post(string $path, array $data): array
     {
-        return $this->client()->post($path, $data)->throw()->json();
+        return $this->send(fn (PendingRequest $http) => $http->post($path, $data));
+    }
+
+    /** @param  Closure(PendingRequest): Response  $request */
+    private function send(Closure $request): array
+    {
+        try {
+            return $request($this->client())->throw()->json() ?? [];
+        } catch (RequestException $e) {
+            // 400 = dado recusado, com o motivo em português. O resto (chave, limite, queda) não é da conta de quem assina.
+            $reason = $e->response->status() === 400 ? (string) $e->response->json('errors.0.description') : '';
+
+            throw new GatewayException($reason !== ''
+                ? 'O sistema de pagamento recusou: '.$reason
+                : 'O sistema de pagamento não respondeu como esperado. Tente de novo em alguns minutos.', previous: $e);
+        } catch (ConnectionException $e) {
+            throw new GatewayException('Não foi possível falar com o sistema de pagamento. Tente de novo em alguns minutos.', previous: $e);
+        }
     }
 
     private function client(): PendingRequest

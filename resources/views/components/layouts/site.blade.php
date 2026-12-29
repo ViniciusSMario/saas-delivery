@@ -30,7 +30,11 @@
     <footer class="border-t border-stone-200 bg-stone-50">
         <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-8 text-sm text-stone-500 sm:px-6">
             <p>© {{ now()->year }} {{ config('app.name') }}. Sistema para restaurantes, pizzarias e lanchonetes.</p>
-            <a href="{{ route('signup.create') }}" class="btn-link">Criar conta</a>
+            <nav class="flex flex-wrap gap-x-5 gap-y-2">
+                <a href="{{ route('legal.terms') }}" class="btn-link">Termos de uso</a>
+                <a href="{{ route('legal.privacy') }}" class="btn-link">Privacidade</a>
+                <a href="{{ route('signup.create') }}" class="btn-link">Criar conta</a>
+            </nav>
         </div>
     </footer>
 

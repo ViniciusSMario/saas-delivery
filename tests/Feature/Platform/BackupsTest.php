@@ -135,6 +135,23 @@ it('agenda a exclusão, bloqueia o acesso e permite cancelar', function () {
     $this->get(tenantUrl($tenant, '/cardapio'))->assertOk();
 });
 
+it('apaga todos os backups da conta excluída no prazo da política de privacidade', function () {
+    Notification::fake();
+    $tenant = provisionTenant('purgebkp');
+    $daily = app(TenantBackups::class)->create($tenant, 'daily', 'teste');
+    app(TenantDeletion::class)->schedule($tenant, 'equipe@saas.test');
+
+    $this->travel(31)->days();
+    $this->artisan('tenants:purge-deleted')->assertSuccessful();
+    app(TenantBackups::class)->prune();
+    expect(TenantBackup::where('tenant_id', $tenant->id)->where('kind', 'final')->exists())->toBeTrue();
+
+    $this->travel(31)->days();
+    app(TenantBackups::class)->prune();
+    expect(TenantBackup::where('tenant_id', $tenant->id)->exists())->toBeFalse();
+    Storage::disk('backups')->assertMissing($daily->path.'/database.dump');
+});
+
 it('remove de vez depois da carência, com backup final', function () {
     Notification::fake();
     $tenant = provisionTenant('purge');

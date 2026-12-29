@@ -185,6 +185,7 @@ class TenantBackups
         $now ??= now();
         $config = config('platform.backups');
         $deleted = 0;
+        $gone = Tenant::onlyTrashed()->pluck('id')->flip();
 
         foreach (TenantBackup::query()->orderByDesc('created_at')->orderByDesc('id')->get()->groupBy('tenant_id') as $backups) {
             $daily = $backups->where('kind', 'daily')->where('status', 'done')->values();
@@ -194,14 +195,20 @@ class TenantBackups
             foreach ($backups as $backup) {
                 $expired = match (true) {
                     $backup->status === 'running' => false,
+                    // Conta excluída não faz backups novos: sem isto, os últimos diários ficariam para sempre.
+                    $gone->has($backup->tenant_id) => $backup->created_at->lt($now->copy()->subDays($config['keep_other_days'])),
                     $backup->status === 'failed' => $backup->created_at->lt($now->copy()->subDays(7)),
                     $backup->kind === 'daily' => ! $keep->contains($backup->id),
                     default => $backup->created_at->lt($now->copy()->subDays($config['keep_other_days'])),
                 };
 
                 if ($expired) {
-                    $this->delete($backup);
-                    $deleted++;
+                    try {
+                        $this->delete($backup);
+                        $deleted++;
+                    } catch (Throwable $e) {
+                        report($e); // Bucket fora do ar: o registro fica e a próxima rodada tenta de novo.
+                    }
                 } else {
                     // Cópia no bucket que falhou antes: nova tentativa.
                     $this->sendOffsite($backup);

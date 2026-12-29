@@ -14,6 +14,7 @@
     </x-ui.page-header>
 
     @error('status') <div class="alert-error"><x-icon name="alert" class="mt-0.5 size-4" /> {{ $message }}</div> @enderror
+    @error('plan') <div class="alert-error"><x-icon name="alert" class="mt-0.5 size-4" /> {{ $message }}</div> @enderror
 
     @if (! $tenant->email_verified_at)
         <div class="alert-warning items-center">
@@ -38,8 +39,8 @@
                     @error('name') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div>
-                    <label for="document" class="label">CNPJ</label>
-                    <input wire:model="document" id="document" type="text" data-mask="cnpj" class="input" placeholder="00.000.000/0000-00">
+                    <label for="document" class="label">CPF ou CNPJ</label>
+                    <input wire:model="document" id="document" type="text" data-mask="doc" class="input" placeholder="00.000.000/0000-00">
                     @error('document') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div>

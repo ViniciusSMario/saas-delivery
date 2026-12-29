@@ -20,7 +20,7 @@ class CentralDatabaseSeeder extends Seeder
             array_map(fn (string $slug) => ['slug' => $slug], self::RESERVED_SLUGS)
         );
 
-        // Limite null = ilimitado. Recurso ausente = liberado.
+        // Planos iniciais. Limite null = ilimitado. Recurso ausente = liberado.
         $plans = [
             'essencial' => [
                 'name' => 'Essencial', 'price_cents' => 8990, 'sort' => 1,
@@ -42,8 +42,10 @@ class CentralDatabaseSeeder extends Seeder
             ],
         ];
 
+        // Só cria os que faltam: este seeder roda a cada deploy, e o preço, os limites e a
+        // vitrine de um plano que já existe são de quem edita em Admin → Planos.
         foreach ($plans as $slug => $data) {
-            Plan::updateOrCreate(['slug' => $slug], $data + ['trial_days' => 14, 'is_public' => true, 'is_active' => true]);
+            Plan::firstOrCreate(['slug' => $slug], $data + ['trial_days' => 14, 'is_public' => true, 'is_active' => true]);
         }
     }
 }

@@ -53,6 +53,7 @@ nano .env    # preencha os campos <...>
 - `CADDY_ASK_TOKEN`: `openssl rand -hex 32`
 - Senhas do banco: `openssl rand -base64 24`
 - Notificações no celular: `docker compose -f docker-compose.production.yml run --rm --no-deps app php artisan push:vapid` e copie as duas linhas para `VAPID_PUBLIC_KEY` e `VAPID_PRIVATE_KEY`; em `VAPID_SUBJECT`, `mailto:` com o e-mail de contato. Gere uma vez só: trocar depois obriga cada celular a ativar as notificações de novo.
+- **Termos e privacidade** (`LEGAL_*`): os textos de `/termos` e `/privacidade` são um rascunho. Preencha os dados, peça a revisão de um advogado e só então use `LEGAL_REVIEWED=true`. Se mudar o texto (`resources/views/central/legal`), mude também a data em `config/platform.php`.
 - **Guarde o `.env` num gerenciador de senhas.** Sem a `APP_KEY`, as credenciais criptografadas (WhatsApp) e as sessões ficam inválidas.
 
 ## 5. Primeira subida
@@ -69,7 +70,9 @@ Abra `https://admin.seudominio.com.br`, entre e configure o 2FA. Depois, `https:
 - **Automático:** cada push na `main` roda os testes no GitHub Actions; passando, ele entra no servidor por SSH e roda `./scripts/deploy.sh`. Configure em *Settings → Secrets and variables → Actions*: `DEPLOY_HOST`, `DEPLOY_USER` (deploy), `DEPLOY_SSH_KEY` (chave privada cuja pública está em `~deploy/.ssh/authorized_keys`) e, se mudar a pasta, `DEPLOY_PATH`.
 - **Manual:** `cd /opt/saas-delivery && ./scripts/deploy.sh`.
 
-O deploy coloca o sistema em manutenção por alguns segundos, roda as migrations da plataforma e de todos os estabelecimentos, sobe os containers novos e confere `/saude`.
+O deploy confere se a versão nova inicia, coloca o sistema em manutenção por alguns segundos, roda as migrations da plataforma e de todos os estabelecimentos, sobe os containers novos e confere `/saude`.
+
+Se uma migration falhar (mesmo em um estabelecimento só), o deploy para com erro, o sistema sai da manutenção sozinho e a versão anterior continua no ar. A mensagem diz qual estabelecimento falhou; corrija e rode o deploy de novo (o que já passou não roda outra vez). Por isso, prefira migrations que a versão anterior também aceite: crie a coluna nova num deploy e apague a antiga no seguinte.
 
 ## 7. Backups
 

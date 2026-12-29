@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Infra\CaddyAskController;
+use App\Http\Controllers\Infra\CanonicalDomainController;
 use App\Http\Controllers\Infra\HealthController;
 use App\Platform\Http\EnforceBilling;
 use App\Platform\Http\UsePlatformGuard;
@@ -38,8 +39,16 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->name('platform.')
                 ->group(base_path('routes/platform.php'));
 
-            // Domínios centrais: site/cadastro e o cardápio por slug.
-            foreach (config('tenancy.central_domains') as $domain) {
+            // Domínio central: site/cadastro e o cardápio por slug. Só o primeiro da lista tem as
+            // rotas (com nome repetido, o route:cache recusa e a produção não sobe); os outros
+            // (www) redirecionam para ele.
+            foreach (config('tenancy.central_domains') as $i => $domain) {
+                if ($i > 0) {
+                    Route::any('/{path?}', CanonicalDomainController::class)->domain($domain)->where('path', '.*');
+
+                    continue;
+                }
+
                 Route::middleware('web')->domain($domain)->group(base_path('routes/web.php'));
 
                 Route::middleware('tenant')->domain($domain)

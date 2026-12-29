@@ -59,7 +59,8 @@ class SelfSignup
 
         $this->subscriptions->startTrial($tenant, $plan, mb_strtolower(trim($data['email'])));
         $tenant->update(['email_verified_at' => null]);
-        $tenant->recordEvent('self_signup', ['plan' => $plan->slug, 'ip' => $ip], $data['email']);
+        // Prova do aceite: quem, quando (data do evento), de onde e qual versão do texto.
+        $tenant->recordEvent('self_signup', ['plan' => $plan->slug, 'ip' => $ip, 'terms' => config('platform.legal.version')], $data['email']);
 
         static::sendVerification($tenant, welcome: true);
 

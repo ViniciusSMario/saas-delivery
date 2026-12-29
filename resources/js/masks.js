@@ -11,7 +11,13 @@
 
 const digits = (value) => String(value ?? '').replace(/\D/g, '');
 
-/** Aplica o molde ("(##) #####-####") aos dígitos. */
+/** CNPJ: letras e números nas 12 primeiras posições, só números nas duas últimas. */
+const cnpjChars = (value) => {
+    const c = String(value ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    return c.slice(0, 12) + digits(c.slice(12)).slice(0, 2);
+};
+
+/** Aplica o molde ("(##) #####-####") aos caracteres. */
 function pattern(value, mold) {
     let out = '';
     let i = 0;
@@ -31,12 +37,15 @@ export const masks = {
         return pattern(d, d.length > 10 ? '(##) #####-####' : '(##) ####-####');
     },
     cpf: (v) => pattern(digits(v).slice(0, 11), '###.###.###-##'),
-    cnpj: (v) => pattern(digits(v).slice(0, 14), '##.###.###/####-##'),
-    doc: (v) => (digits(v).length > 11 ? masks.cnpj(v) : masks.cpf(v)),
+    cnpj: (v) => pattern(cnpjChars(v), '##.###.###/####-##'),
+    doc: (v) => (digits(v).length > 11 || /[A-Z]/.test(cnpjChars(v)) ? masks.cnpj(v) : masks.cpf(v)),
     cep: (v) => pattern(digits(v).slice(0, 8), '#####-###'),
 };
 
 const MAX = { phone: 15, cpf: 14, cnpj: 18, doc: 18, cep: 9 };
+
+// Aceitam letras: teclado completo no celular.
+const LETTERS = ['cnpj', 'doc'];
 
 function format(el, keepCaret = true) {
     const mask = masks[el.dataset.mask];
@@ -46,15 +55,16 @@ function format(el, keepCaret = true) {
     const next = mask(old);
     if (next === old) return;
 
-    // Mantém o cursor depois do mesmo número de dígitos (editar no meio não pula para o fim).
+    // Mantém o cursor depois do mesmo número de caracteres (editar no meio não pula para o fim).
+    const kept = LETTERS.includes(el.dataset.mask) ? /[0-9A-Z]/i : /\d/;
     const caret = keepCaret && document.activeElement === el ? el.selectionStart : null;
-    const before = caret === null ? 0 : digits(old.slice(0, caret)).length;
+    const before = caret === null ? 0 : [...old.slice(0, caret)].filter((c) => kept.test(c)).length;
     el.value = next;
 
     if (caret !== null) {
         let pos = 0;
         for (let seen = 0; pos < next.length && seen < before; pos++) {
-            if (/\d/.test(next[pos])) seen++;
+            if (kept.test(next[pos])) seen++;
         }
         el.setSelectionRange(pos, pos);
     }
@@ -63,7 +73,7 @@ function format(el, keepCaret = true) {
 function prepare(el) {
     if (! el.dataset.maskReady) {
         el.dataset.maskReady = '1';
-        el.setAttribute('inputmode', 'numeric');
+        el.setAttribute('inputmode', LETTERS.includes(el.dataset.mask) ? 'text' : 'numeric');
         if (MAX[el.dataset.mask]) el.setAttribute('maxlength', MAX[el.dataset.mask]);
     }
     format(el, false);
