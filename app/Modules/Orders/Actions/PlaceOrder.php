@@ -6,9 +6,11 @@ use App\Modules\Access\Models\User;
 use App\Modules\Access\Permission;
 use App\Modules\Cash\CashLedger;
 use App\Modules\Customers\Models\Customer;
+use App\Modules\Delivery\DeliveryCity;
 use App\Modules\Delivery\DeliveryFees;
 use App\Modules\Establishment\Models\Setting;
 use App\Modules\Establishment\OpeningSchedule;
+use App\Modules\Fiscal\CheckoutCpf;
 use App\Modules\Menu\Models\Combo;
 use App\Modules\Menu\Models\Product;
 use App\Modules\Orders\Enums\Fulfillment;
@@ -50,8 +52,8 @@ class PlaceOrder
      * @param  array{
      *     lines: list<array{type: string, id: int, quantity: int, addons?: list<int>, notes?: string|null}>,
      *     fulfillment: string,
-     *     customer?: array{name?: string|null, phone?: string|null},
-     *     address?: array{zip_code?: string|null, street?: string|null, number?: string|null, complement?: string|null, district?: string|null, city?: string|null, reference?: string|null},
+     *     customer?: array{name?: string|null, phone?: string|null, cpf?: string|null},
+     *     address?: array{zip_code?: string|null, street?: string|null, number?: string|null, complement?: string|null, district?: string|null, city?: string|null, state?: string|null, city_code?: string|null, reference?: string|null},
      *     payment_method: string,
      *     change_for?: Money|null,
      *     discount?: Money|null,
@@ -82,6 +84,7 @@ class PlaceOrder
         }
 
         $customer = $this->customerData($input['customer'] ?? [], required: ($online && ! $test) || $fulfillment === Fulfillment::Delivery);
+        $cpf = $test || $table ? null : CheckoutCpf::read($input['customer']['cpf'] ?? null, $fulfillment);
         $address = $fulfillment === Fulfillment::Delivery ? $this->addressData($input['address'] ?? []) : null;
         $lines = $this->priceLines($input['lines'] ?? [], $online || $viaQr);
 
@@ -131,7 +134,7 @@ class PlaceOrder
         $cashSession = $paidNow ? $this->ledger->requireSession($actor) : null;
 
         $order = DB::connection('tenant')->transaction(function () use (
-            $viaQr, $source, $fulfillment, $customer, $address, $lines, $subtotal, $discount, $deliveryFee, $zone, $total, $method, $changeFor, $input, $actor, $paidNow, $cashSession, $coupon
+            $viaQr, $source, $fulfillment, $customer, $cpf, $address, $lines, $subtotal, $discount, $deliveryFee, $zone, $total, $method, $changeFor, $input, $actor, $paidNow, $cashSession, $coupon
         ) {
             // Cupom travado e conferido de novo: dois pedidos juntos não passam do limite de usos.
             if ($coupon) {
@@ -150,12 +153,15 @@ class PlaceOrder
                 'command_id' => $input['command_id'] ?? null,
                 'customer_name' => $customer['name'],
                 'customer_phone' => $customer['phone'],
+                'customer_cpf' => $cpf,
                 'address_zip_code' => $address['zip_code'] ?? null,
                 'address_street' => $address['street'] ?? null,
                 'address_number' => $address['number'] ?? null,
                 'address_complement' => $address['complement'] ?? null,
                 'address_district' => $address['district'] ?? null,
                 'address_city' => $address['city'] ?? null,
+                'address_state' => $address['state'] ?? null,
+                'address_city_code' => $address['city_code'] ?? null,
                 'address_reference' => $address['reference'] ?? null,
                 'notes' => $this->clean($input['notes'] ?? null, 500),
                 'subtotal_cents' => $subtotal,
@@ -192,6 +198,7 @@ class PlaceOrder
                 ]);
 
                 $item->addons()->createMany($line['addons']);
+                $item->comboProducts()->createMany($line['combo_products']);
             }
 
             $order->history()->create(['from_status' => null, 'to_status' => OrderStatus::Received, 'user_id' => $actor?->id]);
@@ -272,7 +279,7 @@ class PlaceOrder
     {
         $address = [];
 
-        foreach (['zip_code' => 9, 'street' => 160, 'number' => 20, 'complement' => 120, 'district' => 120, 'city' => 120, 'reference' => 160] as $field => $max) {
+        foreach (['zip_code' => 9, 'street' => 160, 'number' => 20, 'complement' => 120, 'district' => 120, 'city' => 120, 'state' => 2, 'city_code' => 7, 'reference' => 160] as $field => $max) {
             $address[$field] = $this->clean($data[$field] ?? null, $max);
         }
 
@@ -280,6 +287,22 @@ class PlaceOrder
             if (! $address[$field]) {
                 $this->fail("address.{$field}", "Informe {$label} para a entrega.");
             }
+        }
+
+        // Sem a parte fiscal a tela não mostra a UF: a que viesse poderia ser de outra cidade.
+        if (! DeliveryCity::asksState()) {
+            $address['state'] = $address['city_code'] = null;
+        }
+
+        $address = DeliveryCity::complete($address['city'], $address['state'], $address['city_code']) + $address;
+
+        if (DeliveryCity::isRequired()) {
+            $address['city'] ?? $this->fail('address.city', 'Informe a cidade para a entrega.');
+            $address['state'] ?? $this->fail('address.state', 'Informe a UF da cidade de entrega.');
+        }
+
+        if ($address['state'] && ! DeliveryCity::validState($address['state'])) {
+            $this->fail('address.state', 'UF inválida.');
         }
 
         return $address;
@@ -385,6 +408,7 @@ class PlaceOrder
             'total' => $product->price_cents->add($addonsPrice)->multiply($quantity),
             'notes' => $this->clean($line['notes'] ?? null, 255),
             'addons' => $addons,
+            'combo_products' => [],
         ];
     }
 
@@ -398,13 +422,14 @@ class PlaceOrder
             'product_id' => null,
             'combo_id' => $combo->id,
             'name' => $combo->name,
-            'description' => $combo->items->map(fn ($i) => $i->quantity.'× '.$i->product->name)->implode(', '),
+            'description' => $combo->composition(),
             'unit_price' => $combo->price_cents,
             'addons_price' => Money::zero(),
             'quantity' => $quantity,
             'total' => $combo->price_cents->multiply($quantity),
             'notes' => $this->clean($line['notes'] ?? null, 255),
             'addons' => [],
+            'combo_products' => $combo->soldProducts(),
         ];
     }
 

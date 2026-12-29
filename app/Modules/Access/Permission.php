@@ -10,6 +10,7 @@ enum Permission: string
 {
     case EstablishmentManage = 'establishment.manage';
     case SettingsManage = 'settings.manage';
+    case FiscalManage = 'fiscal.manage';
     case UsersView = 'users.view';
     case UsersManage = 'users.manage';
     case RolesManage = 'roles.manage';
@@ -36,6 +37,7 @@ enum Permission: string
         return match ($this) {
             self::EstablishmentManage => 'Editar dados do estabelecimento',
             self::SettingsManage => 'Alterar configurações',
+            self::FiscalManage => 'Gerenciar dados fiscais',
             self::UsersView => 'Ver usuários',
             self::UsersManage => 'Criar e editar usuários',
             self::RolesManage => 'Gerenciar perfis e permissões',
@@ -61,7 +63,7 @@ enum Permission: string
     public function group(): string
     {
         return match (explode('.', $this->value)[0]) {
-            'establishment', 'settings' => 'Estabelecimento',
+            'establishment', 'settings', 'fiscal' => 'Estabelecimento',
             'users', 'roles', 'audit' => 'Acesso',
             'menu' => 'Cardápio',
             'orders', 'tables', 'pos', 'deliveries' => 'Pedidos e PDV',

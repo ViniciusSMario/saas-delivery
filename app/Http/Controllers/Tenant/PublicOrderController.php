@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Tenant;
 
+use App\Modules\Delivery\DeliveryCity;
 use App\Modules\Delivery\DeliveryFees;
 use App\Modules\Establishment\Models\Establishment;
 use App\Modules\Establishment\Models\Setting;
 use App\Modules\Establishment\OpeningSchedule;
+use App\Modules\Fiscal\CheckoutCpf;
 use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Orders\Actions\ReviewOrder;
 use App\Modules\Orders\Enums\Fulfillment;
@@ -55,6 +57,10 @@ class PublicOrderController
             'zones' => DeliveryFees::byZone() ? app(DeliveryFees::class)->zones() : collect(),
             'minOrder' => Money::cents((int) Setting::read('min_order_cents', 0)),
             'paymentMethods' => PaymentMethod::active()->get(),
+            'cpfMode' => CheckoutCpf::current(),
+            'homeCity' => DeliveryCity::home(),
+            'asksState' => DeliveryCity::asksState(),
+            'states' => DeliveryCity::states(),
         ]);
     }
 
@@ -77,8 +83,12 @@ class PublicOrderController
             $order = $placeOrder->handle([
                 'lines' => $lines,
                 'fulfillment' => (string) $request->input('fulfillment'),
-                'customer' => ['name' => $request->input('name'), 'phone' => $request->input('phone')],
-                'address' => (array) $request->input('address', []),
+                'customer' => [
+                    'name' => $request->input('name'),
+                    'phone' => $request->input('phone'),
+                    'cpf' => is_string($request->input('cpf')) ? $request->input('cpf') : null,
+                ],
+                'address' => array_filter((array) $request->input('address', []), 'is_string'),
                 'payment_method' => (string) $request->input('payment_method'),
                 'change_for' => $changeFor,
                 'coupon' => is_string($request->input('coupon')) ? $request->input('coupon') : null,

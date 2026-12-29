@@ -2,6 +2,7 @@
 
 namespace App\Modules\Menu\Models;
 
+use App\Modules\Fiscal\Models\FiscalProfile;
 use App\Support\Casts\MoneyCast;
 use App\Support\Money;
 use App\Tenancy\TenantModel;
@@ -45,6 +46,24 @@ class Product extends TenantModel
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    /** Grupo fiscal próprio; sem um, vale o da categoria. */
+    public function fiscalProfile(): BelongsTo
+    {
+        return $this->belongsTo(FiscalProfile::class);
+    }
+
+    public function effectiveFiscalProfile(): ?FiscalProfile
+    {
+        return $this->fiscalProfile ?? $this->category?->fiscalProfile;
+    }
+
+    /** Sem grupo fiscal próprio nem na categoria: não dá para emitir nota dele. */
+    public function scopeWithoutFiscalProfile(Builder $query): void
+    {
+        $query->whereNull('fiscal_profile_id')
+            ->whereHas('category', fn (Builder $q) => $q->whereNull('fiscal_profile_id'));
     }
 
     public function images(): HasMany

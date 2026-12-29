@@ -3,6 +3,7 @@
     use App\Modules\Orders\Enums\Fulfillment;
     use App\Modules\Orders\Enums\OrderStatus;
     use App\Modules\Orders\Enums\PaymentStatus;
+    use App\Support\TaxId;
 @endphp
 
 <div class="space-y-6">
@@ -16,6 +17,9 @@
             <button type="button" wire:click="reprint" class="btn-secondary"><x-icon name="flame" class="size-4" /> Reimprimir nos setores</button>
             @if ($waLink = \App\Modules\Messaging\OrderMessages::link($order))
                 <a href="{{ $waLink }}" target="_blank" rel="noopener" class="btn-secondary text-emerald-700"><x-icon name="phone" class="size-4" /> Avisar no WhatsApp</a>
+            @endif
+            @if (\App\Modules\Fiscal\FiscalFeature::enabled() && ! $order->command_id && $order->status !== OrderStatus::Cancelled && auth()->user()->can('fiscal.manage'))
+                <a href="{{ route('fiscal.preview', ['pedido', $order->id]) }}" class="btn-secondary" wire:navigate><x-icon name="file" class="size-4" /> Prévia da nota</a>
             @endif
             @can('orders.manage')
                 @if ($order->payments->contains('status', PaymentStatus::Pending) && $order->status !== OrderStatus::Cancelled)
@@ -89,6 +93,10 @@
                 <p>{{ $order->customer_name ?? 'Sem identificação' }}</p>
                 @if ($order->customer_phone)
                     <p><a href="https://wa.me/55{{ $order->customer_phone }}" target="_blank" class="btn-link">{{ Customer::formatPhone($order->customer_phone) }}</a></p>
+                @endif
+                {{-- CPF só para quem cobra ou cuida da nota; nunca no papel que vai com a entrega. --}}
+                @if ($order->customer_cpf && auth()->user()->canAny(['pos.use', 'fiscal.manage']))
+                    <p class="print:hidden">CPF para a nota: {{ TaxId::format($order->customer_cpf) }}</p>
                 @endif
                 @if ($order->fulfillment === Fulfillment::Delivery)
                     <p class="pt-1 text-stone-700">{{ $order->address() }}</p>

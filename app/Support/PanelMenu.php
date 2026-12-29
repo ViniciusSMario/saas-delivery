@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Modules\Access\Models\User;
+use App\Modules\Fiscal\FiscalFeature;
 
 /**
  * Itens do menu lateral do painel (seções e telas), na ordem em que aparecem. A busca
@@ -10,14 +11,14 @@ use App\Modules\Access\Models\User;
  * outro nome ("balcão" acha o PDV).
  *
  * can: permissão (ou lista: basta uma); feature: recurso do plano; match: rotas que deixam o
- * item marcado.
+ * item marcado; when: false tira o item (recurso desligado no servidor).
  */
 final class PanelMenu
 {
     /** @return list<array<string, mixed>> */
     public static function items(): array
     {
-        return [
+        return array_values(array_filter([
             ['route' => 'dashboard', 'label' => 'Início', 'icon' => 'home', 'can' => null, 'keywords' => 'início painel resumo hoje vendas'],
             ['section' => 'Atendimento', 'can' => ['orders.view', 'pos.use', 'tables.manage', 'cash.operate', 'deliveries.operate']],
             ['route' => 'orders.board', 'label' => 'Painel de pedidos', 'icon' => 'flame', 'can' => 'orders.view', 'match' => ['orders.board', 'orders.show'], 'keywords' => 'cozinha quadro kds preparo aceitar'],
@@ -43,11 +44,12 @@ final class PanelMenu
             ['route' => 'stock.index', 'label' => 'Insumos', 'icon' => 'box', 'can' => 'stock.manage', 'match' => ['stock.index', 'stock.show'], 'feature' => 'stock', 'keywords' => 'estoque ingredientes compras'],
             ['route' => 'stock.recipes', 'label' => 'Fichas técnicas', 'icon' => 'file', 'can' => 'stock.manage', 'match' => ['stock.recipes', 'stock.recipe.*'], 'feature' => 'stock', 'keywords' => 'custo margem cmv'],
             ['route' => 'stock.consumption', 'label' => 'Consumo', 'icon' => 'activity', 'can' => 'stock.manage', 'match' => ['stock.consumption'], 'feature' => 'stock', 'keywords' => 'gasto ingredientes'],
-            ['section' => 'Administração', 'can' => ['establishment.manage', 'settings.manage', 'users.view', 'roles.manage', 'audit.view', 'billing.manage', 'customers.manage', 'stock.manage', 'menu.manage']],
+            ['section' => 'Administração', 'can' => ['establishment.manage', 'settings.manage', 'users.view', 'roles.manage', 'audit.view', 'fiscal.manage', 'billing.manage', 'customers.manage', 'stock.manage', 'menu.manage']],
             ['route' => 'subscription', 'label' => 'Assinatura', 'icon' => 'card', 'can' => 'billing.manage', 'keywords' => 'plano fatura pagamento mensalidade'],
             ['route' => 'imports.index', 'label' => 'Importar dados', 'icon' => 'file', 'can' => ['customers.manage', 'settings.manage', 'stock.manage', 'menu.manage'], 'keywords' => 'planilha excel csv importar'],
             ['route' => 'data-exports', 'label' => 'Exportar dados', 'icon' => 'download', 'can' => 'billing.manage', 'keywords' => 'backup baixar'],
             ['route' => 'establishment.edit', 'label' => 'Estabelecimento', 'icon' => 'store', 'can' => 'establishment.manage', 'keywords' => 'loja endereço logo capa horário funcionamento'],
+            ['route' => 'fiscal.index', 'label' => 'Dados fiscais', 'icon' => 'shield', 'can' => 'fiscal.manage', 'match' => ['fiscal.*'], 'when' => FiscalFeature::available(), 'keywords' => 'cpf na nota fiscal nfc-e cupom imposto ncm cfop contador'],
             ['route' => 'domains', 'label' => 'Domínio próprio', 'icon' => 'external', 'can' => 'establishment.manage'],
             ['route' => 'settings.edit', 'label' => 'Configurações', 'icon' => 'sliders', 'can' => 'settings.manage', 'keywords' => 'pagamento formas taxa entrega pedido mínimo tempo'],
             ['route' => 'printing.settings', 'label' => 'Impressoras', 'icon' => 'printer', 'can' => 'settings.manage', 'keywords' => 'setores cozinha bar'],
@@ -56,7 +58,7 @@ final class PanelMenu
             ['route' => 'users.index', 'label' => 'Usuários', 'icon' => 'user', 'can' => 'users.view', 'keywords' => 'equipe funcionários convidar'],
             ['route' => 'roles.index', 'label' => 'Perfis e permissões', 'icon' => 'shield', 'can' => 'roles.manage', 'keywords' => 'acesso permissão cargo'],
             ['route' => 'audit.index', 'label' => 'Auditoria', 'icon' => 'list', 'can' => 'audit.view', 'keywords' => 'registro histórico quem mexeu'],
-        ];
+        ], fn (array $item) => $item['when'] ?? true));
     }
 
     /** O usuário vê o item (ou a seção). */

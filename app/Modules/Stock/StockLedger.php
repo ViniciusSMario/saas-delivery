@@ -114,7 +114,7 @@ class StockLedger
      */
     public function requirements(Order $order): array
     {
-        $order->loadMissing(['items.addons', 'items.combo.items']);
+        $order->loadMissing(['items.addons', 'items.comboProducts', 'items.combo.items.product']);
 
         $productIds = [];
         $addonIds = [];
@@ -124,8 +124,8 @@ class StockLedger
                 $productIds[] = $item->product_id;
             }
 
-            foreach ($item->combo?->items ?? [] as $comboItem) {
-                $productIds[] = $comboItem->product_id;
+            foreach ($item->productsInCombo() as $part) {
+                $productIds[] = $part->product_id;
             }
 
             foreach ($item->addons as $addon) {
@@ -154,8 +154,8 @@ class StockLedger
                 $add($byProduct->get($item->product_id), $item->quantity);
             }
 
-            foreach ($item->combo?->items ?? [] as $comboItem) {
-                $add($byProduct->get($comboItem->product_id), $comboItem->quantity * $item->quantity);
+            foreach ($item->productsInCombo() as $part) {
+                $add($byProduct->get($part->product_id), $part->quantity * $item->quantity);
             }
 
             foreach ($item->addons as $addon) {

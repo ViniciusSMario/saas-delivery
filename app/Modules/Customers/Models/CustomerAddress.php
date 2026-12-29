@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class CustomerAddress extends TenantModel
 {
     protected $fillable = [
-        'customer_id', 'zip_code', 'street', 'number', 'complement', 'district', 'city', 'reference', 'last_used_at',
+        'customer_id', 'zip_code', 'street', 'number', 'complement', 'district', 'city', 'state', 'city_code', 'reference', 'last_used_at',
     ];
 
     protected function casts(): array

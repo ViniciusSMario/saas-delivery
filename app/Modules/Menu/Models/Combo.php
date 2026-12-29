@@ -35,6 +35,27 @@ class Combo extends TenantModel
         );
     }
 
+    /** Ex.: "1× Pizza, 2× Refrigerante". O pedido guarda este texto no momento da venda. */
+    public function composition(): string
+    {
+        return $this->items->map(fn (ComboItem $item) => "{$item->quantity}× {$item->product?->name}")->implode(', ');
+    }
+
+    /**
+     * Os produtos do combo como estão agora, para o pedido guardar.
+     *
+     * @return list<array{product_id: int, name: string, quantity: int, unit_price_cents: Money}>
+     */
+    public function soldProducts(): array
+    {
+        return $this->items->map(fn (ComboItem $item) => [
+            'product_id' => $item->product_id,
+            'name' => $item->product->name,
+            'quantity' => $item->quantity,
+            'unit_price_cents' => $item->product->price_cents,
+        ])->values()->all();
+    }
+
     public function savings(): Money
     {
         $diff = $this->regularPrice()->subtract($this->price_cents);

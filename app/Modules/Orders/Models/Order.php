@@ -110,6 +110,8 @@ class Order extends TenantModel
     {
         $line = collect([$this->address_street, $this->address_number])->filter()->implode(', ');
 
-        return collect([$line, $this->address_complement, $this->address_district, $this->address_city])->filter()->implode(' · ');
+        $city = collect([$this->address_city, $this->address_state])->filter()->implode('/');
+
+        return collect([$line, $this->address_complement, $this->address_district, $city])->filter()->implode(' · ');
     }
 }

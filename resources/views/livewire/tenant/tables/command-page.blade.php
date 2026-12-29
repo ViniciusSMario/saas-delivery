@@ -249,6 +249,12 @@
                         </div>
                         @error('payments') <p class="field-error">{{ $message }}</p> @enderror
                         @error('cash') <p class="field-error">{{ $message }}</p> @enderror
+                        @if ($asksCpf)
+                            <div>
+                                <input wire:model="customerCpf" type="text" inputmode="numeric" data-mask="cpf" data-hotkey="F8" class="input" placeholder="CPF na nota (opcional)" aria-label="CPF na nota" autocomplete="off">
+                                @error('customer.cpf') <p class="field-error">{{ $message }}</p> @enderror
+                            </div>
+                        @endif
                         <button type="button" wire:click="close" wire:confirm="Fechar a conta de {{ $command->displayName() }}?" class="btn-success btn-lg w-full" @disabled(! $hasCash || $orders->isEmpty())><x-icon name="check" class="size-5" /> Fechar conta</button>
                     </div>
                 @else
@@ -263,8 +269,15 @@
                         <p class="flex justify-between"><span>{{ $receipt->method->name }}</span><span>{{ $receipt->amount_cents->format() }}</span></p>
                     @endforeach
                     @if ($change)<p class="font-medium text-green-700">Troco: {{ $change }}</p>@endif
+                    {{-- CPF só para quem cobra ou cuida da nota; não sai na conta impressa. --}}
+                    @if ($command->customer_cpf && auth()->user()->canAny(['pos.use', 'cash.operate', 'fiscal.manage']))
+                        <p class="print:hidden">CPF para a nota: {{ \App\Support\TaxId::format($command->customer_cpf) }}</p>
+                    @endif
                     @if ($command->cancel_reason)<p class="text-stone-600">{{ $command->cancel_reason }}</p>@endif
                     <button type="button" onclick="window.print()" class="btn-secondary mt-2 w-full print:hidden"><x-icon name="printer" class="size-4" /> Imprimir conta</button>
+                    @if (\App\Modules\Fiscal\FiscalFeature::enabled() && $command->status === CommandStatus::Closed && auth()->user()->can('fiscal.manage'))
+                        <a href="{{ route('fiscal.preview', ['conta', $command->id]) }}" class="btn-secondary w-full print:hidden" wire:navigate><x-icon name="file" class="size-4" /> Prévia da nota</a>
+                    @endif
                 </div>
             @endif
         </section>

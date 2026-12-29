@@ -75,6 +75,12 @@
                     @error('customer.phone') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
             </div>
+            @if ($asksCpf)
+                <div>
+                    <input wire:model="customerCpf" type="text" inputmode="numeric" data-mask="cpf" data-hotkey="F8" class="input" placeholder="CPF na nota {{ $cpfRequired ? '' : '(opcional)' }}" aria-label="CPF na nota" autocomplete="off">
+                    @error('customer.cpf') <p class="field-error">{{ $message }}</p> @enderror
+                </div>
+            @endif
             @if ($customerNotes)
                 <p class="flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-xs font-medium text-amber-800"><x-icon name="user" class="size-3.5" /> {{ $customerNotes }}</p>
             @endif
@@ -94,8 +100,12 @@
             @endif
 
             @if ($fulfillment === 'delivery')
-                {{-- CEP (ViaCEP): rua e bairro vêm nos campos; a cidade vai direto para o pedido. --}}
-                <div class="grid grid-cols-3 gap-2" data-cep-scope x-data @cep-found="$wire.set('address.city', $event.detail.localidade || '', false)">
+                {{-- CEP (ViaCEP): preenche rua, bairro, cidade, UF e o código do município (escondido, para a nota).
+                     O código não é type="hidden": esse tipo perde o valor quando o Livewire atualiza a tela. --}}
+                <div class="grid grid-cols-3 gap-2" data-cep-scope>
+                    @if ($asksState)
+                        <input wire:model="address.city_code" type="text" hidden data-cep-field="city_code">
+                    @endif
                     <input wire:model="address.zip_code" type="text" data-mask="cep" data-cep class="input" placeholder="CEP" aria-label="CEP">
                     <input wire:model="address.street" type="text" data-cep-field="street" class="input col-span-2" placeholder="Rua" aria-label="Rua">
                     <p data-cep-status hidden class="col-span-3 -mt-1 text-xs font-medium text-stone-500 data-[tone=error]:text-amber-700"></p>
@@ -110,13 +120,22 @@
                     @else
                         <input wire:model.blur="address.district" type="text" data-cep-field="district" class="input col-span-2" placeholder="Bairro" aria-label="Bairro">
                     @endif
+                    <input wire:model="address.city" type="text" data-cep-field="city" class="input {{ $asksState ? 'col-span-2' : 'col-span-3' }}" placeholder="Cidade" aria-label="Cidade">
+                    @if ($asksState)
+                        <select wire:model="address.state" data-cep-field="state" class="input" aria-label="UF">
+                            <option value="">UF</option>
+                            @foreach ($states as $state)
+                                <option value="{{ $state }}">{{ $state }}</option>
+                            @endforeach
+                        </select>
+                    @endif
                     <input wire:model="address.complement" type="text" class="input" placeholder="Compl." aria-label="Complemento">
                     <input wire:model="address.reference" type="text" class="input col-span-2" placeholder="Referência" aria-label="Referência">
                 </div>
                 @if ($unknownZone)
                     <p class="field-error">Bairro fora da área de entrega.</p>
                 @endif
-                @foreach (['address.street', 'address.number', 'address.district'] as $field)
+                @foreach (['address.street', 'address.number', 'address.district', 'address.city', 'address.state'] as $field)
                     @error($field) <p class="field-error">{{ $message }}</p> @enderror
                 @endforeach
             @endif

@@ -25,6 +25,7 @@ use App\Livewire\Tenant\Cash;
 use App\Livewire\Tenant\Stock;
 use App\Livewire\Tenant\Customers;
 use App\Livewire\Tenant\Finance;
+use App\Livewire\Tenant\Fiscal;
 use App\Livewire\Tenant\Reports;
 use App\Http\Controllers\Tenant\ReportExportController;
 use App\Livewire\Tenant\Profile;
@@ -65,6 +66,14 @@ Route::middleware(['auth', AuthenticateSession::class, EnsureUserIsActive::class
     Route::post('/notificacoes/teste', [PushSubscriptionController::class, 'test'])->middleware('throttle:5,1')->name('push.test');
 
     Route::get('/estabelecimento', EditEstablishment::class)->middleware('can:establishment.manage')->name('establishment.edit');
+    Route::middleware('can:fiscal.manage')->group(function () {
+        Route::get('/fiscal', Fiscal\Index::class)->name('fiscal.index');
+        Route::get('/fiscal/grupos', Fiscal\Profiles::class)->name('fiscal.profiles');
+        Route::get('/fiscal/cardapio', Fiscal\Menu::class)->name('fiscal.menu');
+        Route::get('/fiscal/previa', Fiscal\Previews::class)->name('fiscal.previews');
+        Route::get('/fiscal/previa/{kind}/{id}', Fiscal\Preview::class)
+            ->whereIn('kind', [Fiscal\Preview::ORDER, Fiscal\Preview::COMMAND])->whereNumber('id')->name('fiscal.preview');
+    });
     Route::get('/configuracoes', EditSettings::class)->middleware('can:settings.manage')->name('settings.edit');
 
     Route::get('/usuarios', Users\Index::class)->middleware('can:users.view')->name('users.index');

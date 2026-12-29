@@ -2,6 +2,7 @@
 
 namespace App\Modules\Menu\Models;
 
+use App\Modules\Fiscal\Models\FiscalProfile;
 use App\Modules\Printing\Models\PrintStation;
 use App\Tenancy\TenantModel;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,6 +17,12 @@ class Category extends TenantModel
     public function printStation(): BelongsTo
     {
         return $this->belongsTo(PrintStation::class);
+    }
+
+    /** Grupo fiscal dos produtos que não têm um próprio. */
+    public function fiscalProfile(): BelongsTo
+    {
+        return $this->belongsTo(FiscalProfile::class);
     }
 
     protected $attributes = ['is_active' => true, 'position' => 0];

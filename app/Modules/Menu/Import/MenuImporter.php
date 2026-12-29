@@ -242,6 +242,7 @@ class MenuImporter
 
                     // Já vendido (ou num combo): fica excluído, mas guardado para o histórico.
                     $used = DB::connection('tenant')->table('order_items')->where('product_id', $product->id)->exists()
+                        || DB::connection('tenant')->table('order_item_products')->where('product_id', $product->id)->exists()
                         || DB::connection('tenant')->table('combo_items')->where('product_id', $product->id)->exists();
                     $used ? $product->delete() : $product->forceDelete();
                 } else {

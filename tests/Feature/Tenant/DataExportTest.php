@@ -31,6 +31,8 @@ it('o dono exporta todos os dados em planilhas, sem senhas, e baixa o arquivo', 
     $customers = $zip->getFromName('planilhas/clientes.csv');
     $orders = $zip->getFromName('planilhas/pedidos.csv');
     $users = $zip->getFromName('planilhas/usuarios.csv');
+    $fiscal = $zip->getFromName('planilhas/fiscal_grupos.csv');
+    expect($zip->getFromName('planilhas/pedidos_itens_combos.csv'))->toContain('unit_price_reais');
     $readme = $zip->getFromName('LEIAME.txt');
     $zip->close();
 
@@ -38,6 +40,7 @@ it('o dono exporta todos os dados em planilhas, sem senhas, e baixa o arquivo', 
         ->and($orders)->toContain('total_reais')->toContain(number_format($order->total_cents->cents / 100, 2, ',', ''))
         ->not->toContain($order->public_token)
         ->and($users)->toContain('Dona Exportação')->not->toContain('password')
+        ->and($fiscal)->toContain('ncm')
         ->and($readme)->toContain('pedidos.csv: 1');
 
     app(\App\Tenancy\TenantContext::class)->reset();

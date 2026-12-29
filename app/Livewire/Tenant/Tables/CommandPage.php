@@ -7,6 +7,7 @@ use App\Livewire\Tenant\Concerns\PicksMenuItems;
 use App\Livewire\Tenant\Concerns\Toasts;
 use App\Modules\Access\Models\User;
 use App\Modules\Cash\CashLedger;
+use App\Modules\Fiscal\CheckoutCpf;
 use App\Modules\Orders\Actions\ChangeOrderStatus;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
@@ -47,6 +48,9 @@ class CommandPage extends Component
 
     /** @var list<array{method: string, amount: string}> */
     public array $payments = [];
+
+    /** CPF para a nota, opcional: fica só nesta conta. */
+    public string $customerCpf = '';
 
     public ?string $change = null;
 
@@ -202,6 +206,7 @@ class CommandPage extends Component
                 array_map(fn ($p) => ['method' => $p['method'], 'amount' => Money::parse($p['amount'])], $this->payments),
                 $this->serviceFee,
                 $this->discountValue(),
+                $this->customerCpf,
             );
 
             $this->change = $result['change']->isZero() ? null : $result['change']->format();
@@ -253,6 +258,7 @@ class CommandPage extends Component
             'orders' => $command->orders()->with('items.addons', 'createdBy', 'runner')->get(),
             'totals' => $totals,
             'paid' => $this->paidValue(),
+            'asksCpf' => CheckoutCpf::current() !== CheckoutCpf::Off,
             'serviceFeePercent' => Command::serviceFeePercent(),
             'freeTables' => DiningTable::where('is_active', true)->whereDoesntHave('openCommand')->ordered()->get(),
             'otherCommands' => Command::open()->whereKeyNot($command->id)->with('diningTable')->get(),

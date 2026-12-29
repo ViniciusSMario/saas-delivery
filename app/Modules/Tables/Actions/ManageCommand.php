@@ -8,6 +8,7 @@ use App\Modules\Access\Permission;
 use App\Modules\Cash\CashLedger;
 use App\Modules\Cash\MovementType;
 use App\Modules\Establishment\Models\Setting;
+use App\Modules\Fiscal\CheckoutCpf;
 use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Orders\Enums\Fulfillment;
 use App\Modules\Orders\Enums\OrderSource;
@@ -175,16 +176,18 @@ class ManageCommand
      * só dinheiro pode passar do total (a diferença é o troco).
      *
      * @param  list<array{method: string, amount: Money}>  $payments
+     * @param  string|null  $cpf  CPF para a nota, se o restaurante pede (na mesa é sempre opcional)
      * @return array{change: Money}
      */
-    public function close(Command $command, User $actor, array $payments, bool $serviceFee, ?Money $discount = null): array
+    public function close(Command $command, User $actor, array $payments, bool $serviceFee, ?Money $discount = null, ?string $cpf = null): array
     {
+        $cpf = CheckoutCpf::read($cpf, Fulfillment::Table);
         $session = $this->ledger->requireSession($actor);
         $discount ??= Money::zero();
 
         $completed = [];
 
-        $result = DB::connection('tenant')->transaction(function () use ($command, $actor, $payments, $serviceFee, $discount, $session, &$completed) {
+        $result = DB::connection('tenant')->transaction(function () use ($command, $actor, $payments, $serviceFee, $discount, $cpf, $session, &$completed) {
             $locked = Command::lockForUpdate()->findOrFail($command->id);
             $this->assertOpen($locked);
 
@@ -217,6 +220,7 @@ class ManageCommand
                 'service_fee_cents' => $totals['service_fee'],
                 'discount_cents' => $totals['discount'],
                 'total_cents' => $totals['total'],
+                'customer_cpf' => $cpf,
                 'closed_by' => $actor->id,
                 'closed_at' => now(),
             ]);

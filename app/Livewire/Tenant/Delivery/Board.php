@@ -86,7 +86,9 @@ class Board extends Component
     /** Endereço para o Google Maps. */
     public static function mapAddress(Order $order, ?string $city): string
     {
-        return collect([trim($order->address_street.', '.$order->address_number, ', '), $order->address_district, $order->address_city ?: $city])
+        $city = collect([$order->address_city ?: $city, $order->address_state])->filter()->implode(' - ');
+
+        return collect([trim($order->address_street.', '.$order->address_number, ', '), $order->address_district, $city])
             ->filter()->implode(', ');
     }
 

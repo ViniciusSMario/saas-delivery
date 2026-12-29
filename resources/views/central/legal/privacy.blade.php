@@ -12,7 +12,7 @@
     </ul>
 
     <h2>2. Se você fez um pedido</h2>
-    <p>O restaurante recebe o seu nome, telefone, itens, observações, forma de pagamento e, na entrega, o endereço. Se você avaliar o pedido, recebe também a nota e o comentário. Esses dados servem para:</p>
+    <p>O restaurante recebe o seu nome, telefone, itens, observações, forma de pagamento e, na entrega, o endereço. Se ele emitir nota fiscal, pode pedir também o CPF, que fica só no registro daquela compra. Se você avaliar o pedido, recebe também a nota e o comentário. Esses dados servem para:</p>
     <ul>
         <li>preparar, entregar e cobrar o pedido, e falar com você sobre ele;</li>
         <li>lembrar do seu cadastro no próximo pedido, contar o cartão fidelidade e oferecer cupons do próprio restaurante;</li>
@@ -36,7 +36,7 @@
     <p>Alguns desses serviços podem guardar dados fora do Brasil, com as proteções que a lei exige.</p>
 
     <h2>5. Cookies e dados no aparelho</h2>
-    <p>Usamos só cookies necessários para o login e a segurança. A sacola e a lista dos seus pedidos ficam guardadas no seu próprio navegador. Não usamos cookies de propaganda.</p>
+    <p>Usamos só cookies necessários para o login e a segurança. A sacola, a lista dos seus pedidos e os dados de entrega ficam guardados no seu próprio navegador; o CPF, só se você marcar essa opção. Não usamos cookies de propaganda.</p>
 
     <h2>6. Por quanto tempo guardamos</h2>
     <ul>

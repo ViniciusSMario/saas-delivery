@@ -4,6 +4,8 @@
         $ordering = $isOpen && $acceptsOnline && ! $pausedUntil && ($acceptsDelivery || $acceptsPickup);
         $defaultFulfillment = old('fulfillment', $acceptsDelivery ? 'delivery' : 'pickup');
         $cashCodes = $paymentMethods->where('accepts_change', true)->pluck('code')->values();
+        $asksCpf = $cpfMode !== \App\Modules\Fiscal\CheckoutCpf::Off;
+        $cpfRequired = $cpfMode->requiredFor(\App\Modules\Orders\Enums\Fulfillment::Delivery);
         $option = 'flex cursor-pointer items-center gap-3 rounded-2xl border-2 p-3.5 transition';
     @endphp
 
@@ -106,24 +108,33 @@
                   }
                   if (this.couponCode && this.$store.cart.count > 0) this.applyCoupon();
               },
+              // O CPF só fica no aparelho se a pessoa marcar.
+              rememberCpf: false,
               loadProfile() {
-                  if (@js((bool) old('name'))) return;
                   try {
                       const p = JSON.parse(localStorage.getItem(this.profileKey)) || {};
+                      this.rememberCpf = !! p.cpf;
+                      if (@js((bool) old('name'))) return;
+                      // Cidade, UF e código andam juntos, no lugar dos do restaurante.
+                      const place = ['address[city]', 'address[state]', 'address[city_code]'];
+                      const field = (name) => this.$root.querySelector(`[name='${name}']`);
+                      if (p['address[city]'] && (p['address[state]'] || ! field('address[state]'))) place.forEach((n) => { if (field(n)) field(n).value = p[n] || ''; });
                       for (const [name, value] of Object.entries(p)) {
+                          if (place.includes(name)) continue;
                           if (name === 'address[district]' && this.byZone) {
                               if (this.zones[value]) this.district = value;
                               continue;
                           }
-                          const el = this.$root.querySelector(`[name='${name}']`);
+                          const el = field(name);
                           if (el && ! el.value) el.value = value;
                       }
                   } catch (e) {}
               },
               saveProfile(form) {
                   const p = {};
-                  ['name', 'phone', 'address[zip_code]', 'address[street]', 'address[number]', 'address[complement]', 'address[district]', 'address[city]', 'address[reference]']
+                  ['name', 'phone', 'address[zip_code]', 'address[street]', 'address[number]', 'address[complement]', 'address[district]', 'address[city]', 'address[state]', 'address[city_code]', 'address[reference]']
                       .forEach((n) => { p[n] = form.querySelector(`[name='${n}']`)?.value || ''; });
+                  if (this.rememberCpf) p.cpf = form.querySelector(`[name='cpf']`)?.value || '';
                   try { localStorage.setItem(this.profileKey, JSON.stringify(p)); } catch (e) {}
               },
           }"
@@ -209,6 +220,14 @@
                         <label for="phone" class="label">Telefone (WhatsApp)</label>
                         <input id="phone" name="phone" type="tel" data-mask="phone" class="input h-11" value="{{ old('phone') }}" autocomplete="tel" placeholder="(11) 98888-7777" required>
                     </div>
+                    @if ($asksCpf)
+                        <div class="sm:col-span-2">
+                            <label for="cpf" class="label">CPF <span class="font-normal text-stone-500" @if ($cpfRequired) x-show="fulfillment !== 'delivery'" @endif>(opcional)</span></label>
+                            <input id="cpf" name="cpf" type="text" inputmode="numeric" data-mask="cpf" class="input h-11 sm:max-w-56" value="{{ old('cpf') }}" autocomplete="off" placeholder="000.000.000-00" @if ($cpfRequired) :required="fulfillment === 'delivery'" @endif>
+                            <p class="hint">Só para a nota fiscal deste pedido.</p>
+                            <label class="mt-2 flex w-fit items-center gap-2 text-sm text-stone-600"><input type="checkbox" class="checkbox" x-model="rememberCpf"> Lembrar meu CPF neste aparelho</label>
+                        </div>
+                    @endif
                 </div>
             </section>
 
@@ -266,10 +285,25 @@
                             <input id="district" name="address[district]" type="text" data-cep-field="district" class="input h-11" value="{{ old('address.district') }}" :required="fulfillment === 'delivery'">
                         @endif
                     </div>
-                    <div class="col-span-6 sm:col-span-3">
+                    <div class="{{ $asksState ? 'col-span-4 sm:col-span-2' : 'col-span-6 sm:col-span-3' }}">
                         <label for="city" class="label">Cidade</label>
-                        <input id="city" name="address[city]" type="text" data-cep-field="city" class="input h-11" value="{{ old('address.city', $establishment->city) }}">
+                        <input id="city" name="address[city]" type="text" data-cep-field="city" class="input h-11" value="{{ old('address.city', $homeCity['city']) }}" autocomplete="address-level2" maxlength="120" @if ($asksState) :required="fulfillment === 'delivery'" @endif>
+                        @if ($asksState)
+                            {{-- Código do município, que vem com o CEP (para a nota). --}}
+                            <input type="hidden" name="address[city_code]" data-cep-field="city_code" value="{{ old('address.city_code') }}">
+                        @endif
                     </div>
+                    @if ($asksState)
+                    <div class="col-span-2 sm:col-span-1">
+                        <label for="state" class="label">UF</label>
+                        <select id="state" name="address[state]" data-cep-field="state" class="input h-11" autocomplete="address-level1" :required="fulfillment === 'delivery'">
+                            <option value=""></option>
+                            @foreach ($states as $state)
+                                <option value="{{ $state }}" @selected(old('address.state', $homeCity['state']) === $state)>{{ $state }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    @endif
                     <div class="col-span-6 sm:col-span-3">
                         <label for="reference" class="label">Ponto de referência</label>
                         <input id="reference" name="address[reference]" type="text" class="input h-11" value="{{ old('address.reference') }}">

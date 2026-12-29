@@ -51,7 +51,7 @@
                     @forelse ($customer->addresses as $address)
                         <li class="flex justify-between gap-3 py-2" wire:key="ad-{{ $address->id }}">
                             <span>
-                                {{ $address->street }}, {{ $address->number }}{{ $address->complement ? ' · '.$address->complement : '' }} · {{ $address->district }}
+                                {{ $address->street }}, {{ $address->number }}{{ $address->complement ? ' · '.$address->complement : '' }} · {{ $address->district }}{{ $address->city ? ' · '.collect([$address->city, $address->state])->filter()->implode('/') : '' }}
                                 @if ($address->reference)<span class="block text-xs text-stone-500">Ref.: {{ $address->reference }}</span>@endif
                             </span>
                             <button type="button" wire:click="removeAddress({{ $address->id }})" class="text-xs text-red-700 hover:underline">Remover</button>

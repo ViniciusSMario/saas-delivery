@@ -5,7 +5,7 @@
  * aceitando com ou sem pontuação (e guarda só os dígitos onde precisa).
  *
  * CEP com busca no ViaCEP: <input data-mask="cep" data-cep> dentro de um contêiner
- * [data-cep-scope] (ou do formulário) com os campos [data-cep-field="street|district|city|state|number"]
+ * [data-cep-scope] (ou do formulário) com os campos [data-cep-field="street|district|city|state|city_code|number"]
  * e, opcional, um [data-cep-status] para "Buscando..." / "CEP não encontrado".
  */
 
@@ -124,9 +124,37 @@ function fill(el, value) {
     return true;
 }
 
+/** Endereço do CEP (8 dígitos), ou null se não existe. Sem resposta em 6 s, lança erro. */
+async function viaCep(cep) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+
+    try {
+        const response = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { signal: controller.signal });
+        const data = await response.json();
+
+        return ! response.ok || data.erro ? null : data;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+const cepScope = (el) => el.closest('[data-cep-scope]') || el.form || document;
+
+// Mudou a cidade ou a UF: o código do município (IBGE) que veio com o CEP não vale mais.
+document.addEventListener('input', (e) => {
+    if (! (e.target instanceof Element) || ! ['city', 'state'].includes(e.target.dataset?.cepField)) return;
+
+    const code = cepScope(e.target).querySelector('[data-cep-field="city_code"]');
+    if (! code?.value) return;
+
+    code.value = '';
+    code.dispatchEvent(new Event('input', { bubbles: true }));
+});
+
 export async function lookupCep(input) {
     const cep = digits(input.value);
-    const scope = input.closest('[data-cep-scope]') || input.form || document;
+    const scope = cepScope(input);
     const field = (name) => scope.querySelector(`[data-cep-field="${name}"]`);
     const status = scope.querySelector('[data-cep-status]');
     const say = (text, tone = 'muted') => {
@@ -140,13 +168,9 @@ export async function lookupCep(input) {
     say('Buscando o endereço...');
 
     try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 6000);
-        const response = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { signal: controller.signal });
-        clearTimeout(timer);
-        const data = await response.json();
+        const data = await viaCep(cep);
 
-        if (! response.ok || data.erro) {
+        if (! data) {
             say('CEP não encontrado. Confira o número ou preencha o endereço.', 'error');
             return;
         }
@@ -157,6 +181,7 @@ export async function lookupCep(input) {
         fill(field('street'), data.logradouro);
         fill(field('city'), data.localidade);
         fill(field('state'), data.uf);
+        fill(field('city_code'), data.ibge); // por último: mudar a cidade ou a UF limpa o código
         const district = field('district');
         const matched = fill(district, data.bairro);
 
@@ -168,10 +193,28 @@ export async function lookupCep(input) {
 
         // Rua achada: o próximo é o número.
         if (data.logradouro) field('number')?.focus();
-        input.dispatchEvent(new CustomEvent('cep-found', { bubbles: true, detail: data }));
     } catch (e) {
         say('Não foi possível buscar o CEP agora. Preencha o endereço.', 'error');
     }
 }
 
 window.lookupCep = lookupCep;
+
+// Código IBGE do município pelo CEP já cadastrado:
+// <button data-city-code="#campo" data-cep="01310-100"> e, opcional, um [data-city-status] ao lado.
+document.addEventListener('click', async (e) => {
+    const button = e.target instanceof Element ? e.target.closest('[data-city-code]') : null;
+    if (! button) return;
+
+    const status = button.parentElement.querySelector('[data-city-status]');
+    const say = (text) => { if (status) status.textContent = text; };
+    say('Buscando...');
+
+    try {
+        const data = await viaCep(digits(button.dataset.cep));
+        const found = fill(document.querySelector(button.dataset.cityCode), data?.ibge);
+        say(found ? `${data.localidade}/${data.uf}. Salve para confirmar.` : 'Não achei a cidade deste CEP.');
+    } catch (error) {
+        say('Não foi possível buscar agora. Tente de novo ou digite o código.');
+    }
+});

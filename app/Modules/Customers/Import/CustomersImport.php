@@ -5,6 +5,7 @@ namespace App\Modules\Customers\Import;
 use App\Modules\Access\Models\User;
 use App\Modules\Customers\Models\Customer;
 use App\Modules\Customers\Models\CustomerAddress;
+use App\Modules\Delivery\DeliveryCity;
 use App\Modules\Imports\ImportPlan;
 use App\Modules\Imports\ImportRecorder;
 use App\Modules\Imports\SpreadsheetReader as Sheet;
@@ -51,6 +52,7 @@ class CustomersImport implements TabularImport
             'complement' => ['Complemento', ['complemento', 'compl']],
             'district' => ['Bairro', ['bairro']],
             'city' => ['Cidade', ['cidade', 'municipio']],
+            'state' => ['UF', ['uf', 'estado']],
             'reference' => ['Referência', ['referencia', 'ponto de referencia']],
         ];
     }
@@ -62,14 +64,14 @@ class CustomersImport implements TabularImport
 
     public function widths(): array
     {
-        return [26, 18, 26, 30, 11, 28, 9, 16, 20, 18, 26];
+        return [26, 18, 26, 30, 11, 28, 9, 16, 20, 18, 6, 26];
     }
 
     public function examples(): array
     {
         return [
-            ['Ana Lima', '(11) 98888-7777', 'ana@email.com', 'Prefere entrega no portão', '01310-100', 'Avenida Paulista', '1000', 'Apto 52', 'Bela Vista', 'São Paulo', 'Prédio azul'],
-            ['Bruno Costa', '11977776666', '', 'Alérgico a camarão', '', '', '', '', '', '', ''],
+            ['Ana Lima', '(11) 98888-7777', 'ana@email.com', 'Prefere entrega no portão', '01310-100', 'Avenida Paulista', '1000', 'Apto 52', 'Bela Vista', 'São Paulo', 'SP', 'Prédio azul'],
+            ['Bruno Costa', '11977776666', '', 'Alérgico a camarão', '', '', '', '', '', '', '', ''],
         ];
     }
 
@@ -99,7 +101,7 @@ class CustomersImport implements TabularImport
             yield [
                 $customer->name, Customer::formatPhone($customer->phone), (string) $customer->email, (string) $customer->notes,
                 (string) $address?->zip_code, (string) $address?->street, (string) $address?->number, (string) $address?->complement,
-                (string) $address?->district, (string) $address?->city, (string) $address?->reference,
+                (string) $address?->district, (string) $address?->city, (string) $address?->state, (string) $address?->reference,
             ];
         }
     }
@@ -116,7 +118,8 @@ class CustomersImport implements TabularImport
             $phone = Customer::normalizePhone($rawPhone);
             $email = mb_strtolower(Sheet::text($v['email'] ?? null));
             $notes = Sheet::text($v['notes'] ?? null);
-            $address = array_map(fn ($key) => Sheet::text($v[$key] ?? null), ['zip_code' => 'zip', 'street' => 'street', 'number' => 'number', 'complement' => 'complement', 'district' => 'district', 'city' => 'city', 'reference' => 'reference']);
+            $address = array_map(fn ($key) => Sheet::text($v[$key] ?? null), ['zip_code' => 'zip', 'street' => 'street', 'number' => 'number', 'complement' => 'complement', 'district' => 'district', 'city' => 'city', 'state' => 'state', 'reference' => 'reference']);
+            $address['state'] = mb_strtoupper($address['state']);
             $hasAddress = $address['street'] !== '' || $address['number'] !== '' || $address['district'] !== '';
 
             $errors = array_keys(array_filter([
@@ -128,6 +131,7 @@ class CustomersImport implements TabularImport
                 'Observações com mais de 1000 caracteres' => mb_strlen($notes) > 1000,
                 'endereço incompleto: precisa de Rua, Número e Bairro' => $hasAddress && ($address['street'] === '' || $address['number'] === '' || $address['district'] === ''),
                 'CEP inválido, use 00000-000' => $address['zip_code'] !== '' && ! preg_match('/^\d{5}-?\d{3}$/', $address['zip_code']),
+                'UF inválida, use a sigla (ex.: SP)' => $address['state'] !== '' && ! DeliveryCity::validState($address['state']),
                 'Rua, Bairro ou Cidade com mais de 120 caracteres' => collect(['street', 'district', 'city'])->contains(fn ($k) => mb_strlen($address[$k]) > 120),
                 'telefone repetido na linha '.($seen[$phone] ?? '') => $phone !== '' && isset($seen[$phone]),
             ]));
