@@ -38,6 +38,62 @@ function importData(string $slug, array $rows, string $mode = 'update'): array
     return [$plan, $plan->hasErrors() ? null : $importer->apply($type, $plan, $mode, "{$slug}.csv", null)];
 }
 
+/** .xlsx montado à mão, com as mesmas linhas em todas as abas (o Excel não gera um assim). */
+function craftedXlsx(string $rows, int $sheets = 1): string
+{
+    $list = $links = '';
+
+    for ($i = 1; $i <= $sheets; $i++) {
+        $list .= "<sheet name=\"Aba {$i}\" sheetId=\"{$i}\" r:id=\"r{$i}\"/>";
+        $links .= "<Relationship Id=\"r{$i}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>";
+    }
+
+    $main = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+    $package = 'http://schemas.openxmlformats.org/package/2006';
+    $office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    $type = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
+    $path = tempnam(sys_get_temp_dir(), 'xlsx');
+    $zip = new ZipArchive;
+    $zip->open($path, ZipArchive::OVERWRITE);
+
+    foreach ([
+        '[Content_Types].xml' => "<Types xmlns=\"{$package}/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"{$type}.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"{$type}.worksheet+xml\"/></Types>",
+        '_rels/.rels' => "<Relationships xmlns=\"{$package}/relationships\"><Relationship Id=\"w\" Type=\"{$office}/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
+        'xl/workbook.xml' => "<workbook {$main} xmlns:r=\"{$office}\"><sheets>{$list}</sheets></workbook>",
+        'xl/_rels/workbook.xml.rels' => "<Relationships xmlns=\"{$package}/relationships\">{$links}</Relationships>",
+        'xl/worksheets/sheet1.xml' => "<worksheet {$main}><sheetData>{$rows}</sheetData></worksheet>",
+    ] as $name => $xml) {
+        $zip->addFromString($name, '<?xml version="1.0" encoding="UTF-8"?>'.$xml);
+    }
+
+    $zip->close();
+
+    return tap(file_get_contents($path), fn () => unlink($path));
+}
+
+it('recusa a planilha que encheria a memória do servidor, com um aviso claro', function () {
+    ['tenant' => $tenant] = salon();
+    $page = Livewire::actingAs(createTenantUser($tenant))->test(ImportsPage::class)->call('choose', 'clientes');
+    $cell = fn (string $at, string $text) => "<c r=\"{$at}\" t=\"inlineStr\"><is><t>{$text}</t></is></c>";
+    $line = fn (int $n, string $cells) => "<row r=\"{$n}\">{$cells}</row>";
+    $good = $line(1, $cell('A1', 'Nome').$cell('B1', 'Telefone')).$line(2, $cell('A2', 'Ana').$cell('B2', '11988887777'));
+    $error = fn (string $bytes, string $name = 'clientes.xlsx') => $page->call('startOver')
+        ->set('file', UploadedFile::fake()->createWithContent($name, $bytes))->errors()->first();
+
+    // A montada à mão é lida normalmente, mesmo com colunas sobrando à direita.
+    expect($error(craftedXlsx($good.$line(3, $cell('A3', 'Bia').$cell('B3', '11977776666').$cell('XFD3', 'x')))))->toBe('')
+        ->and($page->html())->toContain('Bia');
+
+    // Abas repetidas, colunas distantes, texto enorme (compactados, são poucos KB) e CSV só de separadores.
+    expect($error(craftedXlsx($good, 31)))->toContain('grande demais para importar')
+        ->and($error(craftedXlsx(implode('', array_map(fn ($n) => $line($n, $cell("XFD{$n}", 'x')), range(1, 70))))))->toContain('grande demais para importar')
+        ->and($error(craftedXlsx(implode('', array_map(fn ($n) => $line($n, $cell("A{$n}", str_repeat('a', 900_000))), range(1, 40))))))->toContain('grande demais para importar')
+        ->and($error('Nome;Telefone'.str_repeat(';', 1_000_001), 'clientes.csv'))->toContain('grande demais para importar');
+
+    // Defeito que só aparece no meio da leitura: aviso, e não a página de erro.
+    expect($error(craftedXlsx($good.$line(3, $cell('ZZZZZ3', 'x')))))->toContain('Não conseguimos abrir a planilha');
+});
+
 // ---------- Clientes ----------
 
 it('importa clientes pelo telefone, sem duplicar, com endereço e desfazer', function () {

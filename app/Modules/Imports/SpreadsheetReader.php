@@ -7,6 +7,7 @@ use OpenSpout\Reader\CSV\Options as CsvOptions;
 use OpenSpout\Reader\CSV\Reader as CsvReader;
 use OpenSpout\Reader\XLSX\Reader as XlsxReader;
 use RuntimeException;
+use Throwable;
 
 /**
  * Leitura de planilha (Excel ou CSV) com cabeçalhos flexíveis: "Preço", "valor", "PREÇO (R$)"...
@@ -16,6 +17,23 @@ class SpreadsheetReader
 {
     /** Linhas lidas por aba (além disso a planilha é recusada pelo importador). */
     public const MAX_ROWS = 5000;
+
+    /** Colunas lidas por linha: as nossas planilhas usam bem menos; o resto é ignorado. */
+    private const MAX_COLUMNS = 100;
+
+    /**
+     * Teto do arquivo inteiro. Um .xlsx é compactado: poucos KB, com abas repetidas ou colunas
+     * distantes, viram gigabytes ao abrir e derrubariam o servidor de todos os restaurantes.
+     */
+    private const MAX_SHEETS = 30;
+
+    private const MAX_CELLS = 1_000_000;
+
+    private const MAX_TEXT_BYTES = 30 * 1024 * 1024;
+
+    private const CANNOT_OPEN = 'Não conseguimos abrir a planilha. Salve como Excel (.xlsx) ou CSV e tente de novo.';
+
+    private const TOO_BIG = 'Esta planilha é grande demais para importar. Apague as abas e colunas que não vai usar, ou divida em arquivos menores, e tente de novo.';
 
     /**
      * @return array<string, list<list<mixed>>> nome da aba => linhas (CSV vira uma aba "dados")
@@ -80,30 +98,43 @@ class SpreadsheetReader
     private function xlsxSheets(string $path): array
     {
         $reader = new XlsxReader;
+        $sheets = [];
+        $cells = $bytes = 0;
 
         try {
             $reader->open($path);
-        } catch (\Throwable) {
-            throw new RuntimeException('Não conseguimos abrir a planilha. Salve como Excel (.xlsx) ou CSV e tente de novo.');
-        }
 
-        $sheets = [];
-
-        foreach ($reader->getSheetIterator() as $sheet) {
-            $rows = [];
-
-            foreach ($sheet->getRowIterator() as $index => $row) {
-                $rows[$index - 1] = $row->toArray();
-
-                if (count($rows) > self::MAX_ROWS + 50) {
-                    break;
+            foreach ($reader->getSheetIterator() as $sheet) {
+                if (count($sheets) >= self::MAX_SHEETS) {
+                    throw new RuntimeException(self::TOO_BIG);
                 }
+
+                $rows = [];
+
+                foreach ($sheet->getRowIterator() as $index => $row) {
+                    $cells += $row->getNumCells();
+                    $values = array_slice($row->toArray(), 0, self::MAX_COLUMNS);
+                    $bytes += array_sum(array_map(fn ($value) => is_string($value) ? strlen($value) : 0, $values));
+
+                    if ($cells > self::MAX_CELLS || $bytes > self::MAX_TEXT_BYTES) {
+                        throw new RuntimeException(self::TOO_BIG);
+                    }
+
+                    $rows[$index - 1] = $values;
+
+                    if (count($rows) > self::MAX_ROWS + 50) {
+                        break;
+                    }
+                }
+
+                $sheets[$sheet->getName()] = $rows;
             }
-
-            $sheets[$sheet->getName()] = $rows;
+        } catch (Throwable $e) {
+            // Arquivo com defeito pode falhar só no meio da leitura.
+            throw $e->getMessage() === self::TOO_BIG ? $e : new RuntimeException(self::CANNOT_OPEN, previous: $e);
+        } finally {
+            $reader->close();
         }
-
-        $reader->close();
 
         return $sheets;
     }
@@ -122,6 +153,10 @@ class SpreadsheetReader
         $firstLine = strtok($raw, "\n") ?: '';
         $delimiter = collect([';', ',', "\t"])->sortByDesc(fn ($d) => substr_count($firstLine, $d))->first();
 
+        if (substr_count($raw, $delimiter) > self::MAX_CELLS) {
+            throw new RuntimeException(self::TOO_BIG);
+        }
+
         $temp = tempnam(sys_get_temp_dir(), 'planilha');
         file_put_contents($temp, $raw);
 
@@ -135,7 +170,7 @@ class SpreadsheetReader
 
             foreach ($reader->getSheetIterator() as $sheet) {
                 foreach ($sheet->getRowIterator() as $index => $row) {
-                    $rows[$index - 1] = $row->toArray();
+                    $rows[$index - 1] = array_slice($row->toArray(), 0, self::MAX_COLUMNS);
 
                     if (count($rows) > self::MAX_ROWS + 50) {
                         break;
@@ -144,7 +179,7 @@ class SpreadsheetReader
 
                 break;
             }
-        } catch (\Throwable) {
+        } catch (Throwable) {
             throw new RuntimeException('Não conseguimos ler o arquivo CSV. Salve de novo pelo Excel ou use o modelo.');
         } finally {
             $reader->close();

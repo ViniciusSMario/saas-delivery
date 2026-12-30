@@ -24,14 +24,22 @@ final class ErrorPage
 
     private readonly ?Tenant $tenant;
 
-    private function __construct(private readonly Request $request, private readonly Throwable $exception)
+    private function __construct(private readonly Request $request, private readonly ?Throwable $exception)
     {
-        $this->status = $exception instanceof HttpExceptionInterface ? $exception->getStatusCode() : 500;
+        $this->status = match (true) {
+            $exception === null => 503,
+            $exception instanceof HttpExceptionInterface => $exception->getStatusCode(),
+            default => 500,
+        };
         $this->tenant = $this->findTenant();
     }
 
-    /** @return array{status: int, name: ?string, title: string, text: string, actions: list<array{0: string, 1: string}>} */
-    public static function for(Request $request, Throwable $exception): array
+    /**
+     * Sem $exception é a página de manutenção: o deploy monta uma só, antes, para todos os endereços.
+     *
+     * @return array{status: int, name: ?string, title: string, text: string, actions: list<array{0: string, 1: string}>}
+     */
+    public static function for(Request $request, ?Throwable $exception): array
     {
         $page = new self($request, $exception);
         [$title, $text, $actions] = $page->content();
@@ -130,7 +138,7 @@ final class ErrorPage
     /** Texto escrito por nós no abort(403, '...'). */
     private function ownMessage(): ?string
     {
-        $message = trim($this->exception->getMessage());
+        $message = trim((string) $this->exception?->getMessage());
 
         return in_array($message, self::FRAMEWORK_MESSAGES, true) ? null : $message;
     }
@@ -154,6 +162,11 @@ final class ErrorPage
     /** A própria página; se o erro veio de um envio, a página de onde ele saiu. */
     private function retryUrl(): string
     {
+        // Endereço vazio num link abre de novo a página em que a pessoa está.
+        if (! $this->exception) {
+            return '';
+        }
+
         if ($this->request->isMethod('GET')) {
             return $this->request->getRequestUri();
         }
