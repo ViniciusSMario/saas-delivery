@@ -30,7 +30,9 @@ document.addEventListener('keydown', (event) => {
 
 document.addEventListener('alpine:init', () => {
     window.Alpine.data('commandPalette', () => ({
-        open: false,
+        // Não pode se chamar "open": se este arquivo não carregar, o Alpine acha o window.open do
+        // navegador e a busca aparece sozinha, vazia, por cima do painel.
+        shown: false,
         query: '',
         active: 0,
         loading: false,
@@ -86,9 +88,9 @@ document.addEventListener('alpine:init', () => {
         },
 
         show() {
-            if (this.open) return;
+            if (this.shown) return;
             this.previous = document.activeElement;
-            this.open = true;
+            this.shown = true;
             this.query = '';
             this.remote = [];
             this.active = 0;
@@ -96,8 +98,8 @@ document.addEventListener('alpine:init', () => {
         },
 
         hide() {
-            if (! this.open) return;
-            this.open = false;
+            if (! this.shown) return;
+            this.shown = false;
             this.controller?.abort();
             clearTimeout(this.timer);
             this.previous?.focus?.({ preventScroll: true });
