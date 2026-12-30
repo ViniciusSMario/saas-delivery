@@ -8,14 +8,19 @@ use Illuminate\Support\Facades\Storage;
 
 /**
  * Ícone do app instalado no celular. Com logo: o logo centralizado em fundo branco.
- * Sem logo: uma cloche (prato com tampa) branca na cor da marca.
+ * Sem logo: uma cloche (prato com tampa) escura no amarelo do sistema.
  * Variantes: "any" (com margem normal), "maskable" (o Android recorta em círculo:
  * desenho dentro dos 80% centrais) e "badge" (silhueta branca em fundo transparente,
  * para a barra de notificações do Android).
  */
 class AppIcon
 {
-    private const BRAND = [217, 74, 24];
+    private const BRAND = [255, 199, 44];
+
+    private const INK = [26, 26, 26];
+
+    /** Troque ao mudar o desenho: celulares e cache buscam o ícone de novo. */
+    private const DESIGN = '2';
 
     public function png(int $size, string $variant = 'any'): string
     {
@@ -36,7 +41,7 @@ class AppIcon
             $this->drawLogo($image, $canvas, $logo, $variant === 'maskable' ? 0.62 : 0.8);
         } else {
             imagefill($image, 0, 0, imagecolorallocate($image, ...self::BRAND));
-            $this->drawCloche($image, $canvas, $variant === 'maskable' ? 0.62 : 0.74, imagecolorallocate($image, 255, 255, 255));
+            $this->drawCloche($image, $canvas, $variant === 'maskable' ? 0.62 : 0.74, imagecolorallocate($image, ...self::INK));
         }
 
         $final = imagecreatetruecolor($size, $size);
@@ -51,10 +56,10 @@ class AppIcon
         return (string) ob_get_clean();
     }
 
-    /** Chave do cache: muda quando o logo muda. */
+    /** Chave do cache: muda quando o logo ou o desenho muda. */
     public function version(): string
     {
-        return md5((string) Establishment::current()->logo_path);
+        return md5(self::DESIGN.Establishment::current()->logo_path);
     }
 
     private function logo(): ?GdImage

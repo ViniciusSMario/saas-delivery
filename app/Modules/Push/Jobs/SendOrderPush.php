@@ -38,7 +38,7 @@ class SendOrderPush implements ShouldQueue
                 'url' => $subscription->page_url,
                 'icon' => $subscription->icon_url,
                 'sent_at' => now()->getTimestampMs(),
-            ])];
+            ], config('push.customer_ttl'))];
         }
 
         $query = OrderPushSubscription::where('order_id', $this->orderId);

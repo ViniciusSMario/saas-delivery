@@ -7,7 +7,9 @@ use App\Livewire\Tenant\Concerns\PicksMenuItems;
 use App\Modules\Access\Models\User;
 use App\Modules\Cash\CashLedger;
 use App\Modules\Customers\Models\Customer;
+use App\Modules\Delivery\DeliveryCity;
 use App\Modules\Delivery\DeliveryFees;
+use App\Modules\Fiscal\CheckoutCpf;
 use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Orders\Enums\Fulfillment;
 use App\Modules\Orders\Enums\OrderSource;
@@ -40,11 +42,14 @@ class Counter extends Component
 
     public string $customerPhone = '';
 
+    /** CPF para a nota: fica só no pedido, então não vem do cadastro do cliente. */
+    public string $customerCpf = '';
+
     /** Observações do cadastro do cliente (ex.: alergia), só para mostrar. */
     public string $customerNotes = '';
 
     /** @var array<string, string> */
-    public array $address = ['zip_code' => '', 'street' => '', 'number' => '', 'complement' => '', 'district' => '', 'city' => '', 'reference' => ''];
+    public array $address = ['zip_code' => '', 'street' => '', 'number' => '', 'complement' => '', 'district' => '', 'city' => '', 'state' => '', 'city_code' => '', 'reference' => ''];
 
     public string $paymentMethod = '';
 
@@ -64,6 +69,17 @@ class Counter extends Component
     {
         $this->paymentMethod = (string) PaymentMethod::active()->value('code');
         $this->restoreDraft();
+        $this->startAtHomeCity();
+    }
+
+    /** Endereço sem cidade nem UF começa com as do restaurante. */
+    private function startAtHomeCity(): void
+    {
+        $this->address += ['city' => '', 'state' => '', 'city_code' => '']; // rascunho de antes destes campos
+
+        if (trim($this->address['city'].$this->address['state']) === '') {
+            $this->address = array_map(fn ($v) => (string) $v, DeliveryCity::home() + $this->address);
+        }
     }
 
     protected function draftKey(): string
@@ -73,7 +89,7 @@ class Counter extends Component
 
     protected function draftFields(): array
     {
-        return ['cart', 'fulfillment', 'customerName', 'customerPhone', 'customerNotes', 'address', 'paymentMethod', 'changeFor', 'discount', 'notes', 'coupon'];
+        return ['cart', 'fulfillment', 'customerName', 'customerPhone', 'customerCpf', 'customerNotes', 'address', 'paymentMethod', 'changeFor', 'discount', 'notes', 'coupon'];
     }
 
     protected function draftHasContent(): bool
@@ -131,8 +147,10 @@ class Counter extends Component
         $this->customerName = $this->customerName ?: $customer->name;
         $address = $customer->addresses->first();
 
-        if ($address && collect($this->address)->filter()->isEmpty()) {
-            $this->address = array_merge($this->address, array_map(fn ($v) => (string) $v, $address->only(['zip_code', 'street', 'number', 'complement', 'district', 'city', 'reference'])));
+        if ($address && collect($this->address)->except(['city', 'state', 'city_code'])->filter()->isEmpty()) {
+            $saved = DeliveryCity::complete($address->city, $address->state, $address->city_code)
+                + $address->only(['zip_code', 'street', 'number', 'complement', 'district', 'reference']);
+            $this->address = array_map(fn ($v) => (string) $v, $saved + $this->address);
         }
 
         $this->customerNotes = (string) $customer->notes;
@@ -140,8 +158,9 @@ class Counter extends Component
 
     public function clearCart(): void
     {
-        $this->reset('cart', 'customerName', 'customerPhone', 'customerNotes', 'address', 'changeFor', 'discount', 'notes', 'coupon', 'couponInput');
+        $this->reset('cart', 'customerName', 'customerPhone', 'customerCpf', 'customerNotes', 'address', 'changeFor', 'discount', 'notes', 'coupon', 'couponInput');
         $this->fulfillment = 'counter';
+        $this->startAtHomeCity();
         $this->resetErrorBag();
         $this->forgetDraft();
     }
@@ -163,7 +182,7 @@ class Counter extends Component
             $order = $placeOrder->handle([
                 'lines' => $this->cartLines(),
                 'fulfillment' => $this->fulfillment,
-                'customer' => ['name' => $this->customerName, 'phone' => $this->customerPhone],
+                'customer' => ['name' => $this->customerName, 'phone' => $this->customerPhone, 'cpf' => $this->customerCpf],
                 'address' => $this->address,
                 'payment_method' => $this->paymentMethod,
                 'change_for' => $this->changeFor !== '' ? Money::parse($this->changeFor) : null,
@@ -206,7 +225,11 @@ class Counter extends Component
             $discount = $coupon->discountFor(Money::cents($subtotal), Money::cents($fee))->cents;
         }
 
+        $cpfMode = CheckoutCpf::current();
+
         return view('livewire.tenant.orders.counter', $this->pickerData() + [
+            'asksCpf' => $cpfMode !== CheckoutCpf::Off,
+            'cpfRequired' => $cpfMode->requiredFor(Fulfillment::tryFrom($this->fulfillment) ?? Fulfillment::Counter),
             'appliedCoupon' => $coupon,
             'loyalty' => Customer::isValidPhone($this->customerPhone) ? app(Loyalty::class)->statusForPhone($this->customerPhone) : null,
             'couponProblem' => $this->coupon !== '' && ! $coupon ? 'Este cupom não existe mais.' : $couponProblem,
@@ -215,6 +238,8 @@ class Counter extends Component
             'subtotal' => Money::cents($subtotal),
             'fee' => Money::cents($fee),
             'zones' => DeliveryFees::byZone() ? $fees->zones() : collect(),
+            'asksState' => DeliveryCity::asksState(),
+            'states' => DeliveryCity::states(),
             'unknownZone' => $this->fulfillment === 'delivery' && $quote === null && trim($this->address['district'] ?? '') !== '',
             'total' => Money::cents(max(0, $subtotal - $discount + $fee)),
             'canDiscount' => $this->user()->can('orders.discount'),

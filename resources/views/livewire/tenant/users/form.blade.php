@@ -1,7 +1,7 @@
-<form wire:submit="save" class="space-y-6">
+<form wire:submit="save" data-guard class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <a href="{{ route('users.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-stone-500 hover:text-stone-800" wire:navigate><x-icon name="chevron-left" class="size-4" /> Usuários</a>
+            <a href="{{ route('users.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Usuários</a>
             <h1 class="page-title mt-1">{{ $userId ? 'Editar usuário' : 'Novo usuário' }}</h1>
         </div>
         <button type="submit" class="btn-primary" wire:loading.attr="disabled"><x-icon name="check" class="size-4" /> Salvar</button>
@@ -43,15 +43,15 @@
             @foreach ($roles as ['role' => $role, 'assignable' => $assignable])
                 <label wire:key="role-{{ $role->id }}" @class([
                     'flex items-start gap-3 rounded-lg border p-3',
-                    'border-stone-200' => $assignable,
-                    'cursor-not-allowed border-stone-100 bg-stone-50 opacity-60' => ! $assignable,
+                    'border-line' => $assignable,
+                    'cursor-not-allowed border-line bg-surface dim' => ! $assignable,
                 ])>
                     <input type="checkbox" value="{{ $role->id }}" wire:model="roleIds" class="checkbox mt-0.5" @disabled(! $assignable)>
                     <span>
                         <span class="block text-sm font-medium">{{ $role->name }}</span>
-                        <span class="block text-xs text-stone-500">{{ $role->description }}</span>
+                        <span class="block text-xs text-muted">{{ $role->description }}</span>
                         @unless ($assignable)
-                            <span class="block text-xs text-stone-500">Você não pode conceder este perfil.</span>
+                            <span class="block text-xs text-muted">Você não pode conceder este perfil.</span>
                         @endunless
                     </span>
                 </label>

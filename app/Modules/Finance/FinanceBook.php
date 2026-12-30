@@ -105,7 +105,8 @@ class FinanceBook
 
     /**
      * Fechamento do caixa: um recebimento já baixado por forma de pagamento (vendas
-     * menos estornos), na conta ligada à forma. Idempotente pelo source_ref.
+     * menos estornos), na conta ligada à forma. Idempotente pelo source_ref. Se o dia teve mais
+     * estorno do que venda numa forma (correção de pedido de outro dia), a diferença sai da conta.
      */
     public function recordCashSession(CashSession $session): void
     {
@@ -121,15 +122,17 @@ class FinanceBook
         foreach ($net as $methodId => $cents) {
             $method = $methods[$methodId];
 
-            if ($cents <= 0 || ! $method->financialAccount) {
+            if ($cents === 0 || ! $method->financialAccount) {
                 continue;
             }
 
+            $refund = $cents < 0;
+
             FinancialEntry::firstOrCreate(['source_ref' => "cash_session:{$session->id}:{$method->code}"], [
-                'kind' => 'receivable',
-                'description' => "Vendas · {$session->register->name} · {$method->name}",
-                'financial_category_id' => $category->id,
-                'amount_cents' => Money::cents($cents),
+                'kind' => $refund ? 'payable' : 'receivable',
+                'description' => ($refund ? 'Estornos' : 'Vendas')." · {$session->register->name} · {$method->name}",
+                'financial_category_id' => $refund ? FinancialCategory::firstOrCreate(['name' => 'Estornos de vendas', 'kind' => 'payable'])->id : $category->id,
+                'amount_cents' => Money::cents(abs($cents)),
                 'due_date' => $closedOn,
                 'status' => 'paid',
                 'paid_on' => $closedOn,

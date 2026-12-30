@@ -1,4 +1,4 @@
-<form wire:submit="save" class="space-y-6">
+<form wire:submit="save" data-guard class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="page-title">Configurações</h1>
         <button type="submit" class="btn-primary" wire:loading.attr="disabled"><x-icon name="check" class="size-4" /> Salvar</button>
@@ -15,7 +15,21 @@
         </div>
 
         <label class="flex items-center gap-2 text-sm font-medium"><input type="checkbox" wire:model="accepts_online_orders" class="checkbox"> Receber pedidos online pelo cardápio</label>
-        <p class="hint -mt-2">Desligado, o cardápio continua visível, mas sem carrinho. Os pedidos também só entram no horário de funcionamento.</p>
+        <p class="hint -mt-2">Desligado, o cardápio continua visível, mas ninguém consegue pedir. Os pedidos também só entram no horário de funcionamento.</p>
+
+        <div class="space-y-2">
+            <label class="flex items-center gap-2 text-sm font-medium"><input type="checkbox" wire:model.live="accepts_scheduled_orders" class="checkbox"> Aceitar pedidos agendados</label>
+            <p class="hint">O cliente marca o dia e a hora, mesmo com o restaurante fechado ou com os pedidos pausados. Você confirma o horário quando o pedido chega, e ele volta a tocar e imprime na hora de preparar.</p>
+            @if ($accepts_scheduled_orders)
+                <div class="max-w-xs">
+                    <label for="schedule_days" class="label">Com quanta antecedência</label>
+                    <select wire:model="schedule_days" id="schedule_days" class="input">
+                        @foreach (\App\Modules\Orders\OrderSchedule::DAYS as $days => $label)<option value="{{ $days }}">{{ $label }}</option>@endforeach
+                    </select>
+                    @error('schedule_days') <p class="field-error">{{ $message }}</p> @enderror
+                </div>
+            @endif
+        </div>
 
         <div>
             <label class="flex flex-wrap items-center gap-2 text-sm">
@@ -75,15 +89,66 @@
         <p class="hint">Desligado, a venda continua mesmo com estoque negativo, e o insumo fica em alerta.</p>
     </section>
 
+    <section class="card card-body scroll-mt-24 space-y-2" id="entregadores">
+        <h2 class="section-title">Entregadores</h2>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model="track_courier_cash" class="checkbox"> Controlar o dinheiro que fica com os entregadores</label>
+        <p class="hint">A tela do Caixa mostra quanto cada um está trazendo das entregas pagas em dinheiro, e você dá baixa quando ele entrega.</p>
+    </section>
+
     <section class="card card-body">
         <h2 class="section-title">Formas de pagamento aceitas</h2>
-        <p class="hint">Pagamento na entrega, na retirada ou no balcão.</p>
+        <p class="hint">Pagamento na entrega, na retirada ou no balcão. Para receber o Pix antes, cadastre a chave logo abaixo.</p>
         <div class="mt-3 flex flex-wrap gap-6">
             @foreach ($methods as $method)
                 <label class="flex items-center gap-2 text-sm" wire:key="pm-{{ $method->id }}"><input type="checkbox" wire:model="paymentMethods.{{ $method->id }}" class="checkbox"> {{ $method->name }}</label>
             @endforeach
         </div>
         @error('paymentMethods') <p class="field-error">{{ $message }}</p> @enderror
+    </section>
+
+    <section class="card card-body space-y-4" id="pix">
+        <div>
+            <h2 class="section-title">Pix no pedido online</h2>
+            <p class="hint">Com a chave cadastrada, quem escolhe Pix recebe o QR code e o código já com o valor do pedido, e um botão para mandar o comprovante no seu WhatsApp. O pedido aparece no painel como "Pix a conferir" até alguém confirmar. Sem chave, o Pix continua sendo pago na entrega ou na retirada.</p>
+        </div>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+                <label for="pix_key_type" class="label">Tipo da chave</label>
+                <select wire:model.live="pix_key_type" id="pix_key_type" class="input">
+                    @foreach ($pixTypes as $type)
+                        <option value="{{ $type->value }}">{{ $type->label() }}</option>
+                    @endforeach
+                </select>
+                @error('pix_key_type') <p class="field-error">{{ $message }}</p> @enderror
+            </div>
+            <div>
+                <label for="pix_key" class="label">Chave Pix</label>
+                <input wire:model="pix_key" id="pix_key" type="text" maxlength="100" class="input" placeholder="{{ $pixType->example() }}" autocomplete="off" autocapitalize="none" spellcheck="false">
+                @error('pix_key') <p class="field-error">{{ $message }}</p> @enderror
+            </div>
+            <div>
+                <label for="pix_holder" class="label">Nome do titular</label>
+                <input wire:model="pix_holder" id="pix_holder" type="text" maxlength="60" class="input" placeholder="Como aparece no app do banco" autocomplete="off">
+                @error('pix_holder') <p class="field-error">{{ $message }}</p> @enderror
+            </div>
+            <div>
+                <label for="pix_whatsapp" class="label">WhatsApp que recebe os comprovantes</label>
+                <input wire:model="pix_whatsapp" id="pix_whatsapp" type="tel" maxlength="20" class="input" placeholder="(11) 98888-7777" autocomplete="off">
+                @error('pix_whatsapp') <p class="field-error">{{ $message }}</p> @enderror
+            </div>
+        </div>
+        @if (in_array($pixType->value, ['cpf', 'phone', 'email'], true))
+            <p class="hint -mt-2">O cliente vê esta chave. Se não quiser mostrar {{ ['cpf' => 'seu CPF', 'phone' => 'seu celular', 'email' => 'seu e-mail'][$pixType->value] }}, crie uma chave aleatória no app do banco e use aqui.</p>
+        @endif
+
+        @if ($pixQr)
+            <div class="flex flex-wrap items-center gap-4 rounded-xl border border-line p-4">
+                <div class="size-32 shrink-0 bg-white [&_svg]:size-full" role="img" aria-label="QR code da chave Pix salva">{!! $pixQr !!}</div>
+                <p class="min-w-56 flex-1 text-sm text-muted"><strong class="block text-ink">Teste a chave salva</strong> Leia este QR code com o app do banco, de outra conta, e veja se o nome que aparece é o seu. Não precisa pagar. No pedido do cliente, o valor já vai preenchido.</p>
+            </div>
+        @endif
+        <p class="hint">O dinheiro cai direto na sua conta, e o banco não avisa o sistema. Confira no app do banco antes de confirmar: comprovante pode ser falso ou de um Pix só agendado.</p>
     </section>
 
     <section class="card card-body">

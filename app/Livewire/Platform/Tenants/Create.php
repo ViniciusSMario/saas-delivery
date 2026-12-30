@@ -4,6 +4,7 @@ namespace App\Livewire\Platform\Tenants;
 
 use App\Platform\Actions\OnboardTenant;
 use App\Platform\Models\Plan;
+use App\Support\TaxId;
 use App\Tenancy\Actions\ProvisionTenant;
 use App\Tenancy\Exceptions\InvalidTenantData;
 use Illuminate\Support\Facades\Auth;
@@ -48,7 +49,7 @@ class Create extends Component
         return [
             'name' => ['required', 'string', 'max:120'],
             'slug' => ['required', 'regex:'.ProvisionTenant::SLUG_PATTERN],
-            'document' => ['nullable', 'regex:/^\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}$/'],
+            'document' => ['nullable', fn ($attribute, $value, $fail) => TaxId::hasFormat($value) ? null : $fail('Informe um CPF (000.000.000-00) ou CNPJ (00.000.000/0000-00).')],
             'plan_id' => ['nullable', 'exists:central.plans,id'],
             'owner_name' => ['required', 'string', 'max:120'],
             'owner_email' => ['required', 'email', 'max:160'],
@@ -58,7 +59,7 @@ class Create extends Component
     protected function validationAttributes(): array
     {
         return [
-            'name' => 'nome', 'slug' => 'endereço', 'document' => 'CNPJ', 'plan_id' => 'plano',
+            'name' => 'nome', 'slug' => 'endereço', 'document' => 'CPF ou CNPJ', 'plan_id' => 'plano',
             'owner_name' => 'nome do dono', 'owner_email' => 'e-mail do dono',
         ];
     }
@@ -67,7 +68,6 @@ class Create extends Component
     {
         return [
             'slug.regex' => 'Use de 3 a 40 letras minúsculas, números ou hífen (sem começar ou terminar com hífen).',
-            'document.regex' => 'Informe um CNPJ no formato 00.000.000/0000-00.',
         ];
     }
 

@@ -1,5 +1,5 @@
 /*
- * Tema dos e-mails (vira estilo inline no envio). Mesmas cores do sistema: marca laranja,
+ * Tema dos e-mails (vira estilo inline no envio). Mesmas cores do sistema: vermelho da logo,
  * neutros stone, cartão branco arredondado. Clientes de e-mail ignoram muita coisa de CSS:
  * aqui só o que funciona no Gmail, Outlook e Apple Mail.
  */
@@ -31,7 +31,7 @@ blockquote {
 }
 
 a {
-    color: #c2410c;
+    color: #b3200f;
 }
 
 a img {
@@ -117,7 +117,7 @@ img {
 }
 
 .brand-mark {
-    background-color: #ea580c;
+    background-color: #d9291c;
     border-radius: 10px;
     color: #ffffff;
     display: inline-block;
@@ -138,12 +138,13 @@ img {
     vertical-align: middle;
 }
 
-/* Logo */
-
-.logo {
-    height: 75px;
-    max-height: 75px;
-    width: 75px;
+.brand-logo {
+    color: #d9291c;
+    font-size: 24px;
+    font-weight: bold;
+    height: 50px;
+    vertical-align: middle;
+    width: 152px;
 }
 
 /* Corpo: cartão */
@@ -166,7 +167,7 @@ img {
     -premailer-width: 570px;
     background-color: #ffffff;
     border: 1px solid #e7e5e4;
-    border-top: 4px solid #ea580c;
+    border-top: 4px solid #d9291c;
     border-radius: 16px;
     box-shadow: 0 1px 3px rgba(28, 25, 23, 0.06);
     margin: 0 auto;
@@ -321,11 +322,11 @@ img {
 .button-primary,
 .button-red,
 .button-error {
-    background-color: #ea580c;
-    border-bottom: 13px solid #ea580c;
-    border-left: 28px solid #ea580c;
-    border-right: 28px solid #ea580c;
-    border-top: 13px solid #ea580c;
+    background-color: #d9291c;
+    border-bottom: 13px solid #d9291c;
+    border-left: 28px solid #d9291c;
+    border-right: 28px solid #d9291c;
+    border-top: 13px solid #d9291c;
 }
 
 .button-green,
@@ -340,12 +341,12 @@ img {
 /* Painel (destaque) */
 
 .panel {
-    border-left: #ea580c solid 4px;
+    border-left: #d9291c solid 4px;
     margin: 21px 0;
 }
 
 .panel-content {
-    background-color: #fff7ed;
+    background-color: #fdf1ef;
     border-radius: 0 10px 10px 0;
     color: #44403c;
     padding: 16px;

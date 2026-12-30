@@ -35,7 +35,7 @@ class AppManifestController
             'start_url' => '/',
             'scope' => '/',
             'display' => 'standalone',
-            'background_color' => '#f5f5f4',
+            'background_color' => '#ffffff',
             'theme_color' => '#ffffff',
             'icons' => [
                 ['src' => "/app-icon/192.png?v={$version}", 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],

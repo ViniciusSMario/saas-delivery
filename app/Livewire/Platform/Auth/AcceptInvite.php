@@ -11,7 +11,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 /** Link do convite da equipe: a pessoa escolhe a senha e segue para o login (com 2FA). */
-#[Layout('components.layouts.guest', ['brand' => 'Admin da plataforma', 'eyebrow' => 'Equipe do SaaS'])]
+#[Layout('components.layouts.guest', ['brand' => 'Admin da plataforma'])]
 #[Title('Escolher senha')]
 class AcceptInvite extends Component
 {

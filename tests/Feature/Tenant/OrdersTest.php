@@ -232,7 +232,7 @@ it('aceita o pedido pelo site nos dois formatos de endereço e mostra o acompanh
         $this->get($base.'/pedido/'.$order->public_token)
             ->assertOk()
             ->assertSee('#'.$order->number)
-            ->assertSee('Pedido recebido')
+            ->assertSee('Pedido enviado ao restaurante')
             ->assertSee('R$ 40,00')
             ->assertSee('Troco para R$ 50,00');
     }
@@ -249,9 +249,21 @@ it('aceita o pedido pelo site nos dois formatos de endereço e mostra o acompanh
 
 it('oferece o manifesto para instalar o cardápio como app', function () {
     foreach ([tenantUrl($this->a, '/cardapio'), 'http://localhost/cardapio/teste1'] as $base) {
-        $this->get($base.'/manifest.webmanifest')
+        $manifest = $this->get($base.'/manifest.webmanifest')
             ->assertOk()
             ->assertJson(['start_url' => $base, 'display' => 'standalone']);
+
+        // O navegador só instala se o endereço inicial estiver dentro do escopo e houver ícones de 192 e 512.
+        expect($manifest->json('start_url'))->toStartWith($manifest->json('scope'))
+            ->and(collect($manifest->json('icons'))->map(fn ($icon) => $icon['sizes'].' '.$icon['purpose'])->all())
+            ->toBe(['192x192 any', '512x512 any', '512x512 maskable']);
+
+        foreach ($manifest->json('icons') as $icon) {
+            expect($icon['src'])->toStartWith($base.'/app-icon/');
+            $png = $this->get($icon['src'])->assertOk()->assertHeader('Content-Type', 'image/png')->getContent();
+            expect(getimagesizefromstring($png)[0].'x'.getimagesizefromstring($png)[1])->toBe($icon['sizes']);
+        }
+        $this->get($base.'/app-icon/999.png')->assertNotFound();
     }
 });
 
@@ -265,17 +277,17 @@ it('volta para o checkout com o erro quando o pedido é recusado', function () {
         ->assertSessionHasErrors();
 });
 
-it('mostra o carrinho no cardápio só quando aceita pedidos', function () {
+it('mostra a sacola no cardápio só quando aceita pedidos', function () {
     orderMenu($this->a);
     $this->get(tenantUrl($this->a, '/cardapio'))
-        ->assertSee('Ver carrinho')
+        ->assertSee('Ver sacola')
         ->assertSee('picker(', false)
         // Os botões "Adicionar" (combos, folha do produto) ficam dentro do escopo Alpine do app.
         ->assertSee('x-data="menuApp()"', false)
         ->assertSee('window.menuCatalog', false);
 
     inTenant($this->a, fn () => OpeningHour::query()->update(['is_closed' => true]));
-    $this->get(tenantUrl($this->a, '/cardapio'))->assertDontSee('Ver carrinho')->assertSee('Estamos fechados agora');
+    $this->get(tenantUrl($this->a, '/cardapio'))->assertDontSee('Ver sacola')->assertSee('Estamos fechados agora');
 });
 
 it('segue o fluxo de status com as permissões de cada perfil', function () {

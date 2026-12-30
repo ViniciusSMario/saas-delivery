@@ -14,11 +14,11 @@
     </div>
 
     <div class="grid gap-4 sm:grid-cols-3">
-        <button type="button" wire:click="$set('status', 'overdue')" class="card card-body flex items-start gap-4 text-left transition hover:border-red-300 hover:shadow-md">
-            <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600"><x-icon name="alert" class="size-5" /></span>
+        <button type="button" wire:click="$set('status', 'overdue')" class="card card-body flex items-start gap-4 text-left transition hover:border-accent">
+            <span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent-tint text-accent"><x-icon name="alert" class="size-5" /></span>
             <span>
                 <span class="stat-label block">A pagar vencido</span>
-                <span @class(['stat-value block', 'text-red-600' => ! $overduePayable->isZero()])>{{ $overduePayable->format() }}</span>
+                <span @class(['stat-value block', 'text-accent' => ! $overduePayable->isZero()])>{{ $overduePayable->format() }}</span>
             </span>
         </button>
         <x-ui.stat label="A pagar em 7 dias" :value="$next7Payable->format()" icon="calendar" tone="amber" />
@@ -40,7 +40,7 @@
         @if ($status !== 'overdue')
             <input wire:model.live="month" type="month" class="input w-auto" aria-label="Mês">
         @endif
-        <span class="text-sm text-stone-500">Mês: entrou {{ $monthIn->format() }} · saiu {{ $monthOut->format() }} · resultado {{ $monthIn->subtract($monthOut)->format() }}</span>
+        <span class="text-sm text-muted">Mês: entrou {{ $monthIn->format() }} · saiu {{ $monthOut->format() }} · resultado {{ $monthIn->subtract($monthOut)->format() }}</span>
     </div>
 
     <div class="card overflow-x-auto">
@@ -52,15 +52,15 @@
                     <tr wire:key="e-{{ $entry->id }}">
                         <td class="whitespace-nowrap">{{ $entry->due_date->format('d/m/Y') }}</td>
                         <td>
-                            <p class="font-medium text-stone-900">{{ $entry->description }}</p>
-                            <p class="text-xs text-stone-500">{{ $entry->kindLabel() }}{{ $entry->counterparty ? ' · '.$entry->counterparty : '' }}{{ $entry->recurrence === 'monthly' ? ' · mensal' : '' }}</p>
+                            <p class="font-medium text-ink">{{ $entry->description }}</p>
+                            <p class="text-xs text-muted">{{ $entry->kindLabel() }}{{ $entry->counterparty ? ' · '.$entry->counterparty : '' }}{{ $entry->recurrence === 'monthly' ? ' · mensal' : '' }}</p>
                         </td>
-                        <td class="text-stone-500">{{ $entry->category?->name ?? '—' }}</td>
+                        <td class="text-muted">{{ $entry->category?->name ?? '—' }}</td>
                         <td>
-                            <span @class(['badge', 'bg-green-100 text-green-800' => $label === 'Pago', 'bg-red-100 text-red-700' => $label === 'Vencido', 'bg-stone-100 text-stone-600' => in_array($label, ['Em aberto', 'Cancelado'])])>{{ $label }}</span>
-                            @if ($entry->paid_on)<span class="block text-xs text-stone-500">{{ $entry->paid_on->format('d/m') }} · {{ $entry->account?->name }}</span>@endif
+                            <span @class(['badge', 'bg-success-tint text-success-ink' => $label === 'Pago', 'bg-accent-tint text-accent-deep' => $label === 'Vencido', 'bg-surface text-muted' => in_array($label, ['Em aberto', 'Cancelado'])])>{{ $label }}</span>
+                            @if ($entry->paid_on)<span class="block text-xs text-muted">{{ $entry->paid_on->format('d/m') }} · {{ $entry->account?->name }}</span>@endif
                         </td>
-                        <td @class(['text-right font-medium whitespace-nowrap', 'text-red-700' => $entry->kind === 'payable', 'text-green-700' => $entry->kind === 'receivable'])>
+                        <td @class(['text-right font-medium whitespace-nowrap', 'text-accent-deep' => $entry->kind === 'payable', 'text-success-ink' => $entry->kind === 'receivable'])>
                             {{ $entry->kind === 'payable' ? '- ' : '' }}{{ $entry->amount_cents->format() }}
                         </td>
                         <td class="text-right whitespace-nowrap">
@@ -68,7 +68,7 @@
                                 @if ($entry->status === 'open')
                                     <button type="button" wire:click="startPay({{ $entry->id }})" class="btn-link">{{ $entry->kind === 'payable' ? 'Pagar' : 'Receber' }}</button>
                                     <a href="{{ route('finance.edit', $entry) }}" class="btn-link ml-2" wire:navigate>Editar</a>
-                                    <button type="button" wire:click="cancel({{ $entry->id }})" wire:confirm="Cancelar este lançamento?" class="btn-link ml-2 text-red-700">Cancelar</button>
+                                    <button type="button" wire:click="cancel({{ $entry->id }})" wire:confirm="Cancelar este lançamento?" class="btn-link ml-2 text-accent-deep">Cancelar</button>
                                 @endif
                             @endcan
                         </td>
@@ -88,11 +88,11 @@
     {{ $entries->links() }}
 
     @if ($paying)
-        <div class="fixed inset-0 z-40 flex items-end justify-center bg-stone-950/50 p-4 backdrop-blur-sm sm:items-center" wire:click.self="$set('payingId', null)">
+        <div class="fixed inset-0 z-40 flex items-end justify-center bg-ink/50 p-4 sm:items-center" wire:click.self="$set('payingId', null)">
             <form wire:submit="pay" class="card w-full max-w-sm space-y-4 p-5">
                 <div>
                     <h3 class="text-lg font-semibold">{{ $paying->kind === 'payable' ? 'Registrar pagamento' : 'Registrar recebimento' }}</h3>
-                    <p class="text-sm text-stone-500">{{ $paying->description }} · {{ $paying->amount_cents->format() }}</p>
+                    <p class="text-sm text-muted">{{ $paying->description }} · {{ $paying->amount_cents->format() }}</p>
                 </div>
                 <div>
                     <label for="accountId" class="label">Conta</label>

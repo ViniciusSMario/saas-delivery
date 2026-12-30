@@ -4,6 +4,7 @@ namespace App\Modules\Menu\Import;
 
 use App\Modules\Access\Models\User;
 use App\Modules\Imports\Models\DataImport;
+use App\Modules\Menu\Models\CategorySize;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -17,7 +18,7 @@ class MenuTemplates
     public static function segments(): array
     {
         return [
-            'pizzaria' => ['name' => 'Pizzaria', 'icon' => 'flame', 'text' => 'Pizzas salgadas e doces, bordas recheadas e bebidas.'],
+            'pizzaria' => ['name' => 'Pizzaria', 'icon' => 'flame', 'text' => 'Pizzas em dois tamanhos, com meio a meio, bordas recheadas e bebidas.'],
             'hamburgueria' => ['name' => 'Hamburgueria', 'icon' => 'utensils', 'text' => 'Lanches, porções, ponto da carne e adicionais.'],
             'acai' => ['name' => 'Açaí e sorvetes', 'icon' => 'gift', 'text' => 'Copos por tamanho, coberturas e complementos.'],
             'marmitaria' => ['name' => 'Restaurante e marmitas', 'icon' => 'bag', 'text' => 'Pratos do dia, marmitas por tamanho e guarnições.'],
@@ -32,11 +33,11 @@ class MenuTemplates
 
         $sheet = [
             'products' => array_map(fn ($row, $i) => ['line' => $i + 2, 'values' => array_combine(
-                ['category', 'name', 'description', 'price', 'featured', 'addons'],
-                $row,
+                ['category', 'name', 'description', 'price', 'featured', 'addons', 'sizes'],
+                array_pad($row, 7, ''),
             )], $data['products'], array_keys($data['products'])),
             'addons' => array_map(fn ($row, $i) => ['line' => $i + 2, 'values' => array_combine(['group', 'min', 'max', 'option', 'price'], $row)], $data['addons'], array_keys($data['addons'])),
-            'columns' => ['category', 'name', 'description', 'price', 'featured', 'addons'],
+            'columns' => ['category', 'name', 'description', 'price', 'featured', 'addons', 'sizes'],
             'addonSheet' => true,
         ];
 
@@ -46,7 +47,15 @@ class MenuTemplates
             throw ValidationException::withMessages(['segment' => $plan->errors[0]]);
         }
 
-        return app(MenuImporter::class)->apply($plan, 'skip', 'Modelo: '.self::segments()[$segment]['name'], null, null, $user);
+        $import = app(MenuImporter::class)->apply($plan, 'skip', 'Modelo: '.self::segments()[$segment]['name'], null, null, $user);
+
+        // Só nos tamanhos que este modelo criou: os do restaurante ficam como ele deixou.
+        foreach ($data['flavors'] ?? [] as $size => $max) {
+            CategorySize::whereKey($import->items()->where('subject_type', 'category_size')->pluck('subject_id'))
+                ->where('name', $size)->update(['max_flavors' => $max]);
+        }
+
+        return $import;
     }
 
     /** @return list<string> nomes dos produtos (para a prévia no assistente) */
@@ -55,19 +64,20 @@ class MenuTemplates
         return array_column($this->data($segment)['products'] ?? [], 1);
     }
 
-    /** @return array{products: list<array>, addons: list<array>}|null [categoria, nome, descrição, preço, destaque, adicionais] */
+    /** @return array{products: list<array>, addons: list<array>, flavors?: array<string, int>}|null produto: [categoria, nome, descrição, preço, destaque, adicionais, tamanhos]; flavors: tamanho => sabores */
     private function data(string $segment): ?array
     {
         return match ($segment) {
             'pizzaria' => [
+                'flavors' => ['Grande' => 2],
                 'products' => [
-                    ['Pizzas', 'Margherita', 'Molho de tomate, muçarela, tomate e manjericão.', '49,90', 'sim', 'Borda; Adicionais da pizza'],
-                    ['Pizzas', 'Calabresa', 'Calabresa fatiada, cebola e azeitona.', '52,90', 'sim', 'Borda; Adicionais da pizza'],
-                    ['Pizzas', 'Portuguesa', 'Presunto, ovo, cebola, ervilha e muçarela.', '56,90', '', 'Borda; Adicionais da pizza'],
-                    ['Pizzas', 'Frango com catupiry', 'Frango desfiado e catupiry original.', '56,90', '', 'Borda; Adicionais da pizza'],
-                    ['Pizzas', 'Quatro queijos', 'Muçarela, provolone, parmesão e gorgonzola.', '58,90', '', 'Borda; Adicionais da pizza'],
-                    ['Pizzas doces', 'Chocolate', 'Chocolate ao leite e granulado.', '46,90', '', 'Borda'],
-                    ['Pizzas doces', 'Romeu e Julieta', 'Goiabada e muçarela.', '46,90', '', 'Borda'],
+                    ['Pizzas', 'Margherita', 'Molho de tomate, muçarela, tomate e manjericão.', '', 'sim', 'Borda; Adicionais da pizza', 'Broto 34,90; Grande 49,90'],
+                    ['Pizzas', 'Calabresa', 'Calabresa fatiada, cebola e azeitona.', '', 'sim', 'Borda; Adicionais da pizza', 'Broto 37,90; Grande 52,90'],
+                    ['Pizzas', 'Portuguesa', 'Presunto, ovo, cebola, ervilha e muçarela.', '', '', 'Borda; Adicionais da pizza', 'Broto 41,90; Grande 56,90'],
+                    ['Pizzas', 'Frango com catupiry', 'Frango desfiado e catupiry original.', '', '', 'Borda; Adicionais da pizza', 'Broto 41,90; Grande 56,90'],
+                    ['Pizzas', 'Quatro queijos', 'Muçarela, provolone, parmesão e gorgonzola.', '', '', 'Borda; Adicionais da pizza', 'Broto 43,90; Grande 58,90'],
+                    ['Pizzas doces', 'Chocolate', 'Chocolate ao leite e granulado.', '', '', 'Borda', 'Broto 31,90; Grande 46,90'],
+                    ['Pizzas doces', 'Romeu e Julieta', 'Goiabada e muçarela.', '', '', 'Borda', 'Broto 31,90; Grande 46,90'],
                     ['Bebidas', 'Refrigerante 2 L', 'Coca-Cola, Guaraná ou Sprite.', '14,00', '', ''],
                     ['Bebidas', 'Refrigerante lata', '350 ml.', '6,00', '', ''],
                     ['Bebidas', 'Água sem gás', '500 ml.', '4,00', '', ''],

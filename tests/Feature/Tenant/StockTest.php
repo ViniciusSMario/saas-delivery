@@ -13,6 +13,8 @@ use App\Modules\Orders\Actions\ChangeOrderStatus;
 use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Orders\Enums\OrderSource;
 use App\Modules\Orders\Enums\OrderStatus;
+use App\Modules\Orders\Models\OrderItemProduct;
+use App\Modules\Reports\SalesReport;
 use App\Modules\Stock\Actions\SaveRecipe;
 use App\Modules\Stock\Models\Recipe;
 use App\Modules\Stock\Models\StockItem;
@@ -176,6 +178,40 @@ it('combo baixa a ficha de cada produto incluído', function () {
 
     expect($k['cheese']->fresh()->quantity)->toBe('4.600')
         ->and($k['box']->fresh()->quantity)->toBe('98.000');
+});
+
+it('estoque e relatório usam o combo como foi vendido, não o de hoje', function () {
+    $k = kitchen(); // a pizza custa R$ 9,50 pela ficha: 200 g de muçarela e 1 caixa
+    $combo = Combo::create(['name' => 'Combo 2 pizzas', 'price_cents' => Money::parse('90')]);
+    $combo->items()->create(['product_id' => $k['pizza']->id, 'quantity' => 2]);
+    $sell = fn (int $quantity) => app(PlaceOrder::class)->handle([
+        'lines' => [['type' => 'combo', 'id' => $combo->id, 'quantity' => $quantity]],
+        'fulfillment' => 'pickup', 'customer' => ['name' => 'C', 'phone' => '11966665555'], 'payment_method' => 'pix',
+    ], OrderSource::Online);
+    $report = fn () => app(SalesReport::class)->topProducts(...app(SalesReport::class)->range('today', 'today'))->sole();
+
+    $order = $sell(3);
+    $combo->items()->update(['quantity' => 1]);
+    app(ChangeOrderStatus::class)->handle($order, OrderStatus::Preparing);
+
+    expect($k['box']->fresh()->quantity)->toBe('94.000')
+        ->and($report()['cost']->format())->toBe('R$ 57,00')
+        ->and($report()['margin'])->toBe(78.9);
+
+    // Soma cada venda com o combo que ela teve: 6 pizzas da primeira e 1 da segunda.
+    $second = $sell(1);
+    expect($report())->toMatchArray(['quantity' => 4])->and($report()['cost']->format())->toBe('R$ 66,50');
+
+    // Pedido antigo, sem os produtos guardados: vale o combo de hoje (3 combos de 1 pizza).
+    OrderItemProduct::where('order_item_id', $order->items()->sole()->id)->delete();
+    expect($report()['cost']->format())->toBe('R$ 38,00');
+    OrderItemProduct::query()->delete();
+    app(ChangeOrderStatus::class)->handle($second, OrderStatus::Preparing);
+    expect($k['box']->fresh()->quantity)->toBe('93.000');
+
+    // Um produto do combo sem ficha: não dá para saber o custo.
+    $combo->items()->create(['product_id' => $k['soda']->id, 'quantity' => 1]);
+    expect($report())->toMatchArray(['cost' => null, 'margin' => null]);
 });
 
 it('fechar a conta da mesa baixa o que não passou pela cozinha', function () {

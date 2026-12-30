@@ -4,9 +4,12 @@ namespace App\Modules\Tables\Models;
 
 use App\Modules\Access\Models\User;
 use App\Modules\Cash\Models\CashMovement;
+use App\Modules\Cash\MovementType;
 use App\Modules\Establishment\Models\Setting;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\OrderItem;
+use App\Modules\Tables\BillSplit;
 use App\Modules\Tables\CommandStatus;
 use App\Support\Casts\MoneyCast;
 use App\Support\Money;
@@ -14,6 +17,7 @@ use App\Tenancy\TenantModel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 /** Conta de uma mesa ou avulsa. Os itens são os pedidos lançados nela. */
 class Command extends TenantModel
@@ -32,7 +36,19 @@ class Command extends TenantModel
             'discount_cents' => MoneyCast::class,
             'total_cents' => MoneyCast::class,
             'closed_at' => 'datetime',
+            'split' => 'array',
         ];
+    }
+
+    public function billSplit(): ?BillSplit
+    {
+        return BillSplit::fromArray($this->split);
+    }
+
+    /** @return Collection<string, array{item: OrderItem, quantity: int, total: Money}> itens da conta, sem os cancelados */
+    public function billItems(): Collection
+    {
+        return BillSplit::items($this->orders()->where('status', '!=', OrderStatus::Cancelled->value)->with('items.addons')->get()->flatMap->items);
     }
 
     public function diningTable(): BelongsTo
@@ -50,6 +66,17 @@ class Command extends TenantModel
         return $this->hasMany(CashMovement::class)->orderBy('id');
     }
 
+    /** Recebimentos que valem: sem os estornados. Antes de fechar, é o que já foi pago em partes. */
+    public function receipts(): HasMany
+    {
+        return $this->payments()->where('type', MovementType::Sale->value)->whereDoesntHave('refund');
+    }
+
+    public function received(): Money
+    {
+        return Money::cents((int) $this->receipts()->sum('amount_cents'));
+    }
+
     public function openedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'opened_by');
@@ -62,7 +89,7 @@ class Command extends TenantModel
 
     public function displayName(): string
     {
-        return $this->diningTable ? 'Mesa '.$this->diningTable->name : ($this->label ?: 'Comanda #'.$this->number);
+        return $this->diningTable ? $this->diningTable->label() : ($this->label ?: 'Comanda #'.$this->number);
     }
 
     /** Soma dos pedidos não cancelados. */

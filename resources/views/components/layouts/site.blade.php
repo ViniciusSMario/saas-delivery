@@ -1,37 +1,42 @@
-@props(['title' => null])
+@props(['title', 'heading' => null, 'lead' => null, 'mascot' => false])
+{{-- Páginas do site fora da inicial (cadastro, conta criada, termos, privacidade). Visual em resources/css/site.css. --}}
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <meta name="theme-color" content="#d4461b">
-    <title>{{ $title ? $title.' · ' : '' }}{{ config('app.name') }}</title>
-    <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700,800&display=swap" rel="stylesheet">
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <meta name="theme-color" content="#ee5729">
+    <title>{{ $title }} · {{ config('app.name') }}</title>
+    @include('partials.favicon')
+    <link rel="preload" href="{{ Vite::asset('resources/fonts/archivo.woff2') }}" as="font" type="font/woff2" crossorigin>
+    @vite(['resources/css/app.css', 'resources/css/site.css', 'resources/js/app.js'])
 </head>
-<body class="min-h-screen bg-white text-stone-900 antialiased">
-    <header class="sticky top-0 z-30 border-b border-stone-200/70 bg-white/90 backdrop-blur-lg">
-        <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-            <a href="{{ route('home') }}" class="flex items-center gap-2.5 font-extrabold tracking-tight">
-                <span class="flex size-9 items-center justify-center rounded-xl bg-brand-600 text-white"><x-icon name="utensils" class="size-5" /></span>
-                {{ config('app.name') }}
-            </a>
-            <nav class="flex items-center gap-2 text-sm">
-                <a href="{{ route('home') }}#planos" class="btn-ghost hidden sm:inline-flex">Planos</a>
-                <a href="{{ route('signup.create') }}" class="btn-primary">Teste grátis</a>
-            </nav>
-        </div>
-    </header>
+<body class="site">
+    <a href="#conteudo" class="pula">Pular para o conteúdo</a>
+    @include('partials.site-topo')
 
-    {{ $slot }}
-
-    <footer class="border-t border-stone-200 bg-stone-50">
-        <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-8 text-sm text-stone-500 sm:px-6">
-            <p>© {{ now()->year }} {{ config('app.name') }}. Sistema para restaurantes, pizzarias e lanchonetes.</p>
-            <a href="{{ route('signup.create') }}" class="btn-link">Criar conta</a>
+    <main>
+        <div class="capa">
+            <div class="miolo">
+                <h1>{{ $heading ?? $title }}</h1>
+                @if ($lead)<p class="chamada">{{ $lead }}</p>@endif
+            </div>
+            @if ($mascot)<div class="pouso"><img class="tomate comemora" src="/site/tomate-feliz.webp" width="320" height="339" alt=""></div>@endif
+            <div class="trilho" aria-hidden="true"></div>
         </div>
+        <div class="pendurado" id="conteudo">
+            {{ $slot }}
+        </div>
+    </main>
+
+    <footer class="miolo rodape-pe">
+        <a href="{{ route('home') }}"><x-marca class="marca-logo" /></a>
+        <p>© {{ now()->year }} {{ config('app.name') }}. Sistema para restaurantes, pizzarias e lanchonetes.</p>
+        <nav aria-label="Rodapé">
+            <a href="{{ route('legal.terms') }}">Termos de uso</a>
+            <a href="{{ route('legal.privacy') }}">Privacidade</a>
+        </nav>
     </footer>
 
     @livewireScripts

@@ -4,6 +4,7 @@ namespace App\Platform\Billing;
 
 use App\Platform\Models\Invoice;
 use App\Platform\Models\Plan;
+use App\Support\TaxId;
 use App\Tenancy\Contracts\SubscriptionPortal;
 use App\Tenancy\Models\Tenant;
 use Illuminate\Validation\ValidationException;
@@ -38,6 +39,8 @@ class Portal implements SubscriptionPortal
             'period_ends_at' => $tenant->current_period_ends_at?->timezone('America/Sao_Paulo')->format('d/m/Y'),
             'pay_url' => $tenant->openInvoiceUrl(),
             'current_plan' => $tenant->plan?->slug,
+            // Cliente já criado no gateway: o documento está lá.
+            'needs_document' => ! $tenant->billing_customer_id,
             'plans' => Plan::available()->get()->map(fn (Plan $plan) => [
                 'slug' => $plan->slug,
                 'name' => $plan->name,
@@ -63,7 +66,7 @@ class Portal implements SubscriptionPortal
         ];
     }
 
-    public function subscribe(Tenant $tenant, string $planSlug, string $actor): ?string
+    public function subscribe(Tenant $tenant, string $planSlug, string $actor, ?string $document = null): ?string
     {
         $plan = Plan::available()->where('slug', $planSlug)->first();
 
@@ -83,6 +86,10 @@ class Portal implements SubscriptionPortal
         }
 
         $tenant->billing_email ??= $actor;
+
+        if (! $tenant->billing_customer_id && $document !== null) {
+            $tenant->document = trim($document) === '' ? null : TaxId::format($document);
+        }
 
         return $this->subscriptions->subscribe($tenant, $plan, $actor);
     }

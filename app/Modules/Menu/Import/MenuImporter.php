@@ -4,17 +4,18 @@ namespace App\Modules\Menu\Import;
 
 use App\Modules\Access\Audit;
 use App\Modules\Access\Models\User;
+use App\Modules\Imports\ImportRecorder;
+use App\Modules\Imports\Models\DataImport;
 use App\Modules\Menu\Models\Addon;
 use App\Modules\Menu\Models\AddonGroup;
 use App\Modules\Menu\Models\Category;
-use App\Modules\Imports\ImportRecorder;
-use App\Modules\Imports\Models\DataImport;
+use App\Modules\Menu\Models\CategorySize;
 use App\Modules\Menu\Models\Product;
 use App\Modules\Menu\Models\ProductImage;
+use App\Modules\Menu\SizePrices;
 use App\Support\Money;
+use App\Support\Photo;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -25,11 +26,18 @@ class MenuImporter
 {
     private ImportRecorder $recorder;
 
+    public function __construct(private SizePrices $sizePrices)
+    {
+    }
+
     /** @var array<string, int> chave do nome => id */
     private array $categoryIds = [];
 
     /** @var array<string, int> */
     private array $groupIds = [];
+
+    /** @var array<int, array<string, int>> category_id => nome do tamanho => id */
+    private array $sizesByCategory = [];
 
     /** @var list<string> fotos gravadas no disco (apagadas se a transação falhar) */
     private array $stored = [];
@@ -62,7 +70,7 @@ class MenuImporter
                 return $import;
             });
         } catch (\Throwable $e) {
-            Storage::disk('tenant')->delete($this->stored);
+            Photo::delete($this->stored);
 
             throw $e;
         }
@@ -162,6 +170,7 @@ class MenuImporter
                     'is_available' => $product->is_available,
                     'is_featured' => $product->is_featured,
                     'addon_groups' => $product->addonGroups->pluck('id')->all(),
+                    'sizes' => array_map(fn (Money $price) => $price->cents, $this->sizePrices->current($product)),
                 ]);
 
                 // Célula em branco não muda o que já existe.
@@ -176,6 +185,12 @@ class MenuImporter
                 ], fn ($value) => $value !== null))->save();
             }
 
+            if ($row['sizes']) {
+                $this->sizePrices->sync($product, $this->sizeIds($product->category_id, $row['sizes']));
+            } elseif ($product->wasChanged('category_id')) {
+                $this->sizePrices->sync($product, $this->sizePrices->current($product));
+            }
+
             if ($row['groups'] !== null) {
                 $product->addonGroups()->sync(collect($row['groups'])
                     ->values()
@@ -184,10 +199,7 @@ class MenuImporter
             }
 
             if ($row['photo'] && $photos && ($file = $photos->read($row['photo']))) {
-                [$bytes, $extension] = $file;
-                $path = "products/{$product->id}/".Str::random(40).'.'.$extension;
-                Storage::disk('tenant')->put($path, $bytes);
-                $this->stored[] = $path;
+                $this->stored[] = $path = Photo::store($file, "products/{$product->id}", small: true);
                 $image = $product->images()->create(['path' => $path, 'position' => (int) $product->images()->max('position') + 1]);
                 $this->track('image', $image->id, 'created');
                 $photosSaved++;
@@ -195,6 +207,33 @@ class MenuImporter
         }
 
         return $photosSaved;
+    }
+
+    /**
+     * Preços por id do tamanho; o que a categoria ainda não tem é criado.
+     *
+     * @param  list<array{name: string, price: int}>  $sizes
+     * @return array<int, Money>
+     */
+    private function sizeIds(int $categoryId, array $sizes): array
+    {
+        $this->sizesByCategory[$categoryId] ??= CategorySize::where('category_id', $categoryId)->ordered()->get()
+            ->mapWithKeys(fn (CategorySize $size) => [MenuSpreadsheet::plain($size->name) => $size->id])->all();
+        $prices = [];
+
+        foreach ($sizes as $size) {
+            $key = MenuSpreadsheet::plain($size['name']);
+
+            if (! isset($this->sizesByCategory[$categoryId][$key])) {
+                $model = CategorySize::create(['category_id' => $categoryId, 'name' => $size['name'], 'position' => count($this->sizesByCategory[$categoryId])]);
+                $this->track('category_size', $model->id, 'created');
+                $this->sizesByCategory[$categoryId][$key] = $model->id;
+            }
+
+            $prices[$this->sizesByCategory[$categoryId][$key]] = Money::cents($size['price']);
+        }
+
+        return $prices;
     }
 
     private function track(string $type, int $id, string $action, ?array $before = null): void
@@ -242,15 +281,26 @@ class MenuImporter
 
                     // Já vendido (ou num combo): fica excluído, mas guardado para o histórico.
                     $used = DB::connection('tenant')->table('order_items')->where('product_id', $product->id)->exists()
+                        || DB::connection('tenant')->table('order_item_products')->where('product_id', $product->id)->exists()
+                        || DB::connection('tenant')->table('order_item_flavors')->where('product_id', $product->id)->exists()
                         || DB::connection('tenant')->table('combo_items')->where('product_id', $product->id)->exists();
                     $used ? $product->delete() : $product->forceDelete();
                 } else {
                     $before = $item->before;
-                    $product->forceFill(collect($before)->except('addon_groups')->all())->save();
+                    $product->forceFill(collect($before)->except(['addon_groups', 'sizes'])->all())->save();
+                    // Importação de antes dos tamanhos não guardou nada deles: fica como está.
+                    $this->sizePrices->sync($product, isset($before['sizes'])
+                        ? array_map(Money::cents(...), $before['sizes'])
+                        : $this->sizePrices->current($product));
                     $product->addonGroups()->sync(collect($before['addon_groups'] ?? [])
                         ->mapWithKeys(fn ($id, $position) => [$id => ['position' => $position]])->all());
                 }
             }
+
+            // Tamanho que outro produto ou combo já usa continua na categoria.
+            CategorySize::whereKey($items->get('category_size', collect())->pluck('subject_id'))->whereDoesntHave('prices')
+                ->whereNotIn('id', DB::connection('tenant')->table('combo_items')->whereNotNull('category_size_id')->select('category_size_id'))
+                ->delete();
 
             foreach ($items->get('addon', collect()) as $item) {
                 $item->action === 'created'
@@ -287,6 +337,6 @@ class MenuImporter
             Audit::record('menu.import_undone', $import, ['arquivo' => $import->file_name], $user);
         });
 
-        Storage::disk('tenant')->delete($files);
+        Photo::delete($files);
     }
 }

@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\Crypt;
 use Throwable;
 
 /**
- * Configuração do WhatsApp do estabelecimento (tabela settings). As credenciais do
+ * Configuração do WhatsApp do estabelecimento (tabela settings). É opcional e vem desligado: o
+ * aviso principal ao cliente é a notificação no celular (App\Modules\Push\CustomerAlerts). As credenciais do
  * provedor ficam criptografadas com a APP_KEY.
  *
  * Provedores: manual (botão com a mensagem pronta, sem envio automático),
@@ -16,9 +17,9 @@ use Throwable;
 class WhatsAppSettings
 {
     public const PROVIDERS = [
-        'manual' => 'Manual (botão “Avisar no WhatsApp”)',
+        'manual' => 'Botão no pedido',
         'evolution' => 'Evolution API',
-        'cloud' => 'WhatsApp Cloud API (Meta, oficial)',
+        'cloud' => 'WhatsApp oficial (Meta)',
     ];
 
     /** evento => [rótulo, ligado por padrão, texto padrão] */
@@ -47,6 +48,12 @@ class WhatsAppSettings
     public static function automatic(): bool
     {
         return self::enabled() && self::provider() !== 'manual';
+    }
+
+    /** Envio automático só para quem não ativou as notificações no celular (economiza mensagens). */
+    public static function onlyWithoutPush(): bool
+    {
+        return (bool) Setting::read('whatsapp_only_without_push', true);
     }
 
     /** @return array<string, string> */

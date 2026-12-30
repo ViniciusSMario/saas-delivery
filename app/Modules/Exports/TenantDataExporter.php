@@ -3,6 +3,7 @@
 namespace App\Modules\Exports;
 
 use App\Modules\Establishment\Models\Establishment;
+use App\Modules\Establishment\Models\Setting;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -20,24 +21,33 @@ class TenantDataExporter
     public const TABLES = [
         'establishment' => 'estabelecimento',
         'opening_hours' => 'horarios',
+        'special_hours' => 'horarios_datas_especiais',
         'customers' => 'clientes',
         'customer_addresses' => 'clientes_enderecos',
         'orders' => 'pedidos',
         'order_items' => 'pedidos_itens',
         'order_item_addons' => 'pedidos_itens_adicionais',
+        'order_item_products' => 'pedidos_itens_combos',
+        'order_item_flavors' => 'pedidos_itens_sabores',
         'order_payments' => 'pedidos_pagamentos',
         'order_status_history' => 'pedidos_historico',
+        'order_edits' => 'pedidos_alteracoes',
         'categories' => 'cardapio_categorias',
+        'category_sizes' => 'cardapio_tamanhos',
         'products' => 'cardapio_produtos',
+        'product_sizes' => 'cardapio_precos_por_tamanho',
         'addon_groups' => 'cardapio_grupos_adicionais',
         'addons' => 'cardapio_adicionais',
         'combos' => 'cardapio_combos',
         'combo_items' => 'cardapio_combos_itens',
+        'fiscal_settings' => 'fiscal_dados',
+        'fiscal_profiles' => 'fiscal_grupos',
         'tables' => 'mesas',
         'commands' => 'comandas',
         'cash_registers' => 'caixas',
         'cash_sessions' => 'caixas_sessoes',
         'cash_movements' => 'caixas_movimentos',
+        'courier_settlements' => 'entregadores_acertos',
         'financial_accounts' => 'financeiro_contas',
         'financial_categories' => 'financeiro_categorias',
         'financial_entries' => 'financeiro_lancamentos',
@@ -130,7 +140,7 @@ class TenantDataExporter
     {
         $lines = [
             'Exportação de dados - '.(Establishment::current()->trade_name ?: tenant()->name),
-            'Gerada em '.now()->timezone('America/Sao_Paulo')->format('d/m/Y H:i'),
+            'Gerada em '.now()->timezone(Setting::read('timezone', 'America/Sao_Paulo'))->format('d/m/Y H:i'),
             '',
             'planilhas/: um arquivo CSV por assunto (separador ";", abre no Excel ou no Google Planilhas).',
             'Valores em dinheiro estão em reais (colunas terminadas em "_reais").',

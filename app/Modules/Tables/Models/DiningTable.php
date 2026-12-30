@@ -29,6 +29,32 @@ class DiningTable extends TenantModel
         static::creating(fn (DiningTable $table) => $table->qr_token ??= self::newQrToken());
     }
 
+    /** O nome sem "Mesa" na frente: "Mesa 5" e "5" são a mesma mesa. Vazio se o nome for só "Mesa". */
+    public static function withoutPrefix(string $name): string
+    {
+        return trim((string) preg_replace('/^\s*mesa\b[\s.:#-]*/iu', '', $name));
+    }
+
+    /** Para depois da palavra "mesa" e para os quadrinhos do mapa: "5". */
+    public function shortName(): string
+    {
+        return self::withoutPrefix($this->name) ?: $this->name;
+    }
+
+    /** "Mesa 5", tanto para quem cadastrou "5" quanto para quem cadastrou "Mesa 5". */
+    public function label(): string
+    {
+        return trim('Mesa '.self::withoutPrefix($this->name));
+    }
+
+    /** Já existe outra mesa que apareceria com este nome. */
+    public static function nameTaken(string $name, ?int $except = null): bool
+    {
+        $same = fn (string $other) => mb_strtolower(self::withoutPrefix($other)) === mb_strtolower(self::withoutPrefix($name));
+
+        return self::query()->when($except, fn (Builder $q) => $q->whereKeyNot($except))->pluck('name')->contains($same);
+    }
+
     public static function newQrToken(): string
     {
         return Str::random(24);

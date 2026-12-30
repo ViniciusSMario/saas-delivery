@@ -4,6 +4,7 @@ namespace App\Platform\Backups;
 
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 /**
  * Cópia dos backups fora do servidor (S3, Backblaze B2, Cloudflare R2, Wasabi...).
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\Storage;
  */
 class Offsite
 {
+    private const NOTE = 'database-offsite.json';
+
     public function enabled(): bool
     {
         return (string) config('platform.backups.offsite_disk') !== '';
@@ -22,7 +25,10 @@ class Offsite
         return Storage::disk(config('platform.backups.offsite_disk'));
     }
 
-    /** Envia uma pasta (ou um arquivo) do disco local para o bucket. */
+    /**
+     * Envia uma pasta (ou um arquivo) do disco local para o bucket e confere o tamanho lá.
+     * Termina sem erro só se tudo chegou.
+     */
     public function upload(string $path): void
     {
         $local = Storage::disk('backups');
@@ -30,12 +36,38 @@ class Offsite
 
         foreach ($files as $file) {
             $stream = $local->readStream($file);
-            $this->disk()->writeStream($file, $stream);
 
-            if (is_resource($stream)) {
-                fclose($stream);
+            try {
+                $sent = $this->disk()->writeStream($file, $stream);
+            } finally {
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
+            }
+
+            // Disco com "throw" desligado não lança erro: devolve false.
+            if ($sent === false || $this->disk()->size($file) !== $local->size($file)) {
+                throw new RuntimeException("A cópia de {$file} não chegou inteira ao armazenamento externo.");
             }
         }
+    }
+
+    /** Último backup do banco inteiro que chegou ao bucket (fica anotado no disco local). */
+    public function lastDatabaseCopy(): ?string
+    {
+        return $this->notes()->exists(self::NOTE)
+            ? json_decode((string) $this->notes()->get(self::NOTE), true)['file'] ?? null
+            : null;
+    }
+
+    public function noteDatabaseCopy(string $file): void
+    {
+        $this->notes()->put(self::NOTE, json_encode(['file' => $file, 'at' => now()->toIso8601String()]));
+    }
+
+    private function notes(): Filesystem
+    {
+        return Storage::disk('backups');
     }
 
     public function delete(string $path): void

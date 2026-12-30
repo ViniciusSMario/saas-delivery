@@ -15,7 +15,7 @@ use Livewire\Component;
  * Segunda etapa do login do admin. Sem 2FA configurado, mostra o QR code e
  * só aceita o login depois que o primeiro código for confirmado.
  */
-#[Layout('components.layouts.guest', ['brand' => 'Admin da plataforma', 'eyebrow' => 'Equipe do SaaS'])]
+#[Layout('components.layouts.guest', ['brand' => 'Admin da plataforma'])]
 #[Title('Verificação em duas etapas')]
 class TwoFactor extends Component
 {

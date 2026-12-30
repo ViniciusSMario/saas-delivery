@@ -28,7 +28,7 @@ RUN npm run build
 FROM php:8.3-fpm-alpine AS app
 
 COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/
-RUN install-php-extensions pdo_pgsql pgsql intl zip bcmath pcntl redis opcache gd \
+RUN install-php-extensions pdo_pgsql pgsql intl zip bcmath pcntl redis opcache gd soap \
     && apk add --no-cache postgresql17-client tar curl tini
 
 COPY docker/production/php.ini /usr/local/etc/php/conf.d/zz-app.ini

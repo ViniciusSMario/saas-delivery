@@ -18,4 +18,7 @@ return [
 
     // Aviso de "pedido pronto" com mais de 10 minutos na fila do serviço de push não serve mais.
     'ttl' => (int) env('PUSH_TTL', 600),
+
+    // Aviso ao cliente: o celular pode estar sem internet; ainda serve por uma hora (só chega o mais novo do pedido).
+    'customer_ttl' => (int) env('PUSH_CUSTOMER_TTL', 3600),
 ];

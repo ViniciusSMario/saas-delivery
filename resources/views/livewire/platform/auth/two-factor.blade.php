@@ -2,11 +2,11 @@
     <h2 class="section-title text-lg">Verificação em duas etapas</h2>
 
     @if ($setup)
-        <p class="mt-1 text-sm text-stone-500">Primeiro acesso: escaneie o QR code com um app autenticador (Google Authenticator, Authy, 1Password...) e digite o código gerado.</p>
-        <div class="mt-4 flex justify-center rounded-lg border border-stone-200 bg-white p-3">{!! $qr !!}</div>
+        <p class="mt-1 text-sm text-muted">Primeiro acesso: escaneie o QR code com um app autenticador (Google Authenticator, Authy, 1Password...) e digite o código gerado.</p>
+        <div class="mt-4 flex justify-center rounded-lg border border-line bg-white p-3">{!! $qr !!}</div>
         <p class="hint mt-2 text-center">Ou digite a chave: <code class="font-mono break-all">{{ $secret }}</code></p>
     @else
-        <p class="mt-1 text-sm text-stone-500">Digite o código de 6 dígitos do seu app autenticador.</p>
+        <p class="mt-1 text-sm text-muted">Digite o código de 6 dígitos do seu app autenticador.</p>
     @endif
 
     <form wire:submit="verify" class="mt-6 space-y-4">

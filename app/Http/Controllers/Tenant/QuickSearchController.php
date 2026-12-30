@@ -77,7 +77,7 @@ class QuickSearchController
 
         if ($user->can('menu.manage')) {
             Product::query()
-                ->with('category')
+                ->with(['category', 'sizes'])
                 ->search($term)
                 ->orderBy('name')
                 ->limit(self::PER_GROUP)
@@ -89,7 +89,7 @@ class QuickSearchController
                         'title' => $product->name,
                         'subtitle' => implode(' · ', array_filter([
                             $product->category?->name,
-                            $product->price_cents->format(),
+                            $product->priceLabel(),
                             ! $product->is_active ? 'inativo' : (! $product->is_available ? 'esgotado' : null),
                         ])),
                         'url' => route('menu.products.edit', $product),

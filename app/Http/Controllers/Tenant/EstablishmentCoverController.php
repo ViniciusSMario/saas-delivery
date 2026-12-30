@@ -15,6 +15,6 @@ class EstablishmentCoverController
 
         abort_unless($path && Storage::disk('tenant')->exists($path), 404);
 
-        return Storage::disk('tenant')->response($path, headers: ['Cache-Control' => 'public, max-age=300']);
+        return Storage::disk('tenant')->response($path, headers: ['Cache-Control' => request()->has('v') ? 'public, max-age=2592000' : 'public, max-age=300']);
     }
 }

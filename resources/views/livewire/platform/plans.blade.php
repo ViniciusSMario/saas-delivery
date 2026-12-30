@@ -44,11 +44,11 @@
             </div>
 
             <fieldset>
-                <legend class="label">Limites <span class="font-normal text-stone-500">(vazio = ilimitado)</span></legend>
+                <legend class="label">Limites <span class="font-normal text-muted">(vazio = ilimitado)</span></legend>
                 <div class="grid gap-3 sm:grid-cols-4">
                     @foreach (Plan::LIMIT_LABELS as $key => [$label])
                         <div>
-                            <label for="limit-{{ $key }}" class="text-xs font-medium text-stone-600 first-letter:uppercase">{{ $label }}</label>
+                            <label for="limit-{{ $key }}" class="text-xs font-medium text-muted first-letter:uppercase">{{ $label }}</label>
                             <input wire:model="limits.{{ $key }}" id="limit-{{ $key }}" type="number" min="1" class="input mt-1" placeholder="Ilimitado">
                             @error('limits.'.$key) <p class="field-error">{{ $message }}</p> @enderror
                         </div>
@@ -60,7 +60,7 @@
                 <legend class="label">Recursos</legend>
                 <div class="grid gap-2 sm:grid-cols-3">
                     @foreach (Plan::FEATURE_LABELS as $key => $label)
-                        <label class="flex items-start gap-2 rounded-xl border border-stone-200 px-3 py-2.5 text-sm">
+                        <label class="flex items-start gap-2 rounded-xl border border-line px-3 py-2.5 text-sm">
                             <input wire:model="features.{{ $key }}" type="checkbox" class="checkbox mt-0.5"> {{ $label }}
                         </label>
                     @endforeach
@@ -70,11 +70,11 @@
             <div class="grid gap-3 sm:grid-cols-3">
                 <label class="flex items-start gap-2 text-sm">
                     <input wire:model="isActive" type="checkbox" class="checkbox mt-0.5">
-                    <span><span class="font-medium">Ativo</span><span class="block text-xs text-stone-500">Aceita novas assinaturas e trocas de plano.</span></span>
+                    <span><span class="font-medium">Ativo</span><span class="block text-xs text-muted">Aceita novas assinaturas e trocas de plano.</span></span>
                 </label>
                 <label class="flex items-start gap-2 text-sm">
                     <input wire:model="isPublic" type="checkbox" class="checkbox mt-0.5">
-                    <span><span class="font-medium">Na vitrine</span><span class="block text-xs text-stone-500">Aparece no site e no cadastro. Desmarcado: só a equipe atribui.</span></span>
+                    <span><span class="font-medium">Na vitrine</span><span class="block text-xs text-muted">Aparece no site e no cadastro. Desmarcado: só a equipe atribui.</span></span>
                 </label>
                 <div>
                     <label for="plan-sort" class="label">Ordem na vitrine</label>
@@ -102,19 +102,19 @@
                 @forelse ($plans as $plan)
                     <tr wire:key="plan-{{ $plan->id }}">
                         <td>
-                            <p class="font-semibold text-stone-900">{{ $plan->name }}</p>
-                            <p class="font-mono text-xs text-stone-500">{{ $plan->slug }}</p>
+                            <p class="font-semibold text-ink">{{ $plan->name }}</p>
+                            <p class="font-mono text-xs text-muted">{{ $plan->slug }}</p>
                         </td>
                         <td class="text-right font-medium whitespace-nowrap tabular-nums">{{ $plan->price()->format() }}</td>
-                        <td class="whitespace-nowrap text-stone-600">{{ $plan->trial_days }} dias</td>
-                        <td class="text-xs text-stone-600">
+                        <td class="whitespace-nowrap text-muted">{{ $plan->trial_days }} dias</td>
+                        <td class="text-xs text-muted">
                             @foreach (Plan::LIMIT_LABELS as $key => [$label, $unlimited])
                                 <span class="block">{{ $plan->limit($key) === null ? $unlimited : number_format($plan->limit($key), 0, ',', '.').' '.$label }}</span>
                             @endforeach
                         </td>
                         <td class="text-xs">
                             @foreach (Plan::FEATURE_LABELS as $key => $label)
-                                <span @class(['block', 'text-stone-700' => $plan->hasFeature($key), 'text-stone-400 line-through' => ! $plan->hasFeature($key)])>{{ \Illuminate\Support\Str::before($label, ' (') }}</span>
+                                <span @class(['block', 'text-ink' => $plan->hasFeature($key), 'text-muted line-through' => ! $plan->hasFeature($key)])>{{ \Illuminate\Support\Str::before($label, ' (') }}</span>
                             @endforeach
                         </td>
                         <td class="text-right tabular-nums">{{ $plan->subscribers_count }}</td>

@@ -10,15 +10,15 @@
 {{-- Hora do sufoco: a faixa muda de cor quando a previsão está aumentada ou os pedidos online pausados. --}}
 <section wire:poll.30s aria-label="Hora do sufoco" @class([
     'card flex flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center print:hidden',
-    'border-red-200 bg-red-50' => $state === 'paused',
-    'border-amber-200 bg-amber-50' => $state === 'busy',
+    'border-accent bg-accent-tint' => $state === 'paused',
+    'border-primary bg-primary-tint ring-1 ring-primary' => $state === 'busy',
 ])>
     <div class="flex min-w-0 flex-1 items-center gap-3">
         <span @class([
-            'flex size-10 shrink-0 items-center justify-center rounded-xl',
-            'bg-red-600 text-white' => $state === 'paused',
-            'bg-amber-500 text-white' => $state === 'busy',
-            'bg-stone-100 text-stone-500' => $state === 'normal',
+            'flex size-10 shrink-0 items-center justify-center rounded-full',
+            'bg-accent text-white' => $state === 'paused',
+            'bg-primary text-on-primary' => $state === 'busy',
+            'bg-surface text-ink' => $state === 'normal',
         ])>
             <x-icon :name="$state === 'paused' ? 'pause' : 'flame'" class="size-5" />
         </span>
@@ -32,7 +32,7 @@
                     Movimento normal
                 @endif
             </p>
-            <p class="text-sm text-stone-600">
+            <p class="text-sm text-muted">
                 @if ($state === 'paused')
                     O cardápio avisa o cliente e volta a receber sozinho em {{ $leftMinutes }} min.
                     @if ($extra) Previsão +{{ $extra }} min até {{ $delayUntil->timezone($timezone)->format('H:i') }}. @endif
@@ -51,7 +51,7 @@
     @can('orders.manage')
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
             <div class="flex items-center gap-1.5" role="group" aria-label="Aumentar a previsão">
-                <span class="mr-1 text-xs font-semibold text-stone-500 uppercase">Previsão</span>
+                <span class="mr-1 text-xs font-semibold text-muted uppercase">Previsão</span>
                 @foreach (\App\Modules\Orders\RushMode::DELAY_OPTIONS as $minutes)
                     <button type="button" wire:click="delay({{ $minutes }})" wire:loading.attr="disabled"
                             @class(['btn-sm', 'btn-secondary' => $extra !== $minutes, 'btn-primary' => $extra === $minutes])
@@ -69,7 +69,7 @@
                             <x-icon name="play" class="size-4" /> Retomar agora
                         </button>
                     @else
-                        <span class="mr-1 text-xs font-semibold text-stone-500 uppercase">Pausar online</span>
+                        <span class="mr-1 text-xs font-semibold text-muted uppercase">Pausar online</span>
                         @foreach (\App\Modules\Orders\RushMode::PAUSE_OPTIONS as $minutes)
                             <button type="button" wire:click="pause({{ $minutes }})" wire:loading.attr="disabled" class="btn-secondary btn-sm">
                                 {{ $minutes >= 60 ? ($minutes / 60).' h' : $minutes.' min' }}

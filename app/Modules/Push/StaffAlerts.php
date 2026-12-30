@@ -11,9 +11,11 @@ use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Enums\PaymentStatus;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderReview;
+use App\Modules\Orders\OrderSchedule;
 use App\Modules\Push\Jobs\SendPush;
 use App\Modules\Push\Jobs\WarnWaitingOrder;
 use App\Modules\Push\Models\PushSubscription;
+use App\Modules\Tables\Actions\ManageCommand;
 use App\Modules\Tables\Models\Command;
 use App\Modules\Tables\Models\DiningTable;
 use Illuminate\Support\Str;
@@ -23,7 +25,9 @@ use Illuminate\Support\Str;
  * - Modo app: entrega pronta → entregadores; prato de mesa pronto → garçons;
  *   entrega mandada pela gerência → aquele entregador.
  * - Painel: pedido novo do cardápio online → quem atende pedidos (cozinha, caixa, gerência);
- *   pedido ainda sem aceite depois de X minutos → gerência. Cada um escolhe em Minha conta.
+ *   conta pedida → quem recebe no caixa; pedido ainda sem aceite depois de X minutos → gerência;
+ *   pedido lançado na mesa → só quem ligar (são muitos por noite, e o painel aberto já toca).
+ *   Cada um escolhe em Minha conta.
  */
 class StaffAlerts
 {
@@ -33,6 +37,13 @@ class StaffAlerts
 
     public const BAD_REVIEW = 'bad_review';
 
+    public const BILL = 'bill_requested';
+
+    public const TABLE_ORDER = 'table_order';
+
+    /** Avisos que começam desligados: a pessoa liga em Minha conta. */
+    private const OFF_BY_DEFAULT = [self::TABLE_ORDER];
+
     /** Nota que gera aviso para a gerência (1 ou 2 estrelas). */
     public const BAD_REVIEW_MAX = 2;
 
@@ -40,6 +51,19 @@ class StaffAlerts
     public const WAITING_MINUTES_SETTING = 'order_waiting_alert_minutes';
 
     public const WAITING_MINUTES_DEFAULT = 5;
+
+    /** Do que a pessoa é avisada, para completar "O celular avisa ...". */
+    public static function summaryFor(User $user): string
+    {
+        if (! $user->usesFieldMode()) {
+            return 'quando chegar um pedido pelo cardápio online';
+        }
+
+        return implode(' e ', array_filter([
+            $user->hasPermission(Permission::TablesManage) ? 'quando um prato da mesa ficar pronto' : null,
+            $user->hasPermission(Permission::DeliveriesOperate) ? 'quando uma entrega ficar pronta ou for mandada para você' : null,
+        ]));
+    }
 
     public static function receivesAlerts(User $user): bool
     {
@@ -61,6 +85,8 @@ class StaffAlerts
 
         return array_filter([
             self::NEW_ORDER => 'Pedido novo do cardápio online',
+            self::BILL => $user->hasPermission(Permission::CashOperate) ? 'Conta pedida na mesa' : null,
+            self::TABLE_ORDER => 'Pedido lançado na mesa pelo garçom',
             self::WAITING_ORDER => $minutes && $user->hasPermission(Permission::OrdersCancel)
                 ? "Pedido sem aceite depois de {$minutes} min"
                 : null,
@@ -70,7 +96,7 @@ class StaffAlerts
 
     public static function wants(User $user, string $type): bool
     {
-        return ($user->alert_preferences[$type] ?? true) !== false;
+        return (bool) ($user->alert_preferences[$type] ?? ! in_array($type, self::OFF_BY_DEFAULT, true));
     }
 
     public static function waitingMinutes(): int
@@ -83,22 +109,48 @@ class StaffAlerts
     {
         if ($order->via_qr) {
             $this->tableOrder($order);
+        }
 
-            return;
+        if ($order->source === OrderSource::Table && $order->status === OrderStatus::Received) {
+            $this->tableOrderToPanel($order);
         }
 
         if ($order->source !== OrderSource::Online || $order->status !== OrderStatus::Received) {
             return;
         }
 
+        $later = $order->isForLater();
+
         $this->send($this->panelUsers(Permission::OrdersManage, self::NEW_ORDER), [
-            'title' => "Pedido novo · #{$order->number} · {$order->total_cents->format()}",
-            'body' => $this->orderSummary($order),
+            'title' => ($later ? 'Pedido agendado' : 'Pedido novo')." · #{$order->number} · {$order->total_cents->format()}",
+            'body' => ($order->scheduled_for ? 'Para '.OrderSchedule::dateLabel($order->scheduled_for).' · ' : '').$this->orderSummary($order),
             'url' => "/pedidos/{$order->id}",
             'tag' => "pedido-{$order->id}",
             'sticky' => true,
         ]);
 
+        // O agendado cobra o aceite quando chega a hora de preparar.
+        if (! $later) {
+            $this->watchAcceptance($order);
+        }
+    }
+
+    /** Chegou a hora de preparar um pedido agendado: avisa como se tivesse entrado agora. */
+    public function scheduledDue(Order $order): void
+    {
+        $this->send($this->panelUsers(Permission::OrdersManage, self::NEW_ORDER), [
+            'title' => "Hora de preparar · #{$order->number} · {$order->total_cents->format()}",
+            'body' => 'Agendado para '.OrderSchedule::dateLabel($order->scheduled_for).' · '.$this->orderSummary($order),
+            'url' => "/pedidos/{$order->id}",
+            'tag' => "pedido-{$order->id}",
+            'sticky' => true,
+        ]);
+
+        $this->watchAcceptance($order);
+    }
+
+    private function watchAcceptance(Order $order): void
+    {
         if ($minutes = self::waitingMinutes()) {
             WarnWaitingOrder::dispatch($order->id)->delay(now()->addMinutes($minutes));
         }
@@ -107,17 +159,11 @@ class StaffAlerts
     /** Ninguém aceitou o pedido online: a gerência fica sabendo (substitui o aviso de pedido novo). */
     public function orderWaiting(Order $order): void
     {
-        if ($order->source !== OrderSource::Online || $order->status !== OrderStatus::Received) {
+        if (! self::isLate($order)) {
             return;
         }
 
-        // Confere o tempo de novo: a fila pode rodar antes (ou o prazo ter mudado nas configurações).
-        $minutes = (int) abs($order->created_at->diffInMinutes(now()));
-        $limit = self::waitingMinutes();
-
-        if (! $limit || $minutes < $limit) {
-            return;
-        }
+        $minutes = (int) abs($order->waitingSince()->diffInMinutes(now()));
 
         $this->send($this->panelUsers(Permission::OrdersCancel, self::WAITING_ORDER), [
             'title' => "Pedido #{$order->number} esperando há {$minutes} min",
@@ -125,6 +171,33 @@ class StaffAlerts
             'url' => "/pedidos/{$order->id}",
             'tag' => "pedido-{$order->id}",
             'sticky' => true,
+        ]);
+    }
+
+    /** Confere o tempo na hora: a fila pode rodar antes (ou o prazo ter mudado nas configurações). */
+    public static function isLate(Order $order): bool
+    {
+        $limit = self::waitingMinutes();
+
+        return $limit > 0
+            && $order->source === OrderSource::Online
+            && $order->status === OrderStatus::Received
+            && ! $order->isForLater()
+            && (int) abs($order->waitingSince()->diffInMinutes(now())) >= $limit;
+    }
+
+    /** O cliente desistiu antes do aceite: troca o aviso de "pedido novo" que ficou no celular da equipe. */
+    public function cancelledByCustomer(Order $order): void
+    {
+        if (! $order->cancelledByCustomer()) {
+            return;
+        }
+
+        $this->send($this->panelUsers(Permission::OrdersManage, self::NEW_ORDER), [
+            'title' => "O cliente cancelou o pedido #{$order->number}",
+            'body' => 'Não precisa preparar · '.$this->orderSummary($order),
+            'url' => "/pedidos/{$order->id}",
+            'tag' => "pedido-{$order->id}",
         ]);
     }
 
@@ -185,11 +258,36 @@ class StaffAlerts
         ]);
     }
 
+    /** Pedido lançado na mesa (pelo garçom ou pelo cliente): para quem do painel ligou esse aviso. */
+    private function tableOrderToPanel(Order $order): void
+    {
+        $this->send($this->panelUsers(Permission::OrdersManage, self::TABLE_ORDER, except: $order->created_by), [
+            'title' => "{$order->customer_name} · pedido #{$order->number}",
+            'body' => Str::limit($order->items()->get()->map(fn ($item) => "{$item->quantity}× {$item->name}")->implode(', '), 120),
+            'url' => "/pedidos/{$order->id}",
+            'tag' => "pedido-{$order->id}",
+        ]);
+    }
+
+    /** Pediram a conta: quem recebe no caixa fica sabendo, menos quem pediu. */
+    public function billRequested(Command $command, ?User $actor): void
+    {
+        $total = app(ManageCommand::class)->totals($command)['total'];
+
+        $this->send($this->panelUsers(Permission::CashOperate, self::BILL, except: $actor?->id), [
+            'title' => "{$command->displayName()} pediu a conta · {$total->format()}",
+            'body' => $actor ? "Pedida por {$actor->name}." : 'Pelo celular do cliente.',
+            'url' => "/comandas/{$command->id}",
+            'tag' => "conta-{$command->id}",
+            'sticky' => true,
+        ]);
+    }
+
     /** "Mesa 5 · Chamando o garçom" / "Mesa 5 · Pediu a conta". */
     public function tableCall(DiningTable $table, string $label): void
     {
         $this->send($this->fieldUsersWith(Permission::TablesManage), [
-            'title' => "Mesa {$table->name} · {$label}",
+            'title' => "{$table->label()} · {$label}",
             'body' => 'Pelo celular, agora.',
             'url' => '/mesas',
             'tag' => "mesa-chamado-{$table->id}",
@@ -235,9 +333,9 @@ class StaffAlerts
     /** "Jardim América · Ana Souza · cobrar R$ 54,00 (Dinheiro)" */
     private function deliverySummary(Order $order): string
     {
-        $payment = $order->payments()->with('method')->first();
-        $charge = $payment && $payment->status === PaymentStatus::Pending
-            ? 'cobrar '.$order->total_cents->format().($payment->method ? " ({$payment->method->name})" : '')
+        $payment = $order->payments()->with('method')->where('status', PaymentStatus::Pending)->first();
+        $charge = $payment
+            ? 'cobrar '.$payment->amount_cents->format().($payment->method ? " ({$payment->method->name})" : '')
             : 'pago';
 
         return collect([$order->address_district, $order->customer_name, $charge])->filter()->implode(' · ');
@@ -250,9 +348,10 @@ class StaffAlerts
     }
 
     /** @return list<int> usuários do painel completo com a permissão e com o aviso ligado */
-    private function panelUsers(Permission $permission, string $type): array
+    private function panelUsers(Permission $permission, string $type, ?int $except = null): array
     {
         return $this->subscribedUsers(fn (User $user) => ! $user->usesFieldMode()
+            && $user->id !== $except
             && $user->hasPermission($permission)
             && self::wants($user, $type));
     }

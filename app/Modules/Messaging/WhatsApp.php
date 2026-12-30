@@ -20,6 +20,11 @@ class WhatsApp
             return null;
         }
 
+        // Este cliente já é avisado pela notificação no celular.
+        if (WhatsAppSettings::onlyWithoutPush() && $order->pushSubscriptions()->exists()) {
+            return null;
+        }
+
         $already = WhatsAppMessage::where('order_id', $order->id)->where('event', $event)->whereIn('status', ['queued', 'sent'])->exists();
 
         if ($already) {

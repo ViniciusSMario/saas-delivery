@@ -138,19 +138,19 @@ function row([keys, text]) {
     const li = document.createElement('li');
     li.className = 'flex items-center justify-between gap-4 py-2';
     const span = document.createElement('span');
-    span.className = 'text-sm text-stone-700';
+    span.className = 'text-sm text-ink';
     span.textContent = text;
     const kbds = document.createElement('span');
     kbds.className = 'flex shrink-0 flex-wrap justify-end gap-1';
     keys.split(/\s+/).filter(Boolean).forEach((combo, i) => {
         if (i) {
             const or = document.createElement('span');
-            or.className = 'self-center text-xs text-stone-400';
+            or.className = 'self-center text-xs text-muted';
             or.textContent = 'ou';
             kbds.appendChild(or);
         }
         const kbd = document.createElement('kbd');
-        kbd.className = 'rounded-md border border-stone-300 bg-stone-50 px-1.5 py-0.5 font-sans text-xs font-semibold text-stone-700 shadow-xs';
+        kbd.className = 'rounded-md border border-faint bg-surface px-1.5 py-0.5 font-sans text-xs font-semibold text-ink';
         kbd.textContent = label(combo);
         kbds.appendChild(kbd);
     });
@@ -170,20 +170,20 @@ export function showHelp() {
     root.setAttribute('aria-modal', 'true');
     root.setAttribute('aria-label', 'Atalhos de teclado');
     root.innerHTML = `
-        <div data-backdrop class="absolute inset-0 bg-stone-950/50 backdrop-blur-sm"></div>
-        <div class="relative max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-6 shadow-2xl sm:rounded-3xl">
+        <div data-backdrop class="absolute inset-0 bg-ink/50"></div>
+        <div class="relative max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-6 shadow-sheet sm:rounded-3xl">
             <div class="flex items-center justify-between gap-3">
-                <h2 class="text-lg font-bold text-stone-900">Atalhos de teclado</h2>
+                <h2 class="text-xl font-black tracking-[-0.018em] text-ink">Atalhos de teclado</h2>
                 <button type="button" data-close class="btn-icon btn-ghost -mr-2" aria-label="Fechar">
                     <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
                 </button>
             </div>
             <section data-page hidden>
-                <h3 class="mt-4 text-xs font-semibold tracking-wide text-stone-500 uppercase">Nesta tela</h3>
-                <ul data-list class="divide-y divide-stone-100"></ul>
+                <h3 class="mt-4 text-xs font-semibold tracking-wide text-muted uppercase">Nesta tela</h3>
+                <ul data-list class="divide-y divide-line"></ul>
             </section>
-            <h3 class="mt-4 text-xs font-semibold tracking-wide text-stone-500 uppercase">Em qualquer tela</h3>
-            <ul data-global class="divide-y divide-stone-100"></ul>
+            <h3 class="mt-4 text-xs font-semibold tracking-wide text-muted uppercase">Em qualquer tela</h3>
+            <ul data-global class="divide-y divide-line"></ul>
         </div>`;
 
     if (page.length) {

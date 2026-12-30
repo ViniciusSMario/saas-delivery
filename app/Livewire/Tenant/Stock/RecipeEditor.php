@@ -128,15 +128,20 @@ class RecipeEditor extends Component
         }
 
         $cost = Money::cents((int) Quantity::round($cost));
-        $price = $owner->price_cents;
+        $rows = $owner instanceof Product ? $owner->load('sizes.size')->priceRows() : collect([['size' => null, 'price' => $owner->price_cents, 'stock_percent' => 100]]);
+        $prices = $rows->map(function (array $row) use ($cost) {
+            $sizeCost = Money::cents(intdiv($cost->cents * $row['stock_percent'] + 50, 100));
+            $price = $row['price']->cents;
+
+            return $row + ['cost' => $sizeCost, 'margin' => $price > 0 ? round(($price - $sizeCost->cents) / $price * 100, 1) : null];
+        });
 
         return view('livewire.tenant.stock.recipe-editor', [
             'owner' => $owner,
             'items' => $items,
             'units' => $units,
             'cost' => $cost,
-            'price' => $price,
-            'margin' => $price->cents > 0 ? round(($price->cents - $cost->cents) / $price->cents * 100, 1) : null,
+            'prices' => $prices,
         ])->title('Ficha · '.$owner->name);
     }
 }

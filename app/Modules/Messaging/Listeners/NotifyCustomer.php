@@ -17,6 +17,10 @@ class NotifyCustomer
 
     public function handle(OrderPlaced|OrderStatusChanged $event): void
     {
+        if ($event instanceof OrderStatusChanged && $event->isCorrection()) {
+            return;
+        }
+
         $order = $event->order;
         $type = OrderMessages::eventFor($order);
 

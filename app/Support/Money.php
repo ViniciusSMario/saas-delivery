@@ -82,6 +82,35 @@ final class Money implements JsonSerializable, Stringable
         return new self($this->cents * $quantity);
     }
 
+    /**
+     * Divide na proporção dos pesos sem perder nem criar centavo: os que sobram vão para as partes
+     * que mais perderam no arredondamento. Pesos todos zerados dividem por igual.
+     *
+     * @param  non-empty-array<int>  $weights
+     * @return non-empty-array<self> com as mesmas chaves
+     */
+    public function split(array $weights): array
+    {
+        if ($weights === [] || $this->cents < 0 || min($weights) < 0) {
+            throw new InvalidArgumentException('Só dá para dividir valor e pesos que não são negativos.');
+        }
+
+        if (array_sum($weights) === 0) {
+            $weights = array_fill_keys(array_keys($weights), 1);
+        }
+
+        $sum = array_sum($weights);
+        $parts = array_map(fn (int $weight) => intdiv($this->cents * $weight, $sum), $weights);
+        $lost = array_map(fn (int $weight) => $this->cents * $weight % $sum, $weights);
+        arsort($lost);
+
+        foreach (array_slice(array_keys($lost), 0, $this->cents - array_sum($parts)) as $key) {
+            $parts[$key]++;
+        }
+
+        return array_map(self::cents(...), $parts);
+    }
+
     public function isZero(): bool
     {
         return $this->cents === 0;

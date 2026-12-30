@@ -28,7 +28,8 @@ class Manage extends Component
     protected function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:20', Rule::unique('tenant.tables', 'name')->ignore($this->editingId)],
+            'name' => ['required', 'string', 'max:20', Rule::unique('tenant.tables', 'name')->ignore($this->editingId),
+                fn ($a, $value, $fail) => DiningTable::nameTaken((string) $value, $this->editingId) ? $fail('Já existe uma mesa com esse nome.') : null],
             'seats' => ['required', 'integer', 'min:1', 'max:99'],
             'area' => ['nullable', 'string', 'max:40'],
             'is_active' => ['boolean'],
@@ -81,19 +82,18 @@ class Manage extends Component
             return;
         }
 
-        $existing = DiningTable::pluck('name')->all();
-        $missing = count(array_diff(array_map('strval', range((int) $m[1], (int) $m[2])), $existing));
-        tenant()->assertWithinLimit('tables', count($existing), 'range', $missing);
+        // Quem já cadastrou "Mesa 5" não ganha outra mesa 5.
+        $existing = DiningTable::pluck('name')->map(DiningTable::withoutPrefix(...))->all();
+        $missing = array_diff(array_map('strval', range((int) $m[1], (int) $m[2])), $existing);
+        tenant()->assertWithinLimit('tables', count($existing), 'range', count($missing));
 
         $position = (DiningTable::max('position') ?? 0);
-        $created = 0;
 
-        foreach (range((int) $m[1], (int) $m[2]) as $number) {
-            $table = DiningTable::firstOrCreate(['name' => (string) $number], ['seats' => $this->seats, 'area' => trim($this->area) ?: null, 'position' => ++$position]);
-            $created += $table->wasRecentlyCreated ? 1 : 0;
+        foreach ($missing as $name) {
+            DiningTable::firstOrCreate(['name' => $name], ['seats' => $this->seats, 'area' => trim($this->area) ?: null, 'position' => ++$position]);
         }
 
-        Audit::record('table.created', null, ['mesas' => $this->range, 'criadas' => $created]);
+        Audit::record('table.created', null, ['mesas' => $this->range, 'criadas' => count($missing)]);
         $this->reset('range');
     }
 

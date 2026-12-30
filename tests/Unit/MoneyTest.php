@@ -35,3 +35,29 @@ it('soma, subtrai e multiplica sem ponto flutuante', function () {
         ->and(Money::parse('19,99')->multiply(3)->cents)->toBe(5997)
         ->and(Money::parse('10')->subtract(Money::parse('2,50'))->format())->toBe('R$ 7,50');
 });
+
+it('divide na proporção sem perder nem criar centavo', function () {
+    $cents = fn (array $parts) => array_map(fn (Money $part) => $part->cents, $parts);
+
+    expect($cents(Money::cents(100)->split([1, 1, 1])))->toBe([34, 33, 33])
+        ->and($cents(Money::cents(4500)->split(['pizza' => 4000, 'refri' => 1000])))->toBe(['pizza' => 3600, 'refri' => 900])
+        ->and($cents(Money::cents(5)->split([0, 0])))->toBe([3, 2])
+        ->and($cents(Money::zero()->split([3, 7])))->toBe([0, 0]);
+
+    mt_srand(7);
+    foreach (range(1, 500) as $round) {
+        $weights = array_map(fn () => mt_rand(0, 9999), range(1, mt_rand(1, 12)));
+        $total = mt_rand(0, array_sum($weights));
+        $parts = $cents(Money::cents($total)->split($weights));
+
+        // Soma exata, e um desconto que cabe no todo cabe em cada parte.
+        expect(array_sum($parts))->toBe($total);
+        foreach ($parts as $i => $part) {
+            expect($part)->toBeLessThanOrEqual($weights[$i])->toBeGreaterThanOrEqual(0);
+        }
+    }
+});
+
+it('não divide sem pesos nem com valor negativo', function (int $value, array $weights) {
+    Money::cents($value)->split($weights);
+})->with([[100, []], [-1, [1]], [100, [1, -1]]])->throws(InvalidArgumentException::class);

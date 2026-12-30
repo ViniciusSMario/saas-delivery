@@ -2,7 +2,7 @@
     <div class="flex items-center justify-between gap-3">
         <div>
             <h1 class="page-title">Prontos para servir</h1>
-            <p class="mt-1 text-sm text-stone-500">Toque em <strong>Vou levar</strong> antes de ir ao balcão: assim ninguém busca o mesmo prato.</p>
+            <p class="mt-1 text-sm text-muted">Toque em <strong>Vou levar</strong> antes de ir ao balcão: assim ninguém busca o mesmo prato.</p>
         </div>
         <a href="{{ route('tables.map') }}" wire:navigate class="btn-secondary hidden sm:inline-flex"><x-icon name="table" class="size-4" /> Mesas</a>
     </div>
@@ -28,14 +28,14 @@
                     $mine = $order->runner_id === $me->id;
                     $taken = $order->runner_id && ! $mine;
                 @endphp
-                <article wire:key="srv-{{ $order->id }}-{{ $order->runner_id ?? 0 }}" @class(['card overflow-hidden', 'ring-2 ring-brand-500' => $mine, 'opacity-75' => $taken])>
-                    <div @class(['flex items-center gap-3 border-b border-stone-100 px-4 py-3', 'bg-emerald-50' => ! $order->runner_id, 'bg-brand-50' => $mine, 'bg-stone-100' => $taken])>
-                        <span @class(['flex size-12 shrink-0 items-center justify-center rounded-2xl text-lg font-extrabold text-white', 'bg-emerald-600' => ! $order->runner_id, 'bg-brand-600' => $mine, 'bg-stone-400' => $taken])>
-                            {{ $command?->diningTable?->name ?? '#' }}
+                <article wire:key="srv-{{ $order->id }}-{{ $order->runner_id ?? 0 }}" @class(['card overflow-hidden', 'border-primary ring-1 ring-primary' => $mine])>
+                    <div @class(['flex items-center gap-3 border-b border-line px-4 py-3', 'bg-success-tint' => ! $order->runner_id, 'bg-primary-tint' => $mine, 'bg-surface' => $taken])>
+                        <span @class(['flex size-12 shrink-0 items-center justify-center rounded-full text-lg font-extrabold text-white', 'bg-success-strong' => ! $order->runner_id, 'bg-primary' => $mine, 'bg-muted' => $taken])>
+                            @if (mb_strlen($command?->diningTable?->shortName() ?? '#') <= 3) {{ $command?->diningTable?->shortName() ?? '#' }} @else <x-icon name="table" class="size-6" /> @endif
                         </span>
                         <div class="min-w-0 flex-1">
                             <p class="truncate text-lg font-bold">{{ $command?->displayName() ?? 'Comanda' }}</p>
-                            <p class="text-xs text-stone-600">Pedido #{{ $order->number }}@if ($order->ready_at) · pronto {{ $order->ready_at->locale('pt_BR')->diffForHumans(short: true) }}@endif</p>
+                            <p class="text-xs text-muted">Pedido #{{ $order->number }}@if ($order->ready_at) · pronto {{ $order->ready_at->locale('pt_BR')->diffForHumans(short: true) }}@endif</p>
                         </div>
                         @if ($mine)
                             <span class="badge-brand shrink-0">Você vai levar</span>
@@ -46,11 +46,11 @@
                     <ul class="space-y-2 px-4 py-3">
                         @foreach ($order->items as $item)
                             <li class="flex gap-3">
-                                <span class="flex h-7 min-w-7 items-center justify-center rounded-lg bg-stone-900 px-1.5 text-sm font-bold text-white">{{ $item->quantity }}</span>
+                                <span class="flex h-7 min-w-7 items-center justify-center rounded-lg bg-ink px-1.5 text-sm font-bold text-white">{{ $item->quantity }}</span>
                                 <span class="min-w-0 pt-0.5">
                                     <span class="block leading-tight font-semibold">{{ $item->name }}</span>
-                                    @if ($item->addons->isNotEmpty())<span class="block text-sm text-stone-500">{{ $item->addons->pluck('name')->implode(', ') }}</span>@endif
-                                    @if ($item->notes)<span class="block text-sm font-medium text-amber-700">Obs.: {{ $item->notes }}</span>@endif
+                                    @if ($item->addons->isNotEmpty())<span class="block text-sm text-muted">{{ $item->addons->pluck('name')->implode(', ') }}</span>@endif
+                                    @if ($item->notes)<span class="block text-sm font-medium text-warning-ink">Obs.: {{ $item->notes }}</span>@endif
                                 </span>
                             </li>
                         @endforeach
@@ -60,9 +60,9 @@
                             <button type="button" wire:click="serve({{ $order->id }})" wire:loading.attr="disabled" class="btn-success btn-xl">
                                 <x-icon name="check" class="size-6" stroke="2.4" /> Servido
                             </button>
-                            <button type="button" wire:click="release({{ $order->id }})" wire:loading.attr="disabled" class="btn-ghost w-full text-stone-500">Não vou mais levar</button>
+                            <button type="button" wire:click="release({{ $order->id }})" wire:loading.attr="disabled" class="btn-ghost w-full text-muted">Não vou mais levar</button>
                         @elseif ($taken)
-                            <p class="rounded-xl bg-stone-100 px-3 py-2.5 text-center text-sm text-stone-600">
+                            <p class="rounded-xl bg-surface px-3 py-2.5 text-center text-sm text-muted">
                                 {{ $order->runner?->name ?? 'Outro garçom' }} está levando
                                 @if ($order->runner_claimed_at) · há {{ $order->runner_claimed_at->locale('pt_BR')->diffForHumans(syntax: \Carbon\CarbonInterface::DIFF_ABSOLUTE, short: true) }}@endif
                             </p>

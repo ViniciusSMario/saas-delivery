@@ -14,6 +14,10 @@ Route::get('/cadastro/disponivel', [SignupController::class, 'check'])->middlewa
 Route::get('/cadastro/pronto', [SignupController::class, 'done'])->name('signup.done');
 Route::get('/cadastro/confirmar/{tenant}', [SignupController::class, 'verify'])->middleware('signed')->name('signup.verify');
 
+// Textos legais, aceitos no cadastro (dados em config/platform.php, chave "legal").
+Route::view('/termos', 'central.legal.terms')->name('legal.terms');
+Route::view('/privacidade', 'central.legal.privacy')->name('legal.privacy');
+
 // Webhook do gateway (Asaas): autenticado pelo token do gateway, sem CSRF.
 Route::post('/webhooks/billing/{gateway}', [BillingController::class, 'webhook'])
     ->withoutMiddleware(ValidateCsrfToken::class)

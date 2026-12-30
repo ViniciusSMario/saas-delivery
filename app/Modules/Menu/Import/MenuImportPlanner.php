@@ -2,9 +2,11 @@
 
 namespace App\Modules\Menu\Import;
 
+use App\Modules\Menu\Actions\SaveCategorySizes;
 use App\Modules\Menu\Models\AddonGroup;
 use App\Modules\Menu\Models\Category;
 use App\Modules\Menu\Models\Product;
+use App\Support\Plural;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -64,11 +66,11 @@ class MenuImportPlanner
             $unused = array_diff($photos->names(), $used->all());
 
             if ($unused !== []) {
-                $this->plan->warnings[] = count($unused).' foto(s) do .zip não combinam com nenhum produto: '.implode(', ', array_slice($unused, 0, 8)).(count($unused) > 8 ? '...' : '').'.';
+                $this->plan->warnings[] = (count($unused) === 1 ? '1 foto do .zip não combina' : count($unused).' fotos do .zip não combinam').' com nenhum produto: '.implode(', ', array_slice($unused, 0, 8)).(count($unused) > 8 ? '...' : '').'.';
             }
 
             if ($photos->ignored !== []) {
-                $this->plan->warnings[] = 'Arquivos ignorados no .zip (só JPG, PNG ou WebP de até 4 MB): '.implode(', ', array_slice($photos->ignored, 0, 8)).'.';
+                $this->plan->warnings[] = 'Arquivos ignorados no .zip (só JPG, PNG ou WebP de até 15 MB): '.implode(', ', array_slice($photos->ignored, 0, 8)).'.';
             }
         }
 
@@ -157,7 +159,7 @@ class MenuImportPlanner
             if ($max < 1 || $min > $max) {
                 $this->plan->errors[] = "{$where}: o Máximo precisa ser pelo menos 1 e não pode ser menor que o Mínimo.";
             } elseif ($min > $total) {
-                $this->plan->errors[] = "{$where}: Mínimo {$min}, mas o grupo só tem {$total} opção(ões).";
+                $this->plan->errors[] = "{$where}: Mínimo {$min}, mas o grupo só tem ".Plural::of($total, 'opção', 'opções').'.';
             }
 
             $changed = $existing && ($existing->min_choices !== $min || $existing->max_choices !== $max
@@ -184,7 +186,7 @@ class MenuImportPlanner
 
     private function planProducts(array $rows, array $columns, string $mode, ?PhotoArchive $photos): void
     {
-        $existing = Product::with(['addonGroups:id', 'category:id,name'])->withCount('images')->get();
+        $existing = Product::with(['addonGroups:id', 'category:id,name', 'sizes.size'])->withCount('images')->get();
         $byCode = $existing->filter(fn ($p) => $p->code)->keyBy(fn ($p) => mb_strtolower($p->code));
         $byName = $existing->groupBy(fn ($p) => MenuSpreadsheet::plain($p->name));
         $seenCodes = [];
@@ -201,11 +203,12 @@ class MenuImportPlanner
             $price = self::blank($v['price'] ?? null) ? null : self::price($v['price']);
             $available = self::bool($v['available'] ?? null);
             $featured = self::bool($v['featured'] ?? null);
+            [$sizes, $sizeErrors] = self::blank($v['sizes'] ?? null) ? [null, []] : self::sizes((string) $v['sizes']);
 
             $errors = array_keys(array_filter([
                 'falta o Nome' => $name === '',
                 'falta a Categoria' => $category === '',
-                'falta o Preço' => self::blank($v['price'] ?? null),
+                'falta o Preço' => self::blank($v['price'] ?? null) && $sizes === null,
                 'preço inválido ("'.self::text($v['price'] ?? null).'"), use 29,90' => ! self::blank($v['price'] ?? null) && $price === null,
                 'Nome com mais de 120 caracteres' => mb_strlen($name) > 120,
                 'Categoria com mais de 80 caracteres' => mb_strlen($category) > 80,
@@ -214,6 +217,7 @@ class MenuImportPlanner
                 'Disponível deve ser sim ou não' => ! self::blank($v['available'] ?? null) && ! $available && ! self::isNo($v['available']),
                 'Destaque deve ser sim ou não' => ! self::blank($v['featured'] ?? null) && ! $featured && ! self::isNo($v['featured']),
             ]));
+            array_push($errors, ...$sizeErrors);
 
             // Grupos de adicionais citados: da aba Adicionais ou já cadastrados.
             $groups = null;
@@ -299,6 +303,21 @@ class MenuImportPlanner
 
             $this->registerCategory($category);
 
+            // Com tamanhos, o preço do produto é o menor deles (o "a partir de").
+            if ($sizes) {
+                $price = min(array_column($sizes, 'price'));
+            } elseif ($product?->isSized()) {
+                if (MenuSpreadsheet::plain($product->category?->name) !== MenuSpreadsheet::plain($category)) {
+                    $this->plan->warnings[] = "{$where}: {$name} muda de categoria e fica com preço único. Para vender por tamanho, preencha a coluna Tamanhos.";
+                } else {
+                    if ($price !== $product->price_cents->cents) {
+                        $this->plan->warnings[] = "{$where}: {$name} tem preço por tamanho; o preço só muda pela coluna Tamanhos.";
+                    }
+
+                    $price = null;
+                }
+            }
+
             $row = [
                 'line' => $line,
                 'action' => 'create',
@@ -312,6 +331,7 @@ class MenuImportPlanner
                 'featured' => self::blank($v['featured'] ?? null) ? null : $featured,
                 'groups' => $groups,
                 'photo' => $photo,
+                'sizes' => $sizes,
                 'changes' => [],
             ];
 
@@ -346,7 +366,15 @@ class MenuImportPlanner
             $changes[] = "nome: {$product->name} → {$row['name']}";
         }
 
-        if ($row['price'] !== null && $product->price_cents->cents !== $row['price']) {
+        if ($row['sizes']) {
+            $describe = fn (array $sizes) => implode(', ', array_map(fn ($size) => "{$size['name']} {$money($size['price'])}", $sizes));
+            $current = $product->isSized() ? $product->priceRows()->map(fn (array $size) => ['name' => $size['size'], 'price' => $size['price']->cents])->all() : [];
+            $plain = fn (array $sizes) => collect($sizes)->mapWithKeys(fn ($size) => [MenuSpreadsheet::plain($size['name']) => $size['price']])->sortKeys()->all();
+
+            if ($plain($current) !== $plain($row['sizes'])) {
+                $changes[] = 'tamanhos: '.($current ? $describe($current) : $money($product->price_cents->cents)).' → '.$describe($row['sizes']);
+            }
+        } elseif ($row['price'] !== null && $product->price_cents->cents !== $row['price']) {
             $changes[] = 'preço: '.$money($product->price_cents->cents).' → '.$money($row['price']);
         }
 
@@ -419,6 +447,43 @@ class MenuImportPlanner
     private static function blank(mixed $value): bool
     {
         return $value === null || (is_string($value) && trim($value) === '');
+    }
+
+    /**
+     * "Broto 34,90; Grande: R$ 49,90" → tamanhos com preço em centavos.
+     *
+     * @return array{0: list<array{name: string, price: int}>, 1: list<string>} tamanhos e erros
+     */
+    private static function sizes(string $value): array
+    {
+        $sizes = [];
+        $errors = [];
+
+        foreach (preg_split('/[;|\n]/', $value) as $part) {
+            $part = self::text($part);
+
+            if ($part === '') {
+                continue;
+            }
+
+            // O preço é o último número; antes dele pode vir ":", "=", "-" ou "R$".
+            $price = preg_match('/^(.+?)\s*[:=-]?\s*(?:R\$\s*)?([\d.,]+)$/u', $part, $m) ? self::price($m[2]) : null;
+            $name = $price === null ? '' : trim($m[1]);
+            $key = MenuSpreadsheet::plain($name);
+
+            match (true) {
+                $price === null => $errors[] = "tamanho sem preço (\"{$part}\"), use Grande 49,90",
+                mb_strlen($name) > 40 => $errors[] = 'tamanho com mais de 40 caracteres',
+                isset($sizes[$key]) => $errors[] = "o tamanho {$name} aparece duas vezes",
+                default => $sizes[$key] = ['name' => $name, 'price' => $price],
+            };
+        }
+
+        if (count($sizes) > SaveCategorySizes::MAX_SIZES) {
+            $errors[] = 'tamanhos demais (até '.SaveCategorySizes::MAX_SIZES.')';
+        }
+
+        return [array_values($sizes), $errors];
     }
 
     /** "29,90", "R$ 1.234,56", "29.90", 29.9 → centavos; null se não for preço. */

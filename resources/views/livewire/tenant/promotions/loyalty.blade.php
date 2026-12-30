@@ -10,11 +10,11 @@
     </div>
 
     <div class="grid gap-6 xl:grid-cols-[26rem_1fr]">
-        <form wire:submit="save" class="card card-body space-y-5">
-            <label class="flex items-start gap-3 rounded-xl border-2 p-3 {{ $enabled ? 'border-brand-600 bg-brand-50' : 'border-stone-200' }}">
+        <form wire:submit="save" data-guard class="card card-body space-y-5">
+            <label class="flex items-start gap-3 rounded-xl border-[1.5px] p-3 {{ $enabled ? 'border-primary bg-primary-tint ring-1 ring-primary' : 'border-line' }}">
                 <input type="checkbox" wire:model.live="enabled" class="checkbox mt-0.5">
                 <span><strong>Programa ligado</strong>
-                    <span class="block text-xs text-stone-500">
+                    <span class="block text-xs text-muted">
                         @if ($startedAt)
                             Contando pedidos desde {{ \Carbon\CarbonImmutable::parse($startedAt)->timezone($timezone)->format('d/m/Y') }}.
                         @else
@@ -28,12 +28,12 @@
                 <div>
                     <label for="goal" class="label">Pedidos para ganhar</label>
                     <input wire:model.live.debounce.400ms="goal" id="goal" type="number" min="2" max="50" class="input">
-                    @error('goal') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error('goal') <p class="mt-1 text-sm text-accent">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <label for="minOrder" class="label">Pedido mínimo (R$)</label>
                     <input wire:model.live.debounce.400ms="minOrder" id="minOrder" type="text" inputmode="decimal" class="input" placeholder="Qualquer valor">
-                    @error('minOrder') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error('minOrder') <p class="mt-1 text-sm text-accent">{{ $message }}</p> @enderror
                 </div>
             </div>
             <p class="hint -mt-3">O mínimo vale para os itens (sem a taxa de entrega). Pedidos menores não contam.</p>
@@ -42,7 +42,7 @@
                 <p class="label">Prêmio</p>
                 <div class="grid grid-cols-3 gap-2">
                     @foreach (['fixed' => 'Valor fixo', 'percent' => 'Porcentagem', 'free_delivery' => 'Entrega grátis'] as $value => $label)
-                        <label @class(['flex cursor-pointer items-center justify-center rounded-xl border-2 px-2 py-2.5 text-center text-sm font-semibold', 'border-brand-600 bg-brand-50 text-brand-800' => $rewardType === $value, 'border-stone-200' => $rewardType !== $value])>
+                        <label @class(['flex cursor-pointer items-center justify-center rounded-xl border-[1.5px] px-2 py-2.5 text-center text-sm font-semibold', 'border-primary bg-primary-tint text-ink' => $rewardType === $value, 'border-line' => $rewardType !== $value])>
                             <input type="radio" wire:model.live="rewardType" value="{{ $value }}" class="sr-only"> {{ $label }}
                         </label>
                     @endforeach
@@ -54,24 +54,24 @@
                     <div>
                         <label for="rewardAmount" class="label">Desconto (R$)</label>
                         <input wire:model.live.debounce.400ms="rewardAmount" id="rewardAmount" type="text" inputmode="decimal" class="input">
-                        @error('rewardAmount') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                        @error('rewardAmount') <p class="mt-1 text-sm text-accent">{{ $message }}</p> @enderror
                     </div>
                 @elseif ($rewardType === 'percent')
                     <div>
                         <label for="rewardPercent" class="label">Desconto (%)</label>
                         <input wire:model.live.debounce.400ms="rewardPercent" id="rewardPercent" type="number" min="1" max="100" class="input">
-                        @error('rewardPercent') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                        @error('rewardPercent') <p class="mt-1 text-sm text-accent">{{ $message }}</p> @enderror
                     </div>
                 @endif
                 <div>
                     <label for="validDays" class="label">Prêmio vale por (dias)</label>
                     <input wire:model.live.debounce.400ms="validDays" id="validDays" type="number" min="1" max="365" class="input">
-                    @error('validDays') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error('validDays') <p class="mt-1 text-sm text-accent">{{ $message }}</p> @enderror
                 </div>
             </div>
 
             <div class="flex items-center justify-end gap-3">
-                @if ($saved)<span class="text-sm font-medium text-emerald-700"><x-icon name="check" class="inline size-4" /> Salvo</span>@endif
+                @if ($saved)<span class="text-sm font-medium text-success-ink"><x-icon name="check" class="inline size-4" /> Salvo</span>@endif
                 <button type="submit" class="btn-primary">Salvar</button>
             </div>
         </form>
@@ -80,9 +80,9 @@
             {{-- Como o cliente vê (página do pedido e cardápio) --}}
             <section class="card card-body">
                 <p class="stat-label">Como o cliente vê</p>
-                <div class="mt-3 max-w-sm rounded-2xl border border-stone-200 p-4">
-                    <p class="flex items-center gap-2 font-bold"><x-icon name="star" class="size-5 text-brand-600" /> Cartão fidelidade</p>
-                    <p class="mt-1 text-sm text-stone-600">{{ $headline }}.</p>
+                <div class="mt-3 max-w-sm rounded-2xl border border-line p-4">
+                    <p class="flex items-center gap-2 font-bold"><x-icon name="star" class="size-5 text-ink" /> Cartão fidelidade</p>
+                    <p class="mt-1 text-sm text-muted">{{ $headline }}.</p>
                     <x-loyalty-stamps :stamps="min(3, $goalPreview - 1)" :goal="$goalPreview" class="mt-3" />
                     <p class="mt-2 text-sm font-semibold">{{ $goalPreview <= 4 ? 'Falta só 1 pedido para o seu prêmio!' : 'Faltam '.($goalPreview - 3).' pedidos para o seu prêmio.' }}</p>
                 </div>
@@ -105,11 +105,11 @@
                                         @if ($reward->customer && ! $reward->customer->trashed())
                                             <a href="{{ route('customers.show', $reward->customer) }}" class="font-medium hover:underline" wire:navigate>{{ $reward->customer->name }}</a>
                                         @else
-                                            <span class="text-stone-500">{{ $reward->customer?->name ?? 'Cliente removido' }}</span>
+                                            <span class="text-muted">{{ $reward->customer?->name ?? 'Cliente removido' }}</span>
                                         @endif
                                     </td>
-                                    <td><span class="font-mono font-bold tracking-wide">{{ $coupon?->code ?? '—' }}</span> <span class="block text-xs text-stone-500">{{ $coupon?->benefit() }}</span></td>
-                                    <td class="text-sm whitespace-nowrap text-stone-600">{{ $reward->created_at->timezone($timezone)->format('d/m/Y') }}</td>
+                                    <td><span class="font-mono font-bold tracking-wide">{{ $coupon?->code ?? '—' }}</span> <span class="block text-xs text-muted">{{ $coupon?->benefit() }}</span></td>
+                                    <td class="text-sm whitespace-nowrap text-muted">{{ $reward->created_at->timezone($timezone)->format('d/m/Y') }}</td>
                                     <td>
                                         @if ($usedBy)
                                             <a href="{{ route('orders.show', $usedBy->order) }}" class="badge-green" wire:navigate>Usado no #{{ $usedBy->order->number }}</a>

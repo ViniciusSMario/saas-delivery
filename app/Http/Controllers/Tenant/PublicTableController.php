@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Modules\Establishment\Models\Establishment;
 use App\Modules\Tables\Models\DiningTable;
+use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Tables\TableOrdering;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -29,10 +31,11 @@ class PublicTableController
             'table' => $table,
             'state' => $this->ordering->state($table),
             'tableUrl' => $tableUrl,
+            'checkUrl' => Str::beforeLast($tableUrl, '/mesa/').'/pedido/conferir',
         ]);
     }
 
-    public function store(Request $request, string $token): RedirectResponse
+    public function store(Request $request, string $token): RedirectResponse|JsonResponse
     {
         $table = $this->table($token);
         $tableUrl = Str::beforeLast($request->url(), '/pedido');
@@ -43,12 +46,18 @@ class PublicTableController
                 PublicOrderController::cartLines($request),
                 is_string($request->input('name')) ? $request->input('name') : null,
                 is_string($request->input('notes')) ? $request->input('notes') : null,
+                PlaceOrder::requestKey($request->input('request_key')),
+                PublicOrderController::seenCents($request, 'seen_subtotal'),
             );
         } catch (ValidationException $e) {
-            return redirect($tableUrl.'/pedido')->withInput($request->except('cart'))->withErrors($e->errors());
+            return $request->expectsJson()
+                ? response()->json(['errors' => $e->errors()], 422)
+                : redirect($tableUrl.'/pedido')->withInput($request->except('cart'))->withErrors($e->errors());
         }
 
-        return redirect($tableUrl.'?enviado='.$order->number.'#pedidos');
+        $url = $tableUrl.'?enviado='.$order->number.'#pedidos';
+
+        return $request->expectsJson() ? response()->json(['url' => $url, 'number' => $order->number], 201) : redirect($url);
     }
 
     public function call(Request $request, string $token): RedirectResponse

@@ -2,9 +2,7 @@
 <x-mail::layout :level="$level" :preheader="$preheader">
 {{-- Header --}}
 <x-slot:header>
-<x-mail::header :url="config('app.url')">
-{{ $brand ?: config('app.name') }}
-</x-mail::header>
+<x-mail::header :url="config('app.url')" :brand="$brand" />
 </x-slot:header>
 
 {{-- Body --}}

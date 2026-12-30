@@ -4,7 +4,7 @@
     @if ($sent)
         <div class="alert-success mt-4">Se o e-mail estiver cadastrado neste estabelecimento, você vai receber um link para definir uma nova senha.</div>
     @else
-        <p class="mt-1 text-sm text-stone-500">Informe seu e-mail e enviaremos um link para definir uma nova senha.</p>
+        <p class="mt-1 text-sm text-muted">Informe seu e-mail e enviaremos um link para definir uma nova senha.</p>
 
         <form wire:submit="send" class="mt-6 space-y-4">
             <div>

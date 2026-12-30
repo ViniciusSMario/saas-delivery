@@ -11,27 +11,27 @@
     {{-- Resultado dos contatos --}}
     <div class="grid grid-cols-3 gap-2 sm:gap-3">
         <div class="card card-body p-3 sm:p-5">
-            <p class="text-[11px] leading-tight font-semibold text-stone-500 uppercase sm:text-xs">Chamados em {{ Winback::RESULT_DAYS }} dias</p>
+            <p class="text-2xs leading-tight font-semibold text-muted uppercase sm:text-xs">Chamados em {{ Winback::RESULT_DAYS }} dias</p>
             <p class="mt-1 text-lg font-extrabold tabular-nums sm:text-2xl">{{ $results['contacted'] }}</p>
         </div>
         <div class="card card-body p-3 sm:p-5">
-            <p class="text-[11px] leading-tight font-semibold text-stone-500 uppercase sm:text-xs">Voltaram a pedir</p>
+            <p class="text-2xs leading-tight font-semibold text-muted uppercase sm:text-xs">Voltaram a pedir</p>
             <p class="mt-1 text-lg font-extrabold tabular-nums sm:text-2xl">
                 {{ $results['returned'] }}
                 @if ($results['contacted'])
-                    <span class="text-sm font-semibold text-emerald-700 sm:text-base">{{ round($results['returned'] * 100 / $results['contacted']) }}%</span>
+                    <span class="text-sm font-semibold text-success-ink sm:text-base">{{ round($results['returned'] * 100 / $results['contacted']) }}%</span>
                 @endif
             </p>
         </div>
         <div class="card card-body p-3 sm:p-5">
-            <p class="text-[11px] leading-tight font-semibold text-stone-500 uppercase sm:text-xs">Vendas de quem voltou</p>
+            <p class="text-2xs leading-tight font-semibold text-muted uppercase sm:text-xs">Vendas de quem voltou</p>
             <p class="mt-1 text-lg font-extrabold tabular-nums sm:text-2xl">{{ Money::cents($results['revenue_cents'])->format() }}</p>
         </div>
     </div>
 
     {{-- Cupom e mensagem --}}
     <section class="card">
-        <div class="card-body grid gap-5 lg:grid-cols-2">
+        <div class="card-body grid gap-5 *:min-w-0 lg:grid-cols-2">
             <div class="space-y-3">
                 <div>
                     <label for="winback-coupon" class="label">Cupom para oferecer</label>
@@ -47,7 +47,7 @@
                 </div>
 
                 @can('menu.manage')
-                    <div class="flex flex-wrap items-end gap-2 rounded-xl bg-stone-50 p-3">
+                    <div class="flex flex-wrap items-end gap-2 rounded-xl bg-surface p-3">
                         <div class="min-w-0 flex-1">
                             <label for="quick-coupon" class="label">Ou crie um cupom de volta agora</label>
                             <select id="quick-coupon" wire:model="quickCoupon" class="input">
@@ -75,16 +75,16 @@
 
                 @if ($editingMessage)
                     <textarea wire:model.live.debounce.500ms="message" rows="5" class="input mt-1" aria-label="Mensagem"></textarea>
-                    @error('message') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error('message') <p class="mt-1 text-sm text-accent">{{ $message }}</p> @enderror
                     <p class="hint">Use {nome}, {restaurante}, {cupom}, {desconto}, {validade}, {produto} (o que a pessoa mais pedia) e {link} (cardápio com o cupom já guardado).</p>
-                    <div class="mt-2 flex gap-2">
+                    <div class="mt-2 flex flex-wrap gap-2">
                         <button type="button" wire:click="saveMessage" class="btn-primary btn-sm">Salvar mensagem</button>
                         <button type="button" wire:click="resetMessage" class="btn-ghost btn-sm">Voltar ao texto padrão</button>
                     </div>
                 @endif
 
                 @if ($preview !== null)
-                    <div class="mt-2 rounded-2xl rounded-tl-sm bg-emerald-50 px-4 py-3 text-sm whitespace-pre-line text-stone-800 ring-1 ring-emerald-100">{{ $preview }}</div>
+                    <div class="mt-2 rounded-2xl rounded-tl-sm bg-success-tint px-4 py-3 text-sm whitespace-pre-line text-ink ring-1 ring-success">{{ $preview }}</div>
                     <p class="hint">Exemplo para uma cliente chamada Maria que pedia X-Burguer.</p>
                 @else
                     <div class="alert-warning mt-2"><x-icon name="alert" class="mt-0.5 size-4" /> A mensagem cita o cupom: escolha um cupom ou tire {cupom}, {desconto} e {validade} do texto.</div>
@@ -96,7 +96,7 @@
     {{-- Filtros --}}
     <div class="flex flex-wrap items-center gap-3">
         <label class="flex items-center gap-2 text-sm">
-            <span class="text-stone-600">Sem pedir há</span>
+            <span class="text-muted">Sem pedir há</span>
             <select wire:model.live="days" class="input w-auto" aria-label="Sem pedir há pelo menos">
                 @foreach (Winback::DAYS_OPTIONS as $option)
                     <option value="{{ $option }}">{{ $option }} dias ou mais</option>
@@ -104,7 +104,7 @@
             </select>
         </label>
         <label class="flex items-center gap-2 text-sm">
-            <span class="text-stone-600">com</span>
+            <span class="text-muted">com</span>
             <select wire:model.live="minOrders" class="input w-auto" aria-label="Pedidos feitos">
                 <option value="1">1 pedido ou mais</option>
                 <option value="2">2 pedidos ou mais</option>
@@ -118,14 +118,14 @@
             <option value="oldest">Sumido há mais tempo</option>
             <option value="recent">Sumiu há menos tempo</option>
         </select>
-        <label class="flex items-center gap-2 text-sm text-stone-600">
-            <input type="checkbox" wire:model.live="showContacted" class="rounded border-stone-300">
+        <label class="flex items-center gap-2 text-sm text-muted">
+            <input type="checkbox" wire:model.live="showContacted" class="rounded border-faint">
             Mostrar quem já foi chamado nos últimos {{ Winback::RECONTACT_DAYS }} dias
         </label>
     </div>
 
     {{-- Lista --}}
-    <div class="card divide-y divide-stone-100">
+    <div class="card divide-y divide-line">
         @forelse ($rows as $row)
             @php
                 $customer = $row['customer'];
@@ -136,26 +136,26 @@
             <div wire:key="wb-{{ $customer->id }}" class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center">
                 <div class="min-w-0 flex-1">
                     <p class="flex flex-wrap items-baseline gap-x-2">
-                        <a href="{{ route('customers.show', $customer) }}" class="font-semibold text-stone-900 hover:underline" wire:navigate>{{ $customer->name }}</a>
-                        <span class="text-xs text-stone-500">{{ Customer::formatPhone($customer->phone) }}</span>
+                        <a href="{{ route('customers.show', $customer) }}" class="font-semibold text-ink hover:underline" wire:navigate>{{ $customer->name }}</a>
+                        <span class="text-xs text-muted">{{ Customer::formatPhone($customer->phone) }}</span>
                         @if ($customer->contacted_at)
                             <span class="badge-gray">Chamado {{ \Carbon\CarbonImmutable::parse($customer->contacted_at)->timezone($timezone)->format('d/m') }}{{ $customer->contacts_count > 1 ? ' · '.$customer->contacts_count.' vezes' : '' }}</span>
                         @endif
                     </p>
-                    <p class="mt-0.5 text-sm text-stone-600">
-                        <span class="font-semibold text-red-700">Sem pedir há {{ $away }} dias</span>
+                    <p class="mt-0.5 text-sm text-muted">
+                        <span class="font-semibold text-accent-deep">Sem pedir há {{ $away }} dias</span>
                         · {{ $customer->orders_count }} {{ (int) $customer->orders_count === 1 ? 'pedido' : 'pedidos' }} · {{ $spent->format() }} no total · ticket {{ $ticket->format() }}
                     </p>
                     @if ($row['favorite'])
-                        <p class="mt-0.5 text-xs text-stone-500">Mais pedia: <span class="font-medium text-stone-700">{{ $row['favorite'] }}</span></p>
+                        <p class="mt-0.5 text-xs text-muted">Mais pedia: <span class="font-medium text-ink">{{ $row['favorite'] }}</span></p>
                     @endif
                     @if ($row['couponProblem'])
-                        <p class="mt-1 text-xs font-medium text-amber-700">Cupom {{ $coupon->code }}: {{ str_replace('Você já usou', 'já usou', $row['couponProblem']) }}</p>
+                        <p class="mt-1 text-xs font-medium text-warning-ink">Cupom {{ $coupon->code }}: {{ str_replace('Você já usou', 'já usou', $row['couponProblem']) }}</p>
                     @endif
                 </div>
                 <div class="flex shrink-0 items-center gap-2">
                     <button type="button" wire:click="optOut({{ $customer->id }})" wire:confirm="Tirar {{ $customer->name }} da lista? A pessoa não aparece mais aqui para ser chamada."
-                            class="btn-ghost btn-sm text-stone-500" title="Não chamar mais">
+                            class="btn-ghost btn-sm text-muted" title="Não chamar mais">
                         <x-icon name="user-off" class="size-4" /> <span class="sm:hidden lg:inline">Não chamar</span>
                     </button>
                     @if ($row['link'])
@@ -163,7 +163,7 @@
                             <x-icon name="message" class="size-4" /> Chamar no WhatsApp
                         </a>
                     @else
-                        <span class="btn-secondary btn-sm pointer-events-none opacity-50" title="Escolha um cupom ou ajuste a mensagem"><x-icon name="message" class="size-4" /> Chamar no WhatsApp</span>
+                        <span class="btn-secondary btn-sm pointer-events-none border-line text-muted" title="Escolha um cupom ou ajuste a mensagem"><x-icon name="message" class="size-4" /> Chamar no WhatsApp</span>
                     @endif
                 </div>
             </div>

@@ -7,8 +7,10 @@ use App\Platform\Models\TenantActivity;
 use App\Platform\Models\TenantBackup;
 use App\Tenancy\Enums\TenantStatus;
 use App\Tenancy\Models\Tenant;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
@@ -35,10 +37,14 @@ class SystemHealth
             $this->queueSize(),
             $this->scheduler(),
             $this->backups(),
+            $this->databaseBackup(),
             $this->offsiteBackups(),
+            $this->billing(),
+            $this->push(),
             $this->webhooks(),
             $this->stuckTenants(),
             $this->disk(),
+            $this->legal(),
         ]));
     }
 
@@ -98,7 +104,7 @@ class SystemHealth
                 ? 'Ainda não rodou nenhuma vez a leitura de uso (platform:collect-activity).'
                 : ($hours >= 3
                     ? 'A última rotina de hora em hora rodou há '.(int) $hours.' horas: o agendador (container scheduler) parece parado. Backups e cobrança dependem dele.'
-                    : 'Rodando: última rotina '.\Illuminate\Support\Carbon::parse($last)->diffForHumans().'.'),
+                    : 'Rodando: última rotina '.Carbon::parse($last)->diffForHumans().'.'),
         ];
     }
 
@@ -116,6 +122,31 @@ class SystemHealth
                 ? 'Todos com backup nas últimas 36 horas'.($failed ? ", mas {$failed} backup(s) falharam nos últimos 7 dias." : '.')
                 : $withoutRecent->count().' estabelecimento(s) sem backup nas últimas 36 horas.',
             'details' => $withoutRecent->take(10)->all(),
+        ];
+    }
+
+    /** Backup do banco inteiro (platform:backup-database): o que recupera tudo num servidor novo. */
+    private function databaseBackup(): array
+    {
+        $disk = Storage::disk('backups');
+        $last = collect($disk->files('database'))->sort()->last();
+        $hours = $last ? (int) now()->diffInHours(Carbon::createFromTimestamp($disk->lastModified($last)), true) : null;
+        $copied = ! $this->offsite->enabled() || $this->offsite->lastDatabaseCopy() === $last;
+
+        return [
+            'key' => 'database_backup',
+            'title' => 'Backup do banco inteiro',
+            'status' => match (true) {
+                $last === null => self::WARNING,
+                $hours >= 36, ! $copied => self::ERROR,
+                default => self::OK,
+            },
+            'message' => match (true) {
+                $last === null => 'Ainda não foi feito nenhum (platform:backup-database, todo dia a partir das 02:00).',
+                $hours >= 36 => "O último foi há {$hours} horas: o agendador pode estar parado ou o pg_dump falhando.",
+                ! $copied => 'O mais recente não chegou ao armazenamento externo. Confira as variáveis AWS_*; a rotina tenta de novo a cada hora.',
+                default => 'Feito nas últimas 36 horas'.($this->offsite->enabled() ? ', com cópia externa.' : '.'),
+            },
         ];
     }
 
@@ -137,6 +168,42 @@ class SystemHealth
             'title' => 'Cópia dos backups fora do servidor',
             'status' => $pending ? self::WARNING : self::OK,
             'message' => $pending ? "{$pending} backup(s) dos últimos 7 dias ainda não foram copiados." : 'Backups copiados para o armazenamento externo.',
+        ];
+    }
+
+    /** Só em produção: sem gateway de verdade ninguém consegue pagar, e o teste grátis acaba em suspensão. */
+    private function billing(): ?array
+    {
+        if (! app()->isProduction()) {
+            return null;
+        }
+
+        $asaas = config('services.asaas');
+
+        [$status, $message] = match (true) {
+            config('platform.billing.driver') !== 'asaas' => [self::ERROR, 'Desligada (BILLING_DRIVER diferente de asaas): ninguém consegue assinar, e as contas são suspensas quando o teste grátis acaba.'],
+            blank($asaas['key']) => [self::ERROR, 'Falta a chave do Asaas (ASAAS_API_KEY): ninguém consegue assinar.'],
+            blank($asaas['webhook_token']) => [self::ERROR, 'Falta o ASAAS_WEBHOOK_TOKEN: os pagamentos não são confirmados.'],
+            str_contains((string) $asaas['url'], 'sandbox') => [self::ERROR, 'O Asaas está no ambiente de testes (ASAAS_URL com "sandbox"): nenhum dinheiro é cobrado.'],
+            default => [self::OK, 'Asaas em produção, com chave e token do webhook.'],
+        };
+
+        return ['key' => 'billing', 'title' => 'Cobrança das assinaturas', 'status' => $status, 'message' => $message];
+    }
+
+    private function push(): ?array
+    {
+        if (config('push.driver') === 'fake') {
+            return null;
+        }
+
+        $ready = filled(config('push.vapid.public_key')) && filled(config('push.vapid.private_key'));
+
+        return [
+            'key' => 'push',
+            'title' => 'Notificações no celular',
+            'status' => $ready ? self::OK : self::ERROR,
+            'message' => $ready ? 'Chaves configuradas.' : 'Faltam as chaves VAPID no .env (php artisan push:vapid): nem o cliente nem a equipe recebem avisos.',
         ];
     }
 
@@ -164,6 +231,24 @@ class SystemHealth
             'status' => $stuck->isNotEmpty() ? self::ERROR : self::OK,
             'message' => $stuck->isEmpty() ? 'Nenhum com falha na criação ou restauração parada.' : $stuck->count().' com falha na criação ou parado em criação/restauração.',
             'details' => $stuck->take(10)->all(),
+        ];
+    }
+
+    private function legal(): array
+    {
+        $legal = config('platform.legal');
+        $missing = collect(['name' => 'nome', 'document' => 'CPF/CNPJ', 'address' => 'endereço', 'city' => 'foro', 'email' => 'contato', 'providers' => 'provedores'])
+            ->filter(fn (string $label, string $key) => blank($legal[$key]));
+
+        return [
+            'key' => 'legal',
+            'title' => 'Termos de uso e privacidade',
+            'status' => $missing->isEmpty() && $legal['reviewed'] ? self::OK : self::WARNING,
+            'message' => match (true) {
+                $missing->isNotEmpty() => 'Falta preencher no .env (LEGAL_*): '.$missing->implode(', ').'.',
+                ! $legal['reviewed'] => 'As páginas mostram a faixa de rascunho. Depois da revisão de um advogado, use LEGAL_REVIEWED=true.',
+                default => 'Preenchidos e revisados.',
+            },
         ];
     }
 

@@ -17,11 +17,11 @@ use App\Modules\Orders\Models\PaymentMethod;
 use App\Modules\Orders\OrderEta;
 use App\Modules\Tables\Models\DiningTable;
 use App\Support\Money;
+use App\Support\Photo;
 use App\Support\QrCode;
 use App\Tenancy\TenantUrl;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
@@ -136,7 +136,7 @@ class Wizard extends Component
             'store.district' => ['nullable', 'string', 'max:120'],
             'store.city' => ['required', 'string', 'max:120'],
             'store.state' => ['nullable', 'string', 'size:2'],
-            'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
+            'logo' => Photo::rules(),
         ], attributes: [
             'store.trade_name' => 'nome', 'store.phone' => 'telefone', 'store.zip_code' => 'CEP', 'store.street' => 'rua',
             'store.city' => 'cidade', 'store.state' => 'UF', 'logo' => 'logo',
@@ -148,10 +148,10 @@ class Wizard extends Component
 
         if ($this->logo) {
             $old = $establishment->logo_path;
-            $establishment->logo_path = $this->logo->store('establishment', 'tenant');
+            $establishment->logo_path = Photo::store($this->logo, 'establishment', Photo::LOGO);
 
             if ($old && $old !== $establishment->logo_path) {
-                Storage::disk('tenant')->delete($old);
+                Photo::delete($old);
             }
         }
 
@@ -296,7 +296,7 @@ class Wizard extends Component
         $this->authorize('establishment.manage');
         $this->validate(['tableCount' => ['required', 'integer', 'between:1,100']], attributes: ['tableCount' => 'quantidade de mesas']);
 
-        $existing = DiningTable::pluck('name')->all();
+        $existing = DiningTable::pluck('name')->map(DiningTable::withoutPrefix(...))->all();
         $missing = array_diff(array_map('strval', range(1, $this->tableCount)), $existing);
 
         tenant()->assertWithinLimit('tables', count($existing), 'tableCount', count($missing));

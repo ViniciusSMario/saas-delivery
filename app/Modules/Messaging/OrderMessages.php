@@ -6,6 +6,7 @@ use App\Modules\Establishment\Models\Establishment;
 use App\Modules\Orders\Enums\Fulfillment;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\OrderSchedule;
 use App\Tenancy\TenantUrl;
 
 /** Qual aviso cabe em cada momento do pedido e o texto dele, já preenchido. */
@@ -43,7 +44,7 @@ class OrderMessages
     {
         $name = trim(explode(' ', trim((string) $order->customer_name))[0] ?? '') ?: 'cliente';
 
-        return strtr($template ?? WhatsAppSettings::template($event), [
+        $text = strtr($template ?? WhatsAppSettings::template($event), [
             '{nome}' => $name,
             '{numero}' => (string) $order->number,
             '{estabelecimento}' => Establishment::current()->trade_name ?: (tenant()?->name ?? ''),
@@ -51,6 +52,8 @@ class OrderMessages
             '{link}' => tenant() ? TenantUrl::to(tenant(), 'cardapio/pedido/'.$order->public_token) : '',
             '{motivo}' => $order->cancel_reason ?: 'não informado',
         ]);
+
+        return $event === 'received' && $order->scheduled_for ? $text."\nAgendado para ".OrderSchedule::dateLabel($order->scheduled_for).'.' : $text;
     }
 
     /** Link wa.me com a mensagem pronta (modo manual e botões do painel). */

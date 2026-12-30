@@ -5,8 +5,8 @@ namespace App\Livewire\Tenant\Establishment;
 use App\Modules\Access\Audit;
 use App\Modules\Establishment\Models\Establishment;
 use App\Modules\Establishment\Models\OpeningHour;
+use App\Support\Photo;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -60,7 +60,7 @@ class EditEstablishment extends Component
         return [
             'form.trade_name' => ['required', 'string', 'max:120'],
             'form.legal_name' => ['nullable', 'string', 'max:160'],
-            'form.document' => ['nullable', 'string', 'regex:/^\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}$/'],
+            'form.document' => ['nullable', 'string', 'regex:/^[0-9A-Z]{2}\.?[0-9A-Z]{3}\.?[0-9A-Z]{3}\/?[0-9A-Z]{4}-?\d{2}$/i'],
             'form.phone' => ['nullable', 'string', 'max:20'],
             'form.email' => ['nullable', 'email', 'max:160'],
             'form.zip_code' => ['nullable', 'string', 'regex:/^\d{5}-?\d{3}$/'],
@@ -70,8 +70,8 @@ class EditEstablishment extends Component
             'form.district' => ['nullable', 'string', 'max:120'],
             'form.city' => ['nullable', 'string', 'max:120'],
             'form.state' => ['nullable', 'string', 'size:2'],
-            'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
-            'cover' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
+            'logo' => Photo::rules(),
+            'cover' => Photo::rules(),
             'hours.*.is_closed' => ['boolean'],
             'hours.*.opens_at' => ['nullable', 'required_if:hours.*.is_closed,false', 'date_format:H:i'],
             'hours.*.closes_at' => ['nullable', 'required_if:hours.*.is_closed,false', 'date_format:H:i'],
@@ -112,19 +112,19 @@ class EditEstablishment extends Component
             if ($this->logo) {
                 $old = $establishment->logo_path;
                 // Caminho gerado aqui, dentro do disco do tenant; nunca vem do usuário.
-                $establishment->logo_path = $this->logo->store('establishment', 'tenant');
+                $establishment->logo_path = Photo::store($this->logo, 'establishment', Photo::LOGO);
 
                 if ($old && $old !== $establishment->logo_path) {
-                    Storage::disk('tenant')->delete($old);
+                    Photo::delete($old);
                 }
             }
 
             if ($this->cover) {
                 $old = $establishment->cover_path;
-                $establishment->cover_path = $this->cover->store('establishment', 'tenant');
+                $establishment->cover_path = Photo::store($this->cover, 'establishment', Photo::COVER);
 
                 if ($old && $old !== $establishment->cover_path) {
-                    Storage::disk('tenant')->delete($old);
+                    Photo::delete($old);
                 }
             }
 
@@ -170,7 +170,7 @@ class EditEstablishment extends Component
         $establishment = Establishment::current();
 
         if ($establishment->exists && $establishment->logo_path) {
-            Storage::disk('tenant')->delete($establishment->logo_path);
+            Photo::delete($establishment->logo_path);
             $establishment->update(['logo_path' => null]);
             Audit::record('establishment.updated', $establishment, ['logo' => 'removido']);
         }
@@ -185,7 +185,7 @@ class EditEstablishment extends Component
         $establishment = Establishment::current();
 
         if ($establishment->exists && $establishment->cover_path) {
-            Storage::disk('tenant')->delete($establishment->cover_path);
+            Photo::delete($establishment->cover_path);
             $establishment->update(['cover_path' => null]);
             Audit::record('establishment.updated', $establishment, ['capa' => 'removida']);
         }

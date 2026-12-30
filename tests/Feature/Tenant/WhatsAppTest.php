@@ -1,6 +1,7 @@
 <?php
 
 use App\Livewire\Tenant\Messaging\Settings;
+use App\Modules\Delivery\Actions\Deliveries;
 use App\Modules\Establishment\Models\OpeningHour;
 use App\Modules\Establishment\Models\Setting;
 use App\Modules\Messaging\Models\WhatsAppMessage;
@@ -10,6 +11,7 @@ use App\Modules\Messaging\WhatsApp;
 use App\Modules\Messaging\WhatsAppSettings;
 use App\Modules\Orders\Actions\ChangeOrderStatus;
 use App\Modules\Orders\Enums\OrderStatus;
+use App\Modules\Orders\Models\Order;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -88,7 +90,8 @@ it('envia pelo modelo aprovado da API oficial e registra a falha', function () {
             ->and($fail->status)->toBe('failed')->and($fail->error)->toContain('Template não encontrado');
     });
 
-    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/123456789/messages')
+    // A versão da API vem da configuração: a Meta tira cada uma do ar uns dois anos depois.
+    Http::assertSent(fn (Request $r) => $r->url() === 'https://graph.facebook.com/'.config('services.whatsapp.graph_version').'/123456789/messages'
         && $r->hasHeader('Authorization', 'Bearer token-meta')
         && $r['template']['name'] === 'atualizacao_pedido'
         && $r['template']['components'][0]['parameters'][0]['text'] === 'Linha 1 Linha 2');
@@ -150,4 +153,69 @@ it('salva a configuração com a chave criptografada e testa o envio', function 
 
     Livewire::test(Settings::class)->set('testPhone', '(11) 97777-6666')->call('sendTest')->assertHasNoErrors();
     Http::assertSent(fn (Request $r) => $r['number'] === '5511977776666');
+});
+
+/** Celular do cliente inscrito no pedido. */
+function followOrder(Order $order): void
+{
+    $order->pushSubscriptions()->create([
+        'endpoint' => 'https://fcm.googleapis.com/fcm/send/'.$order->id, 'public_key' => 'chave', 'auth_token' => 'segredo',
+        'content_encoding' => 'aes128gcm', 'page_url' => '/cardapio/pedido/'.$order->public_token,
+    ]);
+}
+
+it('quem já recebe a notificação no celular não recebe a mesma mensagem no WhatsApp', function () {
+    Http::fake(['evo.example.com/*' => Http::response(['key' => ['id' => 'M1']])]);
+    inTenant($this->tenant, fn () => useEvolution());
+    $order = placeOnline($this->tenant, onlineOrderInput($this->menu));
+    activateTenant($this->tenant);
+    expect(WhatsAppMessage::pluck('event')->all())->toBe(['received']); // sai antes de o cliente ativar
+
+    followOrder($order);
+    app(ChangeOrderStatus::class)->handle($order, OrderStatus::Cancelled, reason: 'sem massa');
+    expect(WhatsAppMessage::count())->toBe(1);
+
+    // O restaurante pode preferir os dois.
+    Setting::write('whatsapp_only_without_push', false);
+    $other = placeOnline($this->tenant, onlineOrderInput($this->menu));
+    activateTenant($this->tenant);
+    followOrder($other);
+    app(ChangeOrderStatus::class)->handle($other, OrderStatus::Cancelled, reason: 'sem massa');
+    expect(WhatsAppMessage::where('order_id', $other->id)->orderBy('id')->pluck('event')->all())->toBe(['received', 'cancelled']);
+});
+
+it('com o WhatsApp desligado, os botões somem do pedido e das entregas', function () {
+    activateTenant($this->tenant);
+    $dono = createTenantUser($this->tenant, ['dono']);
+    $order = readyDeliveryOrder($this->menu['soda']);
+    $see = function (string $path) use ($dono) {
+        $page = $this->actingAs($dono)->get(tenantUrl($this->tenant, $path))->assertOk();
+        activateTenant($this->tenant);
+
+        return $page;
+    };
+    app(Deliveries::class)->take($order, $dono);
+
+    $see("/pedidos/{$order->id}")->assertDontSee('wa.me')->assertSee('tel:11977775555', false)->assertSee('Sem avisos no celular');
+    $see('/entregas')->assertDontSee('wa.me')->assertSee('tel:11977775555', false);
+
+    Setting::write('whatsapp_enabled', true);
+    $see("/pedidos/{$order->id}")->assertSee('Avisar no WhatsApp');
+    $see('/entregas')->assertSee('wa.me/5511977775555', false);
+});
+
+it('a tela de avisos mostra o push como principal e o WhatsApp como opcional', function () {
+    activateTenant($this->tenant);
+    $this->actingAs(createTenantUser($this->tenant, ['dono']));
+
+    Livewire::test(Settings::class)
+        ->assertSee('Notificação no celular')->assertSee('(opcional)')->assertDontSee('Evolution API')
+        ->set('enabled', true)->assertSee('Botão no pedido')->assertSee('Envio automático (avançado)')
+        ->assertDontSee('Chave de acesso')->assertDontSee('Mandar só para quem não ativou')
+        ->set('provider', 'evolution')->assertSee('Chave de acesso')->assertSee('Mandar só para quem não ativou')
+        ->set('evolutionUrl', 'https://evo.example.com')->set('evolutionInstance', 'loja')->set('onlyWithoutPush', false)
+        ->call('save')->assertHasNoErrors();
+    expect(WhatsAppSettings::onlyWithoutPush())->toBeFalse();
+
+    $this->get(tenantUrl($this->tenant, '/whatsapp'))->assertRedirect('/avisos-ao-cliente');
 });

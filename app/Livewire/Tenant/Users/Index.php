@@ -5,6 +5,7 @@ namespace App\Livewire\Tenant\Users;
 use App\Modules\Access\Actions\SendSetPasswordLink;
 use App\Modules\Access\Audit;
 use App\Modules\Access\Models\User;
+use App\Modules\Establishment\Models\Setting;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -53,6 +54,6 @@ class Index extends Component
             ->orderBy('name')
             ->paginate(20);
 
-        return view('livewire.tenant.users.index', ['users' => $users]);
+        return view('livewire.tenant.users.index', ['users' => $users, 'timezone' => Setting::read('timezone', 'America/Sao_Paulo')]);
     }
 }

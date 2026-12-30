@@ -12,7 +12,7 @@
     </x-ui.page-header>
 
     @if ($health['errors'] || $health['warnings'])
-        <a href="{{ route('platform.health') }}" wire:navigate @class(['flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm font-medium transition hover:shadow-md', 'border-red-200 bg-red-50 text-red-900' => $health['errors'], 'border-amber-200 bg-amber-50 text-amber-900' => ! $health['errors']])>
+        <a href="{{ route('platform.health') }}" wire:navigate @class(['flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm font-medium transition', 'border-accent bg-accent-tint text-accent-deep' => $health['errors'], 'border-primary bg-primary-tint text-ink' => ! $health['errors']])>
             <x-icon name="alert" class="size-5" />
             <span class="flex-1">Saúde do sistema: {{ $health['errors'] ? $health['errors'].' problema(s)' : '' }}{{ $health['errors'] && $health['warnings'] ? ' e ' : '' }}{{ $health['warnings'] ? $health['warnings'].' ponto(s) de atenção' : '' }}.</span>
             <span class="font-semibold underline">Ver</span>
@@ -33,14 +33,14 @@
         <div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             @foreach ($segments as $segment)
                 <a href="{{ route('platform.tenants.index', ['filtro' => $segment['key']]) }}" wire:navigate
-                   @class(['card card-body flex items-start gap-4 transition hover:border-brand-300 hover:shadow-md', 'opacity-60' => ! $segment['count']])>
+                   @class(['card card-body flex items-start gap-4 transition hover:border-primary', 'dim' => ! $segment['count']])>
                     <x-ui.icon-badge :icon="$segment['icon']" :tone="$segment['count'] ? $segment['tone'] : 'gray'" />
                     <span class="min-w-0 flex-1">
                         <span class="flex items-baseline justify-between gap-2">
-                            <span class="font-semibold text-stone-900">{{ $segment['title'] }}</span>
+                            <span class="font-semibold text-ink">{{ $segment['title'] }}</span>
                             <span class="text-2xl font-bold tabular-nums">{{ $segment['count'] }}</span>
                         </span>
-                        <span class="mt-0.5 block text-sm text-stone-500">{{ $segment['text'] }}</span>
+                        <span class="mt-0.5 block text-sm text-muted">{{ $segment['text'] }}</span>
                     </span>
                 </a>
             @endforeach
@@ -60,10 +60,10 @@
                     @forelse ($recent as $tenant)
                         <tr wire:key="r-{{ $tenant->id }}">
                             <td>
-                                <a href="{{ route('platform.tenants.show', $tenant) }}" class="font-semibold text-stone-900 hover:text-brand-700" wire:navigate>{{ $tenant->name }}</a>
-                                <span class="block text-xs text-stone-500">{{ $tenant->plan?->name ?? 'Sem plano' }} · {{ $tenant->billing_email ?? $tenant->slug }}</span>
+                                <a href="{{ route('platform.tenants.show', $tenant) }}" class="font-semibold text-ink hover:text-accent" wire:navigate>{{ $tenant->name }}</a>
+                                <span class="block text-xs text-muted">{{ $tenant->plan?->name ?? 'Sem plano' }} · {{ $tenant->billing_email ?? $tenant->slug }}</span>
                             </td>
-                            <td class="whitespace-nowrap text-stone-600">{{ $tenant->created_at->timezone($tz)->format('d/m H:i') }}</td>
+                            <td class="whitespace-nowrap text-muted">{{ $tenant->created_at->timezone($tz)->format('d/m H:i') }}</td>
                             <td>@include('livewire.platform.partials.onboarding-bar', ['activity' => $tenant->activity])</td>
                             <td class="text-right tabular-nums">{{ $tenant->activity?->orders_30d ?? '—' }}</td>
                             <td>

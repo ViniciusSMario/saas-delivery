@@ -33,6 +33,7 @@ function trialTenant(string $plan = 'essencial'): Tenant
 {
     $tenant = provisionTenant('bill');
     app(Subscriptions::class)->startTrial($tenant, plan($plan), 'dono-'.$tenant->slug.'@teste.com');
+    $tenant->update(['document' => '11.222.333/0001-81']);
 
     return $tenant->refresh();
 }
@@ -55,7 +56,7 @@ function signupData(array $overrides = []): array
 beforeEach(fn () => RateLimiter::clear('signup:127.0.0.1'));
 
 it('mostra o site com os planos e o formulário de cadastro', function () {
-    $this->get('http://localhost/')->assertOk()->assertSee('Essencial')->assertSee('R$ 149,90')->assertSee('Teste grátis');
+    $this->get('http://localhost/')->assertOk()->assertSee('Essencial')->assertSee('149,90')->assertSee('Teste grátis');
     $this->get('http://localhost/cadastro?plano=completo')->assertOk()->assertSee('Crie sua conta');
 });
 
@@ -150,6 +151,38 @@ it('assina durante o teste e libera o acesso ao pagar a fatura', function () {
     expect($invoice->refresh()->status)->toBe('paid')
         ->and($tenant->subscription_status)->toBe('active')
         ->and($tenant->current_period_ends_at->isSameDay($invoice->due_date->copy()->addMonthNoOverflow()))->toBeTrue();
+});
+
+it('pede o CPF ou CNPJ na primeira assinatura e guarda para a cobrança', function () {
+    $tenant = trialTenant('essencial');
+    $tenant->update(['document' => null]);
+    $owner = createTenantUser($tenant, ['dono']);
+
+    activateTenant($tenant);
+    $this->actingAs($owner);
+    $screen = Livewire::test(Subscription::class)->assertSee('CPF ou CNPJ de quem vai pagar');
+
+    $screen->call('subscribe', 'essencial')->assertHasErrors('document')->assertSee('Informe o CPF ou CNPJ');
+    $screen->set('document', '529.982.247-24')->call('subscribe', 'essencial')->assertHasErrors('document')->assertSee('não é válido');
+    expect($tenant->refresh()->billing_subscription_id)->toBeNull();
+
+    $screen->set('document', '52998224725')->call('subscribe', 'essencial')->assertHasNoErrors();
+    expect($tenant->refresh()->document)->toBe('529.982.247-25')->and($tenant->billing_subscription_id)->not->toBeNull();
+
+    // Cliente criado no gateway: não pede de novo.
+    Livewire::test(Subscription::class)->assertDontSee('CPF ou CNPJ de quem vai pagar');
+});
+
+it('começa a assinatura com o CNPJ do cadastro do estabelecimento', function () {
+    $tenant = trialTenant('essencial');
+    $tenant->update(['document' => null]);
+    $owner = createTenantUser($tenant, ['dono']);
+    inTenant($tenant, fn () => \App\Modules\Establishment\Models\Establishment::current()->fill(['trade_name' => 'X', 'document' => '12.ABC.345/01DE-35'])->save());
+
+    activateTenant($tenant);
+    $this->actingAs($owner);
+    Livewire::test(Subscription::class)->assertSet('document', '12.ABC.345/01DE-35')->call('subscribe', 'essencial')->assertHasNoErrors();
+    expect($tenant->refresh()->document)->toBe('12.ABC.345/01DE-35');
 });
 
 it('não deixa trocar para um plano menor que o uso atual', function () {
@@ -250,8 +283,101 @@ it('cria cliente e assinatura no Asaas', function () {
         ->and($tenant->refresh()->billing_customer_id)->toBe('cus_9')
         ->and($tenant->billing_subscription_id)->toBe('sub_9');
 
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/customers') && $request['cpfCnpj'] === '11222333000181');
     Http::assertSent(fn ($request) => str_ends_with($request->url(), '/subscriptions')
         && $request['billingType'] === 'UNDEFINED' && $request['value'] == 149.9 && $request->hasHeader('access_token', 'chave-teste'));
+});
+
+/** Asaas ligado, com as respostas indicadas. */
+function fakeAsaas(array $responses): void
+{
+    config(['services.asaas.key' => 'chave-teste', 'services.asaas.url' => 'https://asaas.test/v3']);
+    app()->instance(BillingGateway::class, new AsaasGateway);
+    Http::preventStrayRequests();
+    Http::fake($responses);
+}
+
+it('mostra o motivo quando o Asaas recusa ou cai, em vez de erro 500', function (Closure $response, string $message) {
+    fakeAsaas(['asaas.test/v3/customers' => $response]);
+    $tenant = trialTenant('essencial');
+    $owner = createTenantUser($tenant, ['dono']);
+
+    activateTenant($tenant);
+    $this->actingAs($owner);
+    Livewire::test(Subscription::class)->call('subscribe', 'essencial')->assertHasErrors('plan')->assertSee($message);
+
+    expect($tenant->refresh()->billing_customer_id)->toBeNull()->and($tenant->billing_subscription_id)->toBeNull();
+})->with([
+    'recusou o dado' => [fn () => Http::response(['errors' => [['code' => 'invalid_cpfCnpj', 'description' => 'O CPF/CNPJ informado é inválido.']]], 400), 'O CPF/CNPJ informado é inválido.'],
+    'chave errada (não vaza o motivo)' => [fn () => Http::response(['errors' => [['description' => 'A chave de API é inválida']]], 401), 'não respondeu como esperado'],
+    'fora do ar' => [fn () => throw new \Illuminate\Http\Client\ConnectionException('timeout'), 'Não foi possível falar com o sistema de pagamento'],
+]);
+
+it('se só a leitura das cobranças falha, a assinatura vale e não é criada em dobro', function () {
+    fakeAsaas([
+        'asaas.test/v3/customers' => Http::response(['id' => 'cus_7']),
+        'asaas.test/v3/subscriptions' => Http::response(['id' => 'sub_7']),
+        'asaas.test/v3/subscriptions/sub_7/payments' => Http::response([], 503),
+    ]);
+    $tenant = trialTenant('essencial');
+    $subscriptions = app(Subscriptions::class);
+
+    expect($subscriptions->subscribe($tenant, plan('essencial'), 'teste'))->toBeNull();
+    expect($tenant->refresh()->billing_subscription_id)->toBe('sub_7');
+
+    $subscriptions->subscribe($tenant, plan('essencial'), 'teste');
+    Http::assertSentCount(3);
+});
+
+/** Webhook de fatura paga do Asaas para um estabelecimento já assinante. */
+function paidWebhook(Tenant $tenant, string $id): Closure
+{
+    config(['platform.billing.driver' => 'asaas', 'services.asaas.webhook_token' => 'segredo-webhook']);
+    app()->instance(BillingGateway::class, new AsaasGateway);
+    $tenant->update(['billing_subscription_id' => 'sub_'.$id, 'subscription_status' => 'past_due', 'past_due_since' => now()->subDay()]);
+
+    return fn (string $event = 'PAYMENT_RECEIVED') => test()->postJson('http://localhost/webhooks/billing/asaas', ['id' => $event.$id, 'event' => $event, 'payment' => [
+        'id' => 'pay_'.$id, 'subscription' => 'sub_'.$id, 'value' => 89.9, 'dueDate' => now()->toDateString(), 'status' => 'RECEIVED',
+    ]], ['asaas-access-token' => 'segredo-webhook']);
+}
+
+it('processa no reenvio o webhook que falhou na primeira vez, sem deixar nada pela metade', function () {
+    Notification::fake();
+    $tenant = trialTenant('essencial');
+    $send = paidWebhook($tenant, 'retry');
+    $event = fn () => \Illuminate\Support\Facades\DB::connection('central')->table('billing_events')->where('event_id', 'PAYMENT_RECEIVEDretry')->sole();
+
+    $down = true;
+    Tenant::updating(function () use (&$down) {
+        throw_if($down, new RuntimeException('banco caiu'));
+    });
+
+    $send()->assertStatus(500);
+    expect($event()->processed_at)->toBeNull()->and(Invoice::where('gateway_id', 'pay_retry')->exists())->toBeFalse();
+    Notification::assertNothingSent();
+
+    $down = false;
+    $send()->assertOk();
+    expect($event()->processed_at)->not->toBeNull()
+        ->and(Invoice::where('gateway_id', 'pay_retry')->sole()->status)->toBe('paid')
+        ->and($tenant->refresh()->subscription_status)->toBe('active');
+    Notification::assertSentOnDemand(TenantNotice::class);
+
+    // Repetido e o segundo aviso da mesma fatura: não somam outro mês.
+    $until = $tenant->current_period_ends_at;
+    $send()->assertOk();
+    $send('PAYMENT_CONFIRMED')->assertOk();
+    expect($tenant->refresh()->current_period_ends_at->equalTo($until))->toBeTrue()
+        ->and($tenant->events()->where('type', 'invoice_paid')->count())->toBe(1);
+});
+
+it('o pagamento vale mesmo se o e-mail de confirmação falhar', function () {
+    $tenant = trialTenant('essencial');
+    $send = paidWebhook($tenant, 'mail');
+    $this->mock(\App\Platform\TenantOwners::class, fn ($mock) => $mock->shouldReceive('notify')->once()->andThrow(new RuntimeException('smtp fora do ar')));
+
+    $send()->assertOk();
+    expect($tenant->refresh()->subscription_status)->toBe('active');
 });
 
 it('mostra as assinaturas e ajusta plano e teste pelo admin', function () {

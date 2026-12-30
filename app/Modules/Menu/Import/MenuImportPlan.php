@@ -26,7 +26,7 @@ class MenuImportPlan
     /**
      * @var list<array{line: int, action: string, id: int|null, category: string, name: string, description: string|null,
      *                 price: int|null, code: string|null, available: bool|null, featured: bool|null, groups: list<string>|null,
-     *                 photo: string|null, changes: list<string>}>
+     *                 photo: string|null, sizes: list<array{name: string, price: int}>|null, changes: list<string>}>
      */
     public array $products = [];
 

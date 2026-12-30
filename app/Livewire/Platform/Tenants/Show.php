@@ -16,6 +16,7 @@ use App\Platform\Models\Invoice;
 use App\Platform\Models\Plan;
 use App\Platform\Models\TenantBackup;
 use App\Platform\TenantActivityCollector;
+use App\Support\TaxId;
 use App\Tenancy\Models\Tenant;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -75,7 +76,7 @@ class Show extends Component
     }
 
     /**
-     * Nome, CNPJ e e-mail do responsável. Trocar o e-mail de quem ainda não confirmou reenvia o
+     * Nome, CPF ou CNPJ e e-mail do responsável. Trocar o e-mail de quem ainda não confirmou reenvia o
      * link para o endereço novo (o caso de e-mail digitado errado no cadastro).
      */
     public function saveDetails(): void
@@ -84,9 +85,9 @@ class Show extends Component
         $this->billingEmail = mb_strtolower(trim($this->billingEmail));
         $this->validate([
             'name' => ['required', 'string', 'max:120'],
-            'document' => ['nullable', 'regex:/^\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}$/'],
+            'document' => ['nullable', fn ($attribute, $value, $fail) => TaxId::hasFormat($value) ? null : $fail('Informe um CPF (000.000.000-00) ou CNPJ (00.000.000/0000-00).')],
             'billingEmail' => ['required', 'email', 'max:255'],
-        ], ['document.regex' => 'Informe um CNPJ no formato 00.000.000/0000-00.'], ['name' => 'nome', 'document' => 'CNPJ', 'billingEmail' => 'e-mail']);
+        ], [], ['name' => 'nome', 'document' => 'CPF ou CNPJ', 'billingEmail' => 'e-mail']);
 
         $tenant = $this->tenant();
         $tenant->fill(['name' => trim($this->name), 'document' => $this->document ?: null, 'billing_email' => $this->billingEmail]);

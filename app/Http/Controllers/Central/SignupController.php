@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** Site central: página inicial com os planos e cadastro self-service. */
@@ -41,7 +42,7 @@ class SignupController
 
         if (RateLimiter::tooManyAttempts($key, config('platform.signup_per_hour'))) {
             return back()->withInput($request->except('password', 'password_confirmation'))
-                ->withErrors(['name' => 'Muitos cadastros a partir deste endereço. Tente de novo mais tarde.']);
+                ->withErrors(['name' => 'Muitos cadastros feitos por esta mesma internet. Tente de novo daqui a uma hora.']);
         }
 
         $data = $request->validate([
@@ -61,9 +62,18 @@ class SignupController
             'email' => 'e-mail', 'phone' => 'telefone', 'password' => 'senha', 'plan' => 'plano',
         ]);
 
-        RateLimiter::hit($key, 3600);
+        try {
+            $tenant = $signup->handle($data, $request->ip());
+        } catch (ValidationException $e) {
+            // Endereço em uso é erro de digitação, não tentativa: não gasta o limite.
+            if (isset($e->errors()['signup'])) {
+                RateLimiter::hit($key, 3600);
+            }
 
-        $tenant = $signup->handle($data, $request->ip());
+            throw $e;
+        }
+
+        RateLimiter::hit($key, 3600);
 
         return redirect()->route('signup.done')->with('signup_tenant', $tenant->id);
     }

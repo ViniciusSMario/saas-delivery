@@ -2,22 +2,21 @@
 
 namespace App\Modules\Menu\Import;
 
+use App\Support\Photo;
 use RuntimeException;
 use ZipArchive;
 
 /**
  * .zip com as fotos dos produtos, achadas pelo nome do arquivo (sem a extensão).
- * Só JPG, PNG e WebP de até 4 MB; pastas e arquivos de sistema (__MACOSX, .DS_Store) são ignorados.
+ * Só JPG, PNG e WebP de até 15 MB; pastas e arquivos de sistema (__MACOSX, .DS_Store) são ignorados.
  */
 class PhotoArchive
 {
     public const MAX_FILES = 500;
 
-    public const MAX_BYTES = 4 * 1024 * 1024;
+    public const MAX_BYTES = Photo::MAX_BYTES;
 
     public const EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'];
-
-    private const MIMES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
 
     private ZipArchive $zip;
 
@@ -82,11 +81,9 @@ class PhotoArchive
     }
 
     /**
-     * Conteúdo e extensão da foto, conferindo que é mesmo uma imagem.
-     *
-     * @return array{0: string, 1: string}|null
+     * Conteúdo da foto, conferindo que é mesmo uma imagem.
      */
-    public function read(string $name): ?array
+    public function read(string $name): ?string
     {
         $i = $this->index[self::key($name)] ?? null;
         $bytes = $i !== null ? $this->zip->getFromIndex($i, self::MAX_BYTES + 1) : false;
@@ -95,10 +92,7 @@ class PhotoArchive
             return null;
         }
 
-        $info = @getimagesizefromstring($bytes);
-        $extension = $info ? (self::MIMES[$info['mime']] ?? null) : null;
-
-        return $extension ? [$bytes, $extension] : null;
+        return Photo::extension($bytes) ? $bytes : null;
     }
 
     public function close(): void

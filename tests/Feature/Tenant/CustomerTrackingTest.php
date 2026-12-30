@@ -1,6 +1,8 @@
 <?php
 
 use App\Livewire\Tenant\Establishment\EditSettings;
+use App\Livewire\Tenant\Orders\Board;
+use App\Livewire\Tenant\Orders\Show;
 use App\Modules\Delivery\Actions\Deliveries;
 use App\Modules\Establishment\Models\Establishment;
 use App\Modules\Orders\Actions\ChangeOrderStatus;
@@ -42,6 +44,26 @@ function customerPushes(Order $order): array
 {
     return array_values(array_filter(FakePushTransport::$sent, fn ($sent) => $sent['order_id'] === $order->id));
 }
+
+it('o cardápio convida a instalar na tela do celular, menos na mesa, e o convite vale em todas as páginas', function () {
+    ['tenant' => $tenant, 'burger' => $burger, 't1' => $t1] = salon();
+    $order = readyDeliveryOrder($burger, ready: false);
+    $manifest = 'rel="manifest" href="'.tenantUrl($tenant, '/cardapio/manifest.webmanifest').'"';
+    $page = fn (string $path) => asCustomer($tenant, fn () => $this->get(tenantUrl($tenant, '/cardapio'.$path))->assertOk());
+
+    $page('')->assertSee($manifest, false)
+        ->assertSee('data-app-invite', false)
+        ->assertSee('Cardápio na tela do celular')
+        ->assertSee('No seu celular') // aba Loja: continua lá depois de fechar o convite
+        ->assertSee('name="menu-app" content="'.$tenant->getKey().'"', false);
+
+    // O iPhone usa o manifesto da página em que a pessoa está: o ícone tem de abrir o cardápio.
+    $page('/pedido')->assertSee($manifest, false);
+    $page('/pedido/'.$order->public_token)->assertSee($manifest, false)->assertSee('Adicionar à Tela de Início');
+
+    // Na mesa o garçom está ali: sem convite.
+    $page('/mesa/'.$t1->fresh()->qr_token)->assertDontSee('data-app-invite', false)->assertDontSee('No seu celular');
+});
 
 it('a página do pedido mostra previsão, horário de cada etapa, entregador e contato', function () {
     ['tenant' => $tenant, 'burger' => $burger] = salon();
@@ -172,4 +194,27 @@ it('celular do cliente que desinstalou sai da lista sem atrapalhar o pedido', fu
     app(ChangeOrderStatus::class)->handle($order, OrderStatus::Ready);
     expect(OrderPushSubscription::pluck('endpoint')->all())->toBe([$novo['endpoint']])
         ->and($order->fresh()->status)->toBe(OrderStatus::Ready);
+});
+
+it('a equipe vê quem recebe os avisos e, na retirada pronta sem aviso, o botão de ligar', function () {
+    ['tenant' => $tenant, 'burger' => $burger] = salon();
+    $gerente = createTenantUser($tenant, ['gerente']);
+    $order = app(PlaceOrder::class)->handle([
+        'lines' => [line($burger)], 'fulfillment' => 'pickup', 'payment_method' => 'cash',
+        'customer' => ['name' => 'Rita', 'phone' => '11977775555'],
+    ], OrderSource::Online);
+    app(ChangeOrderStatus::class)->handle($order, OrderStatus::Preparing);
+    app(ChangeOrderStatus::class)->handle($order, OrderStatus::Ready);
+
+    expect($order->fresh()->customerGetsPush())->toBeFalse();
+    Livewire::actingAs($gerente)->test(Board::class)->assertSee('Sem avisos no celular. Ligar: (11) 97777-5555')->assertDontSee('com avisos');
+
+    asCustomer($tenant, fn () => $this->postJson(tenantUrl($tenant, "/cardapio/pedido/{$order->public_token}/avisos"), browserSubscription()))->assertNoContent();
+    expect($order->fresh()->customerGetsPush())->toBeTrue();
+    Livewire::actingAs($gerente)->test(Board::class)->assertSee('com avisos')->assertDontSee('Sem avisos no celular');
+    Livewire::actingAs($gerente)->test(Show::class, ['order' => $order])->assertSee('Recebe os avisos no celular');
+
+    app(ChangeOrderStatus::class)->handle($order, OrderStatus::Completed);
+    expect($order->fresh()->customerGetsPush())->toBeNull(); // terminou: não há mais o que avisar
+    expect(customerPushes($order)[0]['ttl'])->toBe(3600); // espera o celular voltar à internet
 });

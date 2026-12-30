@@ -9,20 +9,20 @@
         default => null,
     };
     $fulfillmentStyle = [
-        'delivery' => ['badge-blue', 'truck'],
-        'pickup' => ['badge-violet', 'bag'],
+        'delivery' => ['badge-gray', 'truck'],
+        'pickup' => ['badge-outline', 'bag'],
         'counter' => ['badge-gray', 'pos'],
-        'table' => ['badge-green', 'table'],
+        'table' => ['badge-outline', 'table'],
     ];
     $columnStyle = [
-        'received' => ['bg-sky-500', 'bell'],
-        'preparing' => ['bg-amber-500', 'flame'],
-        'ready' => ['bg-emerald-500', 'check'],
-        'dispatched' => ['bg-violet-500', 'truck'],
+        'received' => ['bg-white text-ink', 'bell'],
+        'preparing' => ['bg-primary text-on-primary', 'flame'],
+        'ready' => ['bg-success-strong text-white', 'check'],
+        'dispatched' => ['bg-ink text-white', 'truck'],
     ];
 @endphp
 
-<div class="space-y-5 bg-stone-100 [&:fullscreen]:overflow-y-auto [&:fullscreen]:p-6" wire:poll.10s x-ref="board"
+<div class="space-y-5 bg-white [&:fullscreen]:overflow-y-auto [&:fullscreen]:p-6" wire:poll.10s x-ref="board"
      x-data="{
          sound: false,
          full: false,
@@ -78,7 +78,7 @@
              const key = e.key;
              if (key.startsWith('Arrow')) { e.preventDefault(); this.move(key); return; }
              if (this.selected === null) return;
-             const action = { Enter: 'advance', i: 'reprint', I: 'reprint', x: 'cancel', X: 'cancel' }[key];
+             const action = { Enter: 'advance', i: 'reprint', I: 'reprint', e: 'edit', E: 'edit', x: 'cancel', X: 'cancel' }[key];
              if (! action) return;
              e.preventDefault();
              this.act(action);
@@ -92,16 +92,17 @@
     <template data-hotkey-help="arrowup arrowdown arrowleft arrowright">Escolher um pedido</template>
     <template data-hotkey-help="enter">Avançar o pedido escolhido</template>
     <template data-hotkey-help="i">Reimprimir o pedido escolhido</template>
+    <template data-hotkey-help="e">Alterar os itens do pedido escolhido</template>
     <template data-hotkey-help="x">Cancelar o pedido escolhido</template>
 
     <x-ui.page-header title="Painel de pedidos">
         <x-slot:subtitle>
-            <span class="inline-flex items-center gap-1.5"><span class="size-2 animate-pulse rounded-full bg-emerald-500"></span> Ao vivo · atualiza a cada 10 s</span>
-            <span class="text-stone-300">•</span> {{ $todayDone }} concluídos/cancelados hoje
+            <span class="inline-flex items-center gap-1.5"><span class="size-2 animate-pulse rounded-full bg-success-strong"></span> Ao vivo · atualiza a cada 10 s</span>
+            <span class="text-muted">•</span> {{ $todayDone }} concluídos/cancelados hoje
         </x-slot:subtitle>
 
         @include('partials.shortcuts-button')
-        <button type="button" class="btn-secondary" data-hotkey="s" data-hotkey-label="Ligar ou desligar o som" @click="toggleSound()" :class="sound && 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'">
+        <button type="button" class="btn-secondary" data-hotkey="s" data-hotkey-label="Ligar ou desligar o som" @click="toggleSound()" :class="sound && 'bg-surface-2'">
             <span x-show="sound"><x-icon name="volume" class="size-4" /></span>
             <span x-show="! sound"><x-icon name="volume-off" class="size-4" /></span>
             <span x-text="sound ? 'Som ligado' : 'Ligar som'">Ligar som</span>
@@ -117,63 +118,89 @@
 
     <livewire:tenant.orders.rush-control />
 
+    @include('livewire.tenant.orders.partials.scheduled')
+
     <div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
         @foreach ($columns as $column)
             @php($list = $orders->get($column->value, collect()))
-            @php([$columnColor, $columnIcon] = $columnStyle[$column->value] ?? ['bg-stone-500', 'list'])
-            <section class="flex min-h-40 flex-col rounded-2xl bg-stone-200/50 p-2.5" data-column>
-                <h2 class="flex items-center gap-2 px-1.5 pt-1 pb-3 text-sm font-bold text-stone-800">
-                    <span class="flex size-7 items-center justify-center rounded-lg text-white {{ $columnColor }}"><x-icon :name="$columnIcon" class="size-4" stroke="2.2" /></span>
+            @php([$columnColor, $columnIcon] = $columnStyle[$column->value] ?? ['bg-white text-ink', 'list'])
+            <section class="flex min-h-40 flex-col rounded-2xl bg-surface p-2.5" data-column>
+                <h2 class="flex items-center gap-2 px-1.5 pt-1 pb-3 text-lg font-extrabold tracking-[-0.015em] text-ink">
+                    <span class="flex size-8 items-center justify-center rounded-full {{ $columnColor }}"><x-icon :name="$columnIcon" class="size-4" stroke="2.2" /></span>
                     {{ $column->label() }}
-                    <span class="ml-auto rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-stone-700 shadow-xs">{{ $list->count() }}</span>
+                    <span class="ml-auto rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-ink">{{ $list->count() }}</span>
                 </h2>
 
                 <div class="space-y-2.5">
                     @forelse ($list as $order)
-                        @php($minutes = (int) abs($order->created_at->diffInMinutes(now())))
+                        @php($minutes = (int) abs($order->waitingSince()->diffInMinutes(now())))
                         @php([$badge, $badgeIcon] = $fulfillmentStyle[$order->fulfillment->value] ?? ['badge-gray', 'orders'])
                         <article wire:key="order-{{ $order->id }}" data-order-card="{{ $order->id }}" @click="selected = {{ $order->id }}"
-                                 :class="selected === {{ $order->id }} && 'ring-2 ring-brand-500 ring-offset-2 ring-offset-stone-100'" @class([
-                            'scroll-m-4 overflow-hidden rounded-xl border-l-4 bg-white text-sm shadow-(--shadow-card) transition-shadow',
-                            'border-l-stone-300' => $minutes < 10,
-                            'border-l-amber-400' => $minutes >= 10 && $minutes < 20,
-                            'border-l-red-500' => $minutes >= 20,
+                                 :class="selected === {{ $order->id }} && 'ring-2 ring-ink ring-offset-2 ring-offset-surface'" @class([
+                            'scroll-m-4 overflow-hidden rounded-xl border-[1.5px] bg-white text-sm transition-shadow duration-150',
+                            'border-line' => $minutes < 10,
+                            'border-primary' => $minutes >= 10 && $minutes < 20,
+                            'border-accent' => $minutes >= 20,
                         ])>
                             <div class="p-3.5">
                                 <div class="flex items-start justify-between gap-2">
-                                    <a href="{{ route('orders.show', $order) }}" class="text-xl font-extrabold tracking-tight hover:text-brand-700" wire:navigate>#{{ $order->number }}</a>
-                                    <span title="{{ $order->created_at->timezone('America/Sao_Paulo')->format('d/m H:i') }}" @class([
+                                    <a href="{{ route('orders.show', $order) }}" class="text-xl font-black tracking-[-0.018em] hover:underline" wire:navigate>#{{ $order->number }}</a>
+                                    <span title="{{ $order->created_at->timezone($timezone)->format('d/m H:i') }}" @class([
                                         'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold tabular-nums',
-                                        'bg-stone-100 text-stone-600' => $minutes < 10,
-                                        'bg-amber-100 text-amber-800' => $minutes >= 10 && $minutes < 20,
-                                        'bg-red-100 text-red-700' => $minutes >= 20,
+                                        'bg-surface text-muted' => $minutes < 10,
+                                        'bg-primary text-on-primary' => $minutes >= 10 && $minutes < 20,
+                                        'bg-accent text-white' => $minutes >= 20,
                                     ])>
                                         <x-icon name="clock" class="size-3.5" /> {{ $minutes < 60 ? $minutes.' min' : intdiv($minutes, 60).'h'.str_pad($minutes % 60, 2, '0', STR_PAD_LEFT) }}
                                     </span>
                                 </div>
                                 <p class="mt-1.5 flex flex-wrap items-center gap-1.5">
                                     <span class="{{ $badge }}"><x-icon :name="$badgeIcon" class="size-3.5" /> {{ $order->fulfillment->label() }}</span>
-                                    @if ($order->source->value === 'online')<span class="badge-brand">online</span>@endif
-                                    @if ($order->via_qr)<span class="badge-brand"><x-icon name="qr" class="size-3.5" /> pelo celular</span>@endif
-                                    <span class="truncate text-xs font-medium text-stone-600">{{ $order->customer_name }}</span>
-                                    @if ($order->courier_id)<span class="badge-violet"><x-icon name="truck" class="size-3.5" /> {{ $order->courier?->name }}</span>@endif
-                                    @if ($order->address_district && $order->fulfillment->value === 'delivery')<span class="text-xs text-stone-500">· {{ $order->address_district }}</span>@endif
+                                    @if ($order->scheduled_for)<span class="badge-amber normal-case"><x-icon name="clock" class="size-3.5" /> Para {{ \App\Modules\Orders\OrderSchedule::label($order->scheduled_for) }}</span>@endif
+                                    @if ($order->source->value === 'online')<span class="badge-gray">online</span>@endif
+                                    @if ($pix = $pixAhead ? $order->pendingPix() : null)<span class="badge-amber normal-case">Pix a conferir{{ $order->isPartlyPaid() ? ': '.$pix->amount_cents->format() : '' }}</span>@elseif ($pixAhead && $order->confirmedPix())<span class="badge-green normal-case"><x-icon name="check" class="size-3.5" /> Pix pago</span>@endif
+                                    @if (! $pix && $order->isPartlyPaid())<span class="badge-amber normal-case">Falta {{ $order->amountDue()->format() }}</span>@endif
+                                    @if ($order->via_qr)<span class="badge-gray"><x-icon name="qr" class="size-3.5" /> pelo celular</span>@endif
+                                    <span class="truncate text-xs font-medium text-muted">{{ $order->customer_name }}</span>
+                                    @if ($getsPush = $order->customerGetsPush())<span class="badge-gray normal-case" title="O cliente recebe os avisos no celular"><x-icon name="bell" class="size-3.5" /> com avisos</span>@endif
+                                    @if ($order->courier_id)<span class="badge-gray normal-case"><x-icon name="truck" class="size-3.5" /> {{ $order->courier?->name }}</span>@endif
+                                    @if ($order->address_district && $order->fulfillment->value === 'delivery')<span class="text-xs text-muted">· {{ $order->address_district }}</span>@endif
                                 </p>
 
-                                <ul class="mt-3 space-y-1.5 border-t border-dashed border-stone-200 pt-3">
+                                <ul class="mt-3 space-y-1.5 border-t border-dashed border-line pt-3">
                                     @foreach ($order->items as $item)
                                         <li class="flex gap-2">
-                                            <span class="flex h-5 min-w-6 items-center justify-center rounded-md bg-stone-900 px-1 text-xs font-bold text-white">{{ $item->quantity }}</span>
+                                            <span class="flex h-5 min-w-6 items-center justify-center rounded-md bg-ink px-1 text-xs font-bold text-white">{{ $item->quantity }}</span>
                                             <span class="min-w-0">
-                                                <span class="font-semibold text-stone-900">{{ $item->name }}</span>
-                                                @if ($item->addons->isNotEmpty())<span class="block text-xs text-stone-500">{{ $item->addons->pluck('name')->implode(', ') }}</span>@endif
-                                                @if ($item->notes)<span class="mt-0.5 block rounded bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-800">Obs.: {{ $item->notes }}</span>@endif
+                                                <span class="font-semibold text-ink">{{ $item->name }}</span>
+                                                @if ($item->addons->isNotEmpty())<span class="block text-xs text-muted">{{ $item->addons->pluck('name')->implode(', ') }}</span>@endif
+                                                @if ($item->notes)<span class="mt-0.5 block rounded bg-primary-tint px-1.5 py-0.5 text-xs font-semibold text-warning-ink">Obs.: {{ $item->notes }}</span>@endif
                                             </span>
                                         </li>
                                     @endforeach
                                 </ul>
+                                @if (auth()->user()->can('orders.manage') && ! \App\Modules\Orders\Actions\EditOrder::problem($order))
+                                    <a href="{{ route('orders.edit', $order) }}" wire:navigate data-act="edit" class="-ml-1 mt-1.5 inline-flex items-center gap-1.5 rounded-lg px-1 py-1 text-xs font-bold text-muted hover:text-ink" aria-label="Alterar os itens do pedido {{ $order->number }}">
+                                        <x-icon name="edit" class="size-3.5" /> Alterar itens
+                                    </a>
+                                @endif
+                                {{-- O que mudou depois que o pedido entrou: a cozinha pode já ter começado. --}}
+                                @if ($edit = $order->lastEdit)
+                                    <div class="mt-3 rounded-lg border-[1.5px] border-primary bg-primary-tint px-2.5 py-2 text-xs text-ink">
+                                        <p class="font-extrabold">Alterado às {{ $edit->created_at->timezone($timezone)->format('H:i') }}</p>
+                                        @foreach ($edit->lines() as $line)
+                                            <p @class(['mt-0.5 font-semibold', 'text-accent-deep' => ! $line['added']])>{{ $line['added'] ? 'Incluir' : 'Tirar' }} {{ $line['text'] }}@if ($line['details'])<span class="font-medium text-muted"> ({{ $line['details'] }})</span>@endif</p>
+                                        @endforeach
+                                    </div>
+                                @endif
+                                {{-- Pronto para retirar e ninguém avisa o cliente sozinho: a equipe liga. --}}
+                                @if ($getsPush === false && ! $whatsappSends && $order->fulfillment === Fulfillment::Pickup && $order->status->value === 'ready')
+                                    <a href="tel:{{ $order->customer_phone }}" class="mt-3 flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-2 text-xs font-semibold text-ink hover:bg-surface">
+                                        <x-icon name="phone" class="size-3.5 shrink-0" /> <span>Sem avisos no celular. Ligar: {{ \App\Modules\Customers\Models\Customer::formatPhone($order->customer_phone) }}</span>
+                                    </a>
+                                @endif
                                 @if ($order->notes)
-                                    <p class="mt-3 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-xs font-medium text-amber-900">
+                                    <p class="mt-3 flex items-start gap-1.5 rounded-lg bg-primary-tint px-2.5 py-2 text-xs font-medium text-ink">
                                         <x-icon name="alert" class="size-3.5 shrink-0" /> {{ $order->notes }}
                                     </p>
                                 @endif
@@ -181,17 +208,20 @@
 
                             {{-- Rodapé em duas linhas: total + cancelar, e a ação principal na largura toda
                                  (cabe em colunas estreitas, como 4 colunas em telas de 1366 px). --}}
-                            <div class="space-y-2 border-t border-stone-100 bg-stone-50/70 px-3.5 py-2.5">
+                            <div class="space-y-2 border-t border-line px-3.5 py-2.5">
                                 <div class="flex items-center justify-between gap-2">
                                     <span class="font-bold whitespace-nowrap tabular-nums">{{ $order->total_cents->format() }}</span>
                                     <button type="button" wire:click="reprint({{ $order->id }})" data-act="reprint" class="btn-icon btn-ghost ml-auto size-8" title="Reimprimir nos setores" aria-label="Reimprimir pedido {{ $order->number }}">
                                         <x-icon name="printer" class="size-4" />
                                     </button>
                                     @can('orders.cancel')
-                                        <button type="button" wire:click="startCancel({{ $order->id }})" data-act="cancel" class="btn-ghost btn-sm -mr-2 text-red-600 hover:bg-red-50 hover:text-red-700" title="Cancelar pedido">Cancelar</button>
+                                        <button type="button" wire:click="startCancel({{ $order->id }})" data-act="cancel" class="btn-ghost btn-sm -mr-2 text-accent hover:bg-accent-tint hover:text-accent-deep" title="Cancelar pedido">Cancelar</button>
                                     @endcan
                                 </div>
                                 @can('orders.manage')
+                                    @if ($pix)
+                                        <button type="button" wire:click="confirmPix({{ $order->id }})" wire:confirm="Confirmar o Pix de {{ $pix->amount_cents->format() }}? Veja antes no app do banco se o valor caiu na conta: comprovante pode ser falso ou de um Pix só agendado." data-confirm-button="Já caiu, confirmar" class="btn-secondary w-full">Pix recebido</button>
+                                    @endif
                                     @if ($label = $nextLabel($order))
                                         <button type="button" wire:click="advance({{ $order->id }})" data-act="advance" class="btn-primary w-full">
                                             {{ $label }} <x-icon name="chevron-right" class="size-4" />
@@ -201,7 +231,7 @@
                             </div>
 
                             @if ($cancellingId === $order->id)
-                                <form wire:submit="cancel" class="space-y-2 border-t border-red-100 bg-red-50/50 p-3.5">
+                                <form wire:submit="cancel" class="space-y-2 border-t border-line p-3.5">
                                     <input wire:model="cancelReason" type="text" class="input" placeholder="Motivo do cancelamento" maxlength="255" autofocus>
                                     @error('cancelReason') <p class="field-error">{{ $message }}</p> @enderror
                                     <div class="flex flex-wrap justify-end gap-2">
@@ -212,8 +242,8 @@
                             @endif
                         </article>
                     @empty
-                        <div class="flex flex-col items-center gap-1 rounded-xl border-2 border-dashed border-stone-300/70 px-3 py-8 text-center text-xs text-stone-500">
-                            <x-icon :name="$columnIcon" class="size-5 text-stone-400" />
+                        <div class="flex flex-col items-center gap-1 rounded-xl border-[1.5px] border-dashed border-line px-3 py-8 text-center text-xs text-muted">
+                            <x-icon :name="$columnIcon" class="size-5 text-faint" />
                             Nenhum pedido
                         </div>
                     @endforelse

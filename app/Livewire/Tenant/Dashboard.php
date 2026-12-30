@@ -3,8 +3,8 @@
 namespace App\Livewire\Tenant;
 
 use App\Modules\Establishment\Models\Establishment;
-use App\Modules\Establishment\Models\OpeningHour;
 use App\Modules\Establishment\Onboarding;
+use App\Modules\Establishment\OpeningSchedule;
 use App\Modules\Finance\Models\FinancialEntry;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Reports\SalesReport;
@@ -47,9 +47,11 @@ class Dashboard extends Component
         $user = auth()->user();
         $report = app(SalesReport::class);
         $now = CarbonImmutable::now($report->timezone);
+        $schedule = OpeningSchedule::load();
         $data = [
             'establishment' => Establishment::current(),
-            'today' => OpeningHour::where('weekday', $now->dayOfWeek)->first(),
+            'shift' => $schedule->shiftOn($now),
+            'specialDay' => $schedule->specialOn($now),
             'now' => $now,
             'lowStock' => collect(),
             'sales' => null,

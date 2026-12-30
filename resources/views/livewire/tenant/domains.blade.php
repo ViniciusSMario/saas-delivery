@@ -6,12 +6,12 @@
 
     <section class="card overflow-hidden">
         <div class="card-header"><h2 class="section-title">Seus endereços</h2></div>
-        <ul class="divide-y divide-stone-100">
+        <ul class="divide-y divide-line">
             @foreach ($domains as $domain)
                 @php($check = $checks[$domain->id] ?? null)
                 <li class="space-y-3 p-5" wire:key="dom-{{ $domain->id }}">
                     <div class="flex flex-wrap items-center gap-2">
-                        <x-icon name="external" class="size-4 text-stone-400" />
+                        <x-icon name="external" class="size-4 text-faint" />
                         <span class="font-semibold">{{ $domain->domain }}</span>
                         @if ($domain->is_primary)<span class="badge-brand">principal</span>@endif
                         @if ($domain->type === 'subdomain')
@@ -29,26 +29,26 @@
                                 @unless ($domain->verified_at)
                                     <button type="button" wire:click="verify({{ $domain->id }})" wire:loading.attr="disabled" class="btn-primary btn-sm"><x-icon name="refresh" class="size-4" /> Verificar</button>
                                 @endunless
-                                <button type="button" wire:click="remove({{ $domain->id }})" wire:confirm="Remover {{ $domain->domain }}?" class="btn-icon btn-ghost size-8 text-red-600 hover:bg-red-50" title="Remover"><x-icon name="trash" class="size-4" /></button>
+                                <button type="button" wire:click="remove({{ $domain->id }})" wire:confirm="Remover {{ $domain->domain }}?" class="btn-icon btn-ghost size-8 text-accent hover:bg-accent-tint" title="Remover"><x-icon name="trash" class="size-4" /></button>
                             @endif
                         </div>
                     </div>
 
                     @if ($domain->type === 'custom' && ! $domain->verified_at)
-                        <div class="rounded-xl bg-stone-50 p-4 text-sm">
+                        <div class="rounded-xl bg-surface p-4 text-sm">
                             <p class="font-semibold">No painel do seu domínio (Registro.br, GoDaddy, Cloudflare...), crie dois registros:</p>
                             <div class="mt-3 overflow-x-auto">
                                 <table class="w-full text-left text-xs">
-                                    <thead class="text-stone-500"><tr><th class="py-1 pr-4">Tipo</th><th class="py-1 pr-4">Nome</th><th class="py-1">Valor</th></tr></thead>
+                                    <thead class="text-muted"><tr><th class="py-1 pr-4">Tipo</th><th class="py-1 pr-4">Nome</th><th class="py-1">Valor</th></tr></thead>
                                     <tbody class="font-mono">
                                         <tr><td class="py-1 pr-4">CNAME</td><td class="py-1 pr-4">{{ $domain->domain }}</td><td class="py-1">{{ $subdomain }}</td></tr>
                                         <tr><td class="py-1 pr-4">TXT</td><td class="py-1 pr-4">{{ \App\Tenancy\CustomDomains::txtName($domain) }}</td><td class="py-1 break-all">{{ $domain->verification_token }}</td></tr>
                                     </tbody>
                                 </table>
                             </div>
-                            <p class="mt-3 text-xs text-stone-500">A propagação pode levar de minutos a algumas horas. Depois, clique em Verificar. O certificado HTTPS é emitido sozinho na primeira visita.</p>
+                            <p class="mt-3 text-xs text-muted">A propagação pode levar de minutos a algumas horas. Depois, clique em Verificar. O certificado HTTPS é emitido sozinho na primeira visita.</p>
                             @if ($check)
-                                <p @class(['mt-2 text-xs font-semibold', 'text-emerald-700' => $check['txt_found'], 'text-amber-700' => ! $check['txt_found']])>
+                                <p @class(['mt-2 text-xs font-semibold', 'text-success-ink' => $check['txt_found'], 'text-warning-ink' => ! $check['txt_found']])>
                                     {{ $check['txt_found'] ? 'Registro TXT encontrado.' : 'Ainda não encontramos o registro TXT.' }}
                                     {{ $check['cname'] ? 'O domínio aponta para '.$check['cname'].'.' : 'O CNAME ainda não aparece.' }}
                                 </p>

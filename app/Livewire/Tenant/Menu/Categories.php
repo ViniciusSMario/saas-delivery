@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Tenant\Menu;
 
+use App\Livewire\Tenant\Concerns\EditsMenuHours;
 use App\Livewire\Tenant\Concerns\Toasts;
 use App\Modules\Menu\Actions\SaveCategory;
 use App\Modules\Menu\Models\Category;
@@ -12,6 +13,7 @@ use Livewire\Component;
 #[Title('Categorias')]
 class Categories extends Component
 {
+    use EditsMenuHours;
     use Toasts;
 
     public ?int $editingId = null;
@@ -28,7 +30,13 @@ class Categories extends Component
             'name' => ['required', 'string', 'max:80'],
             'description' => ['nullable', 'string', 'max:255'],
             'is_active' => ['boolean'],
+            ...$this->menuHoursRules(),
         ];
+    }
+
+    protected function messages(): array
+    {
+        return $this->menuHoursMessages();
     }
 
     protected function validationAttributes(): array
@@ -43,12 +51,14 @@ class Categories extends Component
         $this->name = $category->name;
         $this->description = (string) $category->description;
         $this->is_active = $category->is_active;
+        $this->fillMenuHours($category->menuHours());
         $this->resetErrorBag();
     }
 
     public function cancel(): void
     {
         $this->reset('editingId', 'name', 'description', 'is_active');
+        $this->fillMenuHours(null);
         $this->resetErrorBag();
     }
 
@@ -59,7 +69,7 @@ class Categories extends Component
 
         $save->handle(
             $this->editingId ? Category::findOrFail($this->editingId) : null,
-            ['name' => $this->name, 'description' => $this->description ?: null, 'is_active' => $this->is_active],
+            ['name' => $this->name, 'description' => $this->description ?: null, 'is_active' => $this->is_active, 'menu_hours' => $this->menuHoursData()],
         );
 
         $this->cancel();
@@ -94,7 +104,7 @@ class Categories extends Component
     public function render()
     {
         return view('livewire.tenant.menu.categories', [
-            'categories' => Category::ordered()->withCount('products')->get(),
+            'categories' => Category::ordered()->with('sizes')->withCount('products')->get(),
         ]);
     }
 }

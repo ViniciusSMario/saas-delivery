@@ -2,12 +2,15 @@
 
 namespace App\Livewire\Tenant\Printing;
 
+use App\Livewire\Tenant\Concerns\PrintsReceipts;
 use App\Livewire\Tenant\Concerns\Toasts;
 use App\Modules\Access\Audit;
 use App\Modules\Menu\Models\Category;
 use App\Modules\Printing\Models\PrintJob;
 use App\Modules\Printing\Models\PrintStation;
 use App\Modules\Printing\OrderTickets;
+use App\Modules\Printing\Paper;
+use App\Modules\Printing\Receipts;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
@@ -17,7 +20,7 @@ use Livewire\Component;
 #[Title('Impressoras')]
 class Settings extends Component
 {
-    use Toasts;
+    use PrintsReceipts, Toasts;
 
     public ?int $editingId = null;
 
@@ -29,7 +32,7 @@ class Settings extends Component
 
     public int $port = 9100;
 
-    public int $columns = 48;
+    public int $columns = Paper::DEFAULT;
 
     public int $copies = 1;
 
@@ -42,8 +45,12 @@ class Settings extends Component
     /** @var array<int, string> categoria => setor ('' = padrão) */
     public array $routing = [];
 
+    /** Papel dos botões "Imprimir" (pedido, conta da mesa e caixa). */
+    public int $receiptColumns = Paper::DEFAULT;
+
     public function mount(): void
     {
+        $this->receiptColumns = Paper::receipts();
         $this->routing = Category::ordered()->pluck('print_station_id', 'id')->map(fn ($id) => (string) $id)->all();
     }
 
@@ -55,7 +62,7 @@ class Settings extends Component
             'host' => [Rule::requiredIf($this->mode === 'network'), 'nullable', 'string', 'max:120', 'regex:/^[A-Za-z0-9.\-]+$/'],
             // Só a porta RAW das impressoras: o servidor nunca vira ponte para outros serviços.
             'port' => ['required', 'integer', 'between:9100,9109'],
-            'columns' => ['required', Rule::in([32, 42, 48])],
+            'columns' => ['required', Rule::in(array_keys(Paper::OPTIONS))],
             'copies' => ['required', 'integer', 'between:1,3'],
         ];
     }
@@ -88,7 +95,7 @@ class Settings extends Component
         $this->validate();
 
         if ($this->mode === 'network' && ! config('printing.network_enabled')) {
-            $this->addError('mode', 'Impressora de rede só funciona com o sistema instalado na rede do restaurante. Use a estação de impressão.');
+            $this->addError('mode', 'A impressora de rede não funciona neste servidor. Use a estação no navegador.');
 
             return;
         }
@@ -133,6 +140,22 @@ class Settings extends Component
         $this->authorize('settings.manage');
 
         Category::whereKey((int) $categoryId)->update(['print_station_id' => $value !== '' ? (int) $value : null]);
+    }
+
+    public function updatedReceiptColumns(): void
+    {
+        $this->authorize('settings.manage');
+        $this->validateOnly('receiptColumns', ['receiptColumns' => ['required', Rule::in(array_keys(Paper::OPTIONS))]], attributes: ['receiptColumns' => 'papel']);
+
+        Paper::chooseForReceipts($this->receiptColumns);
+        $this->toast('Papel dos comprovantes salvo.');
+    }
+
+    /** Sai na hora, neste aparelho: é o caminho dos botões "Imprimir". */
+    public function testReceipt(): void
+    {
+        $this->authorize('settings.manage');
+        $this->printReceipt(Receipts::test('Comprovantes'));
     }
 
     public function test(int $id, OrderTickets $tickets): void

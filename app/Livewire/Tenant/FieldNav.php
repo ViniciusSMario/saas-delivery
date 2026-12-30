@@ -13,7 +13,7 @@ use Livewire\Component;
 
 /**
  * Abas de baixo do "modo app". Atualiza sozinha: o número de pedidos prontos
- * aparece na aba e o celular vibra quando chega um novo.
+ * aparece na aba. Som, vibração e cartão são do FieldAlarm.
  */
 class FieldNav extends Component
 {
@@ -48,13 +48,7 @@ class FieldNav extends Component
     #[On('field-refresh')]
     public function refresh(): void
     {
-        [$serve, $deliver] = $this->counts();
-
-        if ($serve > $this->toServe || $deliver > $this->toDeliver) {
-            $this->dispatch('field-alert');
-        }
-
-        [$this->toServe, $this->toDeliver] = [$serve, $deliver];
+        [$this->toServe, $this->toDeliver] = $this->counts();
     }
 
     public function render()

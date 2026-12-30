@@ -5,7 +5,7 @@ return [
     'temporary_file_upload' => [
         'disk' => null,
         // 20 MB: o .zip de fotos da importação do cardápio (o PHP aceita até 20 MB por arquivo).
-        // Cada tela continua validando o próprio limite (foto de produto: 4 MB).
+        // Cada tela continua validando o próprio limite (fotos: 15 MB, reduzidas ao salvar).
         'rules' => ['required', 'file', 'max:20480'],
         'directory' => null,
         'middleware' => null,

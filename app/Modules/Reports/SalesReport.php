@@ -5,7 +5,6 @@ namespace App\Modules\Reports;
 use App\Modules\Cash\Models\CashSession;
 use App\Modules\Cash\MovementType;
 use App\Modules\Establishment\Models\Setting;
-use App\Modules\Menu\Models\Combo;
 use App\Modules\Orders\Enums\OrderSource;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
@@ -14,6 +13,7 @@ use App\Modules\Stock\Models\Recipe;
 use App\Modules\Tables\CommandStatus;
 use App\Modules\Tables\Models\Command;
 use App\Support\Money;
+use App\Support\Quantity;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -113,57 +113,75 @@ class SalesReport
         return $days;
     }
 
-    /** Produtos mais vendidos, com custo e margem pela ficha técnica atual. */
+    /**
+     * Produtos mais vendidos, com custo e margem pela ficha técnica atual. No combo, a dos produtos
+     * que ele tinha em cada venda. Item dividido conta a fração em cada sabor: meia Calabresa soma 0,5
+     * na linha da Calabresa e metade do valor.
+     */
     public function topProducts(CarbonImmutable $from, CarbonImmutable $to, int $limit = 30): Collection
     {
-        $rows = DB::connection('tenant')->table('order_items')
+        $sold = DB::connection('tenant')->table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
-            ->whereBetween('orders.created_at', [$from, $to])
-            ->selectRaw('order_items.product_id, order_items.combo_id, order_items.name, sum(order_items.quantity) as qty, sum(order_items.total_cents) as revenue')
-            ->groupBy('order_items.product_id', 'order_items.combo_id', 'order_items.name')
+            ->whereBetween('orders.created_at', [$from, $to]);
+
+        $rows = (clone $sold)
+            ->leftJoin('order_item_flavors as flavors', 'flavors.order_item_id', '=', 'order_items.id')
+            ->selectRaw('coalesce(flavors.product_id, order_items.product_id) as product_id, order_items.combo_id')
+            // Mesmo nome que o item inteiro deste sabor guarda (ItemChoice::name).
+            ->selectRaw("coalesce(flavors.name || coalesce(' (' || order_items.size_name || ')', ''), order_items.name) as name")
+            ->selectRaw('sum(order_items.quantity::numeric / coalesce(flavors.parts, 1)) as qty')
+            ->selectRaw('round(sum(order_items.total_cents::numeric / coalesce(flavors.parts, 1))) as revenue')
+            ->selectRaw('sum(order_items.quantity::numeric * order_items.stock_percent / (100 * coalesce(flavors.parts, 1))) as recipes')
+            ->groupByRaw('1, 2, 3')
             ->orderByDesc('qty')
+            ->orderBy('name')
             ->limit($limit)
             ->get();
 
-        $combos = Combo::withTrashed()->with('items')->whereKey($rows->pluck('combo_id')->filter())->get()->keyBy('id');
-        $productIds = $rows->pluck('product_id')->filter()->merge($combos->flatMap->items->pluck('product_id'))->unique();
+        // Pedido de antes de o sistema guardar os produtos do combo: valem os do combo de hoje.
+        $inCombos = (clone $sold)
+            ->leftJoin('order_item_products', 'order_item_products.order_item_id', '=', 'order_items.id')
+            ->leftJoin('combo_items', fn ($join) => $join->on('combo_items.combo_id', '=', 'order_items.combo_id')->whereNull('order_item_products.id'))
+            ->leftJoin('category_sizes', 'category_sizes.id', '=', 'combo_items.category_size_id')
+            ->whereIn('order_items.combo_id', $rows->pluck('combo_id')->filter()->unique())
+            ->selectRaw('order_items.combo_id, order_items.name, coalesce(order_item_products.product_id, combo_items.product_id) as product_id')
+            ->selectRaw('sum(coalesce(order_item_products.quantity, combo_items.quantity) * order_items.quantity * coalesce(order_item_products.stock_percent, category_sizes.stock_percent, 100) / 100.0) as recipes')
+            ->groupByRaw('1, 2, 3')
+            ->get()
+            ->groupBy(fn ($part) => "{$part->combo_id}|{$part->name}");
+
+        $productIds = $rows->pluck('product_id')->merge($inCombos->flatten(1)->pluck('product_id'))->filter()->unique();
         $recipes = Recipe::with(['items.stockItem.unit', 'items.unit'])->whereIn('product_id', $productIds)->get()->keyBy('product_id');
 
-        // Custo unitário: ficha do produto, ou soma das fichas dos itens do combo (todas precisam existir).
-        $unitCost = function ($row) use ($recipes, $combos): ?Money {
-            if ($row->product_id) {
-                return $recipes->get($row->product_id)?->cost();
-            }
+        // Ficha do produto, ou soma das fichas dos produtos do combo (todas precisam existir).
+        $costOf = function ($row) use ($recipes, $inCombos): ?Money {
+            $products = $row->product_id ? collect([$row]) : $inCombos->get("{$row->combo_id}|{$row->name}");
 
-            $combo = $combos->get($row->combo_id);
-            $total = Money::zero();
-
-            foreach ($combo?->items ?? [] as $item) {
-                $recipe = $recipes->get($item->product_id) ?? null;
-
-                if (! $recipe) {
-                    return null;
-                }
-
-                $total = $total->add($recipe->cost()->multiply($item->quantity));
-            }
-
-            return $combo ? $total : null;
+            return $products->every(fn ($part) => $recipes->has($part->product_id))
+                ? $products->reduce(fn (Money $total, $part) => $total->add($this->costOf($recipes[$part->product_id], $part->recipes)), Money::zero())
+                : null;
         };
 
-        return $rows->map(function ($row) use ($unitCost) {
-            $cost = $unitCost($row)?->multiply((int) $row->qty);
+        return $rows->map(function ($row) use ($costOf) {
+            $cost = $costOf($row);
             $revenue = Money::cents((int) $row->revenue);
 
             return [
                 'name' => $row->name.($row->combo_id ? ' (combo)' : ''),
-                'quantity' => (int) $row->qty,
+                // Meia pizza conta 0,5: só vira fração quando precisa.
+                'quantity' => fmod($quantity = round((float) $row->qty, 2), 1) ? $quantity : (int) $quantity,
                 'revenue' => $revenue,
                 'cost' => $cost,
                 'margin' => $cost && $revenue->cents > 0 ? round(($revenue->cents - $cost->cents) / $revenue->cents * 100, 1) : null,
             ];
         });
+    }
+
+    /** Custo de tantas fichas (pode ser fração: meia pizza, tamanho que gasta 60%). */
+    private function costOf(Recipe $recipe, string $times): Money
+    {
+        return Money::cents((int) Quantity::round(Quantity::mul((string) $recipe->cost()->cents, $times, 6)));
     }
 
     /** Pedidos por hora do dia (horário de pico). */

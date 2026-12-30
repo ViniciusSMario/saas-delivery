@@ -36,13 +36,15 @@ class Audit
     {
         $hidden = ['password', 'remember_token', 'updated_at'];
         $changes = [];
+        // Chamado depois do save(): getOriginal() já traz o valor novo.
+        $previous = $model->getPrevious();
 
         foreach ($model->getChanges() as $key => $new) {
             if (in_array($key, $hidden, true)) {
                 continue;
             }
 
-            $changes[$key] = ['de' => $model->getOriginal($key), 'para' => $new];
+            $changes[$key] = ['de' => $previous[$key] ?? null, 'para' => $new];
         }
 
         return $changes;

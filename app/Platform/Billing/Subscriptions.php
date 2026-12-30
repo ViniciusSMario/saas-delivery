@@ -7,10 +7,12 @@ use App\Platform\Models\Invoice;
 use App\Platform\Models\Plan;
 use App\Platform\Notifications\TenantNotice;
 use App\Platform\TenantOwners;
+use App\Support\Plural;
+use App\Support\TaxId;
 use App\Tenancy\Enums\TenantStatus;
 use App\Tenancy\Models\Tenant;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\QueryException;
+use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -63,16 +65,23 @@ class Subscriptions
             throw ValidationException::withMessages(['plan' => 'Informe o e-mail de cobrança.']);
         }
 
-        $tenant->billing_customer_id ??= $this->gateway->createCustomer($tenant, [
+        // O gateway exige o documento para emitir a cobrança.
+        if (! $tenant->billing_customer_id && ! TaxId::isValid($tenant->document)) {
+            throw ValidationException::withMessages(['document' => filled($tenant->document)
+                ? 'Este CPF ou CNPJ não é válido. Confira os números.'
+                : 'Informe o CPF ou CNPJ de quem vai pagar a assinatura.']);
+        }
+
+        $tenant->billing_customer_id ??= $this->ask(fn () => $this->gateway->createCustomer($tenant, [
             'name' => $tenant->name,
             'email' => $tenant->billing_email,
             'document' => $tenant->document,
-        ]);
+        ]));
         $tenant->save();
 
         $onTrial = $tenant->onTrial();
         $firstDue = $onTrial ? CarbonImmutable::parse($tenant->trial_ends_at)->startOfDay() : CarbonImmutable::today();
-        $result = $this->gateway->createSubscription($tenant, $plan, $firstDue);
+        $result = $this->ask(fn () => $this->gateway->createSubscription($tenant, $plan, $firstDue));
 
         $tenant->update([
             'plan_id' => $plan->id,
@@ -94,7 +103,7 @@ class Subscriptions
     public function cancel(Tenant $tenant, string $actor): void
     {
         if ($tenant->billing_subscription_id) {
-            $this->gateway->cancelSubscription($tenant->billing_subscription_id);
+            $this->ask(fn () => $this->gateway->cancelSubscription($tenant->billing_subscription_id));
         }
 
         $tenant->invoices()->where('status', 'pending')->update(['status' => 'canceled']);
@@ -130,7 +139,7 @@ class Subscriptions
     public function makeCourtesy(Tenant $tenant, string $actor): void
     {
         if ($tenant->billing_subscription_id) {
-            $this->gateway->cancelSubscription($tenant->billing_subscription_id);
+            $this->ask(fn () => $this->gateway->cancelSubscription($tenant->billing_subscription_id));
         }
 
         $tenant->invoices()->open()->update(['status' => 'canceled']);
@@ -139,27 +148,44 @@ class Subscriptions
         $this->reactivateIfBillingSuspended($tenant, $actor);
     }
 
-    /** Webhook do gateway. Idempotente: o mesmo evento não é processado duas vezes. */
+    /**
+     * Webhook do gateway. O mesmo evento não é processado duas vezes, mas o que falhou é: o
+     * registro fica sem processed_at (a tela de saúde mostra), nada é gravado pela metade e a
+     * próxima tentativa do gateway processa de novo.
+     */
     public function handle(WebhookEvent $event): bool
     {
-        try {
-            $logId = DB::connection('central')->table('billing_events')->insertGetId([
-                'gateway' => $this->gateway->name(),
-                'event_id' => $event->id,
-                'type' => $event->type,
-                'payload' => json_encode($event->payload),
-                'created_at' => now(),
-            ]);
-        } catch (QueryException) {
-            return false; // já recebido
-        }
+        $central = DB::connection('central');
+        $key = ['gateway' => $this->gateway->name(), 'event_id' => $event->id];
 
+        $central->table('billing_events')->insertOrIgnore($key + [
+            'type' => $event->type,
+            'payload' => json_encode($event->payload),
+            'created_at' => now(),
+        ]);
+
+        return $central->transaction(function () use ($central, $key, $event) {
+            // Travado: duas entregas do mesmo evento ao mesmo tempo entram uma de cada vez.
+            if ($central->table('billing_events')->where($key)->lockForUpdate()->value('processed_at')) {
+                return false;
+            }
+
+            $this->apply($event);
+            $central->table('billing_events')->where($key)->update(['processed_at' => now()]);
+
+            return true;
+        });
+    }
+
+    private function apply(WebhookEvent $event): void
+    {
         if ($event->type === WebhookEvent::CHARGE_UPDATED && $event->charge) {
             $tenant = Invoice::where('gateway_id', $event->charge->id)->first()?->tenant
                 ?? ($event->charge->subscriptionId ? Tenant::where('billing_subscription_id', $event->charge->subscriptionId)->first() : null);
 
             if ($tenant) {
-                $this->syncCharge($tenant, $event->charge);
+                // Dois eventos da mesma fatura (confirmada e recebida) não somam dois meses.
+                $this->syncCharge(Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail(), $event->charge);
             }
         }
 
@@ -167,10 +193,6 @@ class Subscriptions
             Tenant::where('billing_subscription_id', $event->subscriptionId)->first()
                 ?->update(['subscription_status' => 'canceled', 'billing_subscription_id' => null]);
         }
-
-        DB::connection('central')->table('billing_events')->where('id', $logId)->update(['processed_at' => now()]);
-
-        return true;
     }
 
     /** Cria/atualiza a fatura local e aplica o efeito no estabelecimento (pagou, venceu). */
@@ -226,7 +248,7 @@ class Subscriptions
         foreach ($soon as $tenant) {
             if (! $tenant->events()->where('type', 'trial_reminder_sent')->exists()) {
                 $this->notify($tenant, 'Seu teste grátis está acabando', [
-                    "O teste grátis de {$tenant->name} termina em {$tenant->trialDaysLeft()} dia(s).",
+                    "O teste grátis de {$tenant->name} termina em ".Plural::of($tenant->trialDaysLeft(), 'dia', 'dias').'.',
                     'Escolha um plano para continuar usando sem interrupção. Leva um minuto, e o que você já cadastrou continua lá.',
                 ], 'Escolher plano', $this->tenantUrl($tenant, '/assinatura'), [
                     'Estabelecimento' => $tenant->name,
@@ -352,10 +374,22 @@ class Subscriptions
         return $this->gateway;
     }
 
+    /** Chama o gateway; se ele recusar ou não responder, a tela mostra o motivo em vez de um erro 500. */
+    private function ask(Closure $call): mixed
+    {
+        try {
+            return $call();
+        } catch (GatewayException $e) {
+            report($e->getPrevious() ?? $e);
+
+            throw ValidationException::withMessages(['plan' => $e->getMessage()]);
+        }
+    }
+
     private function changePlan(Tenant $tenant, Plan $plan, string $actor): ?string
     {
         if ($tenant->plan_id !== $plan->id) {
-            $this->gateway->changePlan($tenant->billing_subscription_id, $plan);
+            $this->ask(fn () => $this->gateway->changePlan($tenant->billing_subscription_id, $plan));
             $tenant->invoices()->where('status', 'pending')->update(['amount_cents' => $plan->price_cents, 'plan_id' => $plan->id]);
             $from = $tenant->plan?->slug;
             $tenant->update(['plan_id' => $plan->id]);
@@ -419,7 +453,11 @@ class Subscriptions
     /** @param  array<string, string>  $details */
     private function notify(Tenant $tenant, string $subject, array $lines, ?string $action = null, ?string $url = null, array $details = [], string $level = 'info'): void
     {
-        $this->owners->notify($tenant, new TenantNotice($subject, $lines, $action, $url, $details, $level));
+        $send = fn () => $this->owners->notify($tenant, new TenantNotice($subject, $lines, $action, $url, $details, $level));
+        $central = DB::connection('central');
+
+        // No webhook, o e-mail só sai depois de gravado; se ele falhar, o pagamento continua valendo.
+        $central->transactionLevel() > 0 ? $central->afterCommit(fn () => rescue($send)) : $send();
     }
 
     private function tenantUrl(Tenant $tenant, string $path): string

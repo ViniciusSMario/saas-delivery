@@ -6,6 +6,7 @@ use App\Platform\Backups\Offsite;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * Backup do banco inteiro (plataforma + todos os estabelecimentos) num arquivo só,
@@ -25,10 +26,15 @@ class PlatformBackupDatabase extends Command
         if ($this->option('catch-up')) {
             $today = now('America/Sao_Paulo');
             $sinceMidnight = $today->copy()->startOfDay()->utc();
-            $hasToday = collect($disk->files('database'))->contains(fn ($file) => $disk->lastModified($file) >= $sinceMidnight->getTimestamp());
+            $done = collect($disk->files('database'))->sort()->last(fn ($file) => $disk->lastModified($file) >= $sinceMidnight->getTimestamp());
 
-            if ($today->hour < 2 || $hasToday) {
+            if ($today->hour < 2) {
                 return self::SUCCESS;
+            }
+
+            // Já tem o de hoje: só refaz a cópia externa, se ela falhou antes.
+            if ($done) {
+                return $this->copyOffsite($offsite, $done) ? self::SUCCESS : self::FAILURE;
             }
         }
 
@@ -48,9 +54,7 @@ class PlatformBackupDatabase extends Command
             return self::FAILURE;
         }
 
-        if ($offsite->enabled()) {
-            $offsite->upload($path);
-        }
+        $copied = $this->copyOffsite($offsite, $path);
 
         // Retenção: os N mais recentes (no servidor e no bucket).
         $old = collect($disk->files('database'))->sort()->reverse()->slice(config('platform.backups.keep_database'));
@@ -59,13 +63,33 @@ class PlatformBackupDatabase extends Command
             $disk->delete($file);
 
             if ($offsite->enabled()) {
-                $offsite->delete($file);
+                rescue(fn () => $offsite->delete($file));
             }
         }
 
         $size = number_format($disk->size($path) / 1024 / 1024, 1, ',', '.');
-        $this->components->info("Banco salvo em {$path} ({$size} MB)".($offsite->enabled() ? ', com cópia no bucket.' : '.'));
+        $this->components->info("Banco salvo em {$path} ({$size} MB)".($offsite->enabled() && $copied ? ', com cópia no bucket.' : '.'));
 
-        return self::SUCCESS;
+        return $copied ? self::SUCCESS : self::FAILURE;
+    }
+
+    /** Falhou: avisa (log/Sentry e tela de saúde) e a rotina da próxima hora tenta de novo. */
+    private function copyOffsite(Offsite $offsite, string $file): bool
+    {
+        if (! $offsite->enabled() || $offsite->lastDatabaseCopy() === $file) {
+            return true;
+        }
+
+        try {
+            $offsite->upload($file);
+            $offsite->noteDatabaseCopy($file);
+
+            return true;
+        } catch (Throwable $e) {
+            report($e);
+            $this->components->error('O backup foi feito, mas a cópia externa falhou: '.$e->getMessage());
+
+            return false;
+        }
     }
 }

@@ -2,7 +2,7 @@
     use App\Platform\Models\Announcement;
 
     $tz = 'America/Sao_Paulo';
-    $states = ['live' => ['No ar', 'badge-green'], 'scheduled' => ['Agendado', 'badge-blue'], 'ended' => ['Encerrado', 'badge-gray']];
+    $states = ['live' => ['No ar', 'badge-green'], 'scheduled' => ['Agendado', 'badge-info'], 'ended' => ['Encerrado', 'badge-gray']];
 @endphp
 <div class="space-y-6">
     <x-ui.page-header title="Avisos" subtitle="Uma faixa no topo do painel dos estabelecimentos: manutenção, instabilidade ou novidade.">
@@ -43,10 +43,10 @@
                     </select>
                 </div>
                 <div class="sm:col-span-2">
-                    <p class="label">Planos <span class="font-normal text-stone-500">(nenhum marcado = todos, inclusive cortesia)</span></p>
+                    <p class="label">Planos <span class="font-normal text-muted">(nenhum marcado = todos, inclusive cortesia)</span></p>
                     <div class="flex flex-wrap gap-2">
                         @foreach ($plans as $plan)
-                            <label class="flex items-center gap-2 rounded-xl border border-stone-200 px-3 py-1.5 text-sm">
+                            <label class="flex items-center gap-2 rounded-xl border border-line px-3 py-1.5 text-sm">
                                 <input wire:model="planIds" type="checkbox" value="{{ $plan->id }}" class="checkbox"> {{ $plan->name }}
                             </label>
                         @endforeach
@@ -77,7 +77,7 @@
 
             <label class="flex items-start gap-2 text-sm">
                 <input wire:model="dismissible" type="checkbox" class="checkbox mt-0.5">
-                <span><span class="font-medium">Pode fechar ("Entendi")</span><span class="block text-xs text-stone-500">Desmarcado, o aviso fica até terminar (para manutenção em andamento).</span></span>
+                <span><span class="font-medium">Pode fechar ("Entendi")</span><span class="block text-xs text-muted">Desmarcado, o aviso fica até terminar (para manutenção em andamento).</span></span>
             </label>
 
             <div>
@@ -102,14 +102,14 @@
                     @endphp
                     <tr wire:key="a-{{ $a->id }}">
                         <td>
-                            <p class="font-semibold text-stone-900">{{ $a->title }}</p>
-                            <p class="text-xs text-stone-500">{{ Announcement::TONES[$a->tone] ?? $a->tone }} · por {{ $a->created_by ?? '—' }}</p>
+                            <p class="font-semibold text-ink">{{ $a->title }}</p>
+                            <p class="text-xs text-muted">{{ Announcement::TONES[$a->tone] ?? $a->tone }} · por {{ $a->created_by ?? '—' }}</p>
                         </td>
-                        <td class="text-sm text-stone-600">
+                        <td class="text-sm text-muted">
                             {{ $a->audience === 'owners' ? 'Donos' : 'Todos' }}
                             @if ($a->plan_ids)<span class="block text-xs">{{ $plans->whereIn('id', $a->plan_ids)->pluck('name')->implode(', ') }}</span>@endif
                         </td>
-                        <td class="text-xs whitespace-nowrap text-stone-600">
+                        <td class="text-xs whitespace-nowrap text-muted">
                             {{ $a->starts_at?->timezone($tz)->format('d/m H:i') ?? 'desde a criação' }}<br>
                             até {{ $a->ends_at?->timezone($tz)->format('d/m H:i') ?? 'encerrar' }}
                         </td>
@@ -118,9 +118,9 @@
                         <td class="text-right whitespace-nowrap">
                             <button type="button" wire:click="edit({{ $a->id }})" class="btn-link">Editar</button>
                             @if ($a->state() !== 'ended')
-                                <button type="button" wire:click="end({{ $a->id }})" wire:confirm="Encerrar o aviso agora? Ele sai dos painéis." data-confirm-button="Encerrar" class="btn-link ml-3 text-amber-700">Encerrar</button>
+                                <button type="button" wire:click="end({{ $a->id }})" wire:confirm="Encerrar o aviso agora? Ele sai dos painéis." data-confirm-button="Encerrar" class="btn-link ml-3 text-warning-ink">Encerrar</button>
                             @endif
-                            <button type="button" wire:click="delete({{ $a->id }})" wire:confirm="Excluir o aviso {{ $a->title }}?" class="btn-link ml-3 text-red-700">Excluir</button>
+                            <button type="button" wire:click="delete({{ $a->id }})" wire:confirm="Excluir o aviso {{ $a->title }}?" class="btn-link ml-3 text-accent-deep">Excluir</button>
                         </td>
                     </tr>
                 @empty

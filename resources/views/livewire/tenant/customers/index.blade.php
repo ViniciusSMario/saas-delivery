@@ -25,13 +25,13 @@
                 @forelse ($customers as $customer)
                     <tr wire:key="c-{{ $customer->id }}">
                         <td>
-                            <a href="{{ route('customers.show', $customer) }}" class="font-medium text-stone-900 hover:underline" wire:navigate>{{ $customer->name }}</a>
-                            <p class="text-xs text-stone-500">{{ Customer::formatPhone($customer->phone) }}</p>
+                            <a href="{{ route('customers.show', $customer) }}" class="font-medium text-ink hover:underline" wire:navigate>{{ $customer->name }}</a>
+                            <p class="text-xs text-muted">{{ Customer::formatPhone($customer->phone) }}</p>
                         </td>
                         <td class="text-right">{{ $customer->orders_count }}</td>
                         <td class="text-right whitespace-nowrap">{{ \App\Support\Money::cents((int) $customer->spent_cents)->format() }}</td>
                         <td class="text-right whitespace-nowrap">{{ \App\Support\Money::cents($customer->orders_count ? intdiv((int) $customer->spent_cents, $customer->orders_count) : 0)->format() }}</td>
-                        <td class="text-stone-500">{{ $customer->last_order_at?->timezone($tz)->format('d/m/Y') ?? '—' }}</td>
+                        <td class="text-muted">{{ $customer->last_order_at?->timezone($tz)->format('d/m/Y') ?? '—' }}</td>
                     </tr>
                 @empty
                     <tr><td colspan="5">

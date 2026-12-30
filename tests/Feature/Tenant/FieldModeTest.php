@@ -91,19 +91,19 @@ it('garçom vê os pedidos de mesa prontos e marca como servido', function () {
     Livewire::actingAs($garcom)->test(CommandPage::class, ['command' => $command])->assertSee('Servido')->assertSee('Lançar itens');
 });
 
-it('avisa o celular quando chega pedido pronto', function () {
+it('a aba mostra o número de pedidos prontos', function () {
     ['tenant' => $tenant, 'burger' => $burger, 't1' => $t1] = salon();
     $garcom = userIn($tenant, ['garcom']);
     $manage = app(ManageCommand::class);
     $order = $manage->addItems($manage->open($t1, null, 2, $garcom), [line($burger)], $garcom);
 
     $nav = Livewire::actingAs($garcom)->test(FieldNav::class)->assertSet('toServe', 0);
-    $nav->call('refresh')->assertNotDispatched('field-alert');
+    $nav->call('refresh')->assertSet('toServe', 0);
 
     app(ChangeOrderStatus::class)->handle($order, OrderStatus::Preparing);
     app(ChangeOrderStatus::class)->handle($order, OrderStatus::Ready);
 
-    $nav->call('refresh')->assertSet('toServe', 1)->assertDispatched('field-alert');
+    $nav->call('refresh')->assertSet('toServe', 1);
 });
 
 it('mesa abre com o número de pessoas e o filtro mostra só as ocupadas', function () {

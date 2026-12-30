@@ -10,6 +10,7 @@ use App\Modules\Tables\Models\Command;
 use App\Support\Casts\MoneyCast;
 use App\Tenancy\TenantModel;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class CashMovement extends TenantModel
 {
@@ -30,6 +31,17 @@ class CashMovement extends TenantModel
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function session(): BelongsTo
+    {
+        return $this->belongsTo(CashSession::class, 'cash_session_id');
+    }
+
+    /** O estorno deste recebimento, se houve. */
+    public function refund(): HasOne
+    {
+        return $this->hasOne(self::class, 'refund_of_id');
     }
 
     public function order(): BelongsTo

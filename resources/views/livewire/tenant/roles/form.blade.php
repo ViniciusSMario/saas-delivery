@@ -1,7 +1,7 @@
-<form wire:submit="save" class="space-y-6">
+<form wire:submit="save" data-guard class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <a href="{{ route('roles.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-stone-500 hover:text-stone-800" wire:navigate><x-icon name="chevron-left" class="size-4" /> Perfis</a>
+            <a href="{{ route('roles.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Perfis</a>
             <h1 class="page-title mt-1">{{ $roleId ? 'Editar perfil' : 'Novo perfil' }}</h1>
         </div>
         <button type="submit" class="btn-primary" wire:loading.attr="disabled"><x-icon name="check" class="size-4" /> Salvar</button>
@@ -27,7 +27,7 @@
         <div class="mt-4 grid gap-6 sm:grid-cols-2">
             @foreach ($groups as $group => $permissions)
                 <fieldset>
-                    <legend class="text-xs font-semibold tracking-wide text-stone-500 uppercase">{{ $group }}</legend>
+                    <legend class="text-xs font-semibold tracking-wide text-muted uppercase">{{ $group }}</legend>
                     <div class="mt-2 space-y-2">
                         @foreach ($permissions as $permission)
                             <label class="flex items-center gap-2 text-sm" wire:key="perm-{{ $permission->value }}">
@@ -39,6 +39,5 @@
                 </fieldset>
             @endforeach
         </div>
-        <p class="hint mt-4">Permissões de cardápio, pedidos, caixa e estoque passam a valer quando esses módulos forem liberados.</p>
     </section>
 </form>

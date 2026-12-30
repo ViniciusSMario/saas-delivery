@@ -27,7 +27,7 @@ enum OrderStatus: string
     public function customerLabel(Fulfillment $fulfillment): string
     {
         return match ($this) {
-            self::Received => 'Pedido recebido pelo estabelecimento',
+            self::Received => 'Pedido enviado ao restaurante',
             self::Preparing => 'Seu pedido está sendo preparado',
             self::Ready => $fulfillment === Fulfillment::Pickup ? 'Pronto para retirada' : 'Pedido pronto',
             self::Dispatched => 'Saiu para entrega',

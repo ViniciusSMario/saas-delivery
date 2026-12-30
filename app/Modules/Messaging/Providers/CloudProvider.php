@@ -37,7 +37,7 @@ class CloudProvider implements WhatsAppProvider
             : ['type' => 'text', 'text' => ['body' => $text]];
 
         $response = Http::withToken($this->token)->acceptJson()->timeout(15)
-            ->post('https://graph.facebook.com/v21.0/'.rawurlencode($this->phoneNumberId).'/messages', ['messaging_product' => 'whatsapp', 'to' => '55'.$phone] + $message);
+            ->post('https://graph.facebook.com/'.config('services.whatsapp.graph_version').'/'.rawurlencode($this->phoneNumberId).'/messages', ['messaging_product' => 'whatsapp', 'to' => '55'.$phone] + $message);
 
         if ($response->failed()) {
             throw new RuntimeException('WhatsApp Cloud API: '.($response->json('error.message') ?? 'erro '.$response->status()));

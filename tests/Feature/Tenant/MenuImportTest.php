@@ -2,15 +2,19 @@
 
 use App\Livewire\Tenant\Menu\Import;
 use App\Modules\Access\Models\AuditLog;
+use App\Modules\Imports\Models\DataImport;
 use App\Modules\Menu\Import\MenuImporter;
 use App\Modules\Menu\Import\MenuImportPlanner;
 use App\Modules\Menu\Import\MenuSpreadsheet;
 use App\Modules\Menu\Import\PhotoArchive;
 use App\Modules\Menu\Models\AddonGroup;
 use App\Modules\Menu\Models\Category;
-use App\Modules\Imports\Models\DataImport;
+use App\Modules\Menu\Models\Combo;
 use App\Modules\Menu\Models\Product;
 use App\Modules\Menu\Models\ProductImage;
+use App\Modules\Orders\Actions\PlaceOrder;
+use App\Modules\Orders\Enums\OrderSource;
+use App\Modules\Orders\Models\OrderItemProduct;
 use App\Support\Money;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -196,11 +200,11 @@ it('importa as fotos do .zip pelo nome, código ou coluna Foto, sem duplicar ao 
     expect($plan->counts()['photos'])->toBe(3)
         ->and($plan->warnings)->toContain('Produtos, linha 5: a foto mousse.jpg não está no .zip.')
         ->and(collect($plan->warnings)->first(fn ($w) => str_starts_with($w, 'Arquivos ignorados')))->toContain('virus.exe')
-        ->and(collect($plan->warnings)->first(fn ($w) => str_contains($w, 'não combinam')))->toContain('falsa');
+        ->and(collect($plan->warnings)->first(fn ($w) => str_contains($w, 'não combina')))->toContain('falsa');
 
     expect(ProductImage::count())->toBe(3)->and($import->summary['photos'])->toBe(3);
     $image = Product::where('code', '201')->sole()->images()->sole();
-    expect($image->path)->toStartWith('products/')->toEndWith('.png');
+    expect($image->path)->toStartWith('products/')->toEndWith('.webp');
     Storage::disk('tenant')->assertExists($image->path);
 
     [$again] = importMenu($path, zip: $zip);
@@ -241,6 +245,24 @@ it('desfaz a última importação: tira o que criou e volta o que alterou', func
         ->and($second->fresh()->status)->toBe('undone')
         ->and(MenuImporter::canUndo($first->fresh()))->toBeTrue();
     Storage::disk('tenant')->assertMissing($imagePath);
+});
+
+it('desfazer guarda o produto que já foi vendido dentro de um combo', function () {
+    ['burger' => $burger] = salon();
+    [, $import] = importMenu(menuSheet(['Produtos' => [PRODUCT_HEAD, ['Doces', 'Pudim', '', '12', '', '', '', '', '']]]));
+    $combo = Combo::create(['name' => 'Almoço', 'price_cents' => Money::parse('35')]);
+    $combo->items()->createMany([['product_id' => $burger->id, 'quantity' => 1], ['product_id' => Product::where('name', 'Pudim')->value('id'), 'quantity' => 1]]);
+    app(PlaceOrder::class)->handle([
+        'lines' => [['type' => 'combo', 'id' => $combo->id, 'quantity' => 1]],
+        'fulfillment' => 'pickup', 'customer' => ['name' => 'Ana', 'phone' => '11966665555'], 'payment_method' => 'pix',
+    ], OrderSource::Online);
+    $combo->items()->where('product_id', '!=', $burger->id)->delete();
+
+    app(MenuImporter::class)->undo($import, null);
+
+    expect(Product::where('name', 'Pudim')->exists())->toBeFalse()
+        ->and(Product::onlyTrashed()->where('name', 'Pudim')->exists())->toBeTrue()
+        ->and(OrderItemProduct::count())->toBe(2);
 });
 
 it('a tela confere a planilha antes de gravar, importa, baixa o modelo e o cardápio atual', function () {

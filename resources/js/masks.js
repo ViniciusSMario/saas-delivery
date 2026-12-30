@@ -5,13 +5,19 @@
  * aceitando com ou sem pontuação (e guarda só os dígitos onde precisa).
  *
  * CEP com busca no ViaCEP: <input data-mask="cep" data-cep> dentro de um contêiner
- * [data-cep-scope] (ou do formulário) com os campos [data-cep-field="street|district|city|state|number"]
+ * [data-cep-scope] (ou do formulário) com os campos [data-cep-field="street|district|city|state|city_code|number"]
  * e, opcional, um [data-cep-status] para "Buscando..." / "CEP não encontrado".
  */
 
 const digits = (value) => String(value ?? '').replace(/\D/g, '');
 
-/** Aplica o molde ("(##) #####-####") aos dígitos. */
+/** CNPJ: letras e números nas 12 primeiras posições, só números nas duas últimas. */
+const cnpjChars = (value) => {
+    const c = String(value ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    return c.slice(0, 12) + digits(c.slice(12)).slice(0, 2);
+};
+
+/** Aplica o molde ("(##) #####-####") aos caracteres. */
 function pattern(value, mold) {
     let out = '';
     let i = 0;
@@ -31,12 +37,15 @@ export const masks = {
         return pattern(d, d.length > 10 ? '(##) #####-####' : '(##) ####-####');
     },
     cpf: (v) => pattern(digits(v).slice(0, 11), '###.###.###-##'),
-    cnpj: (v) => pattern(digits(v).slice(0, 14), '##.###.###/####-##'),
-    doc: (v) => (digits(v).length > 11 ? masks.cnpj(v) : masks.cpf(v)),
+    cnpj: (v) => pattern(cnpjChars(v), '##.###.###/####-##'),
+    doc: (v) => (digits(v).length > 11 || /[A-Z]/.test(cnpjChars(v)) ? masks.cnpj(v) : masks.cpf(v)),
     cep: (v) => pattern(digits(v).slice(0, 8), '#####-###'),
 };
 
 const MAX = { phone: 15, cpf: 14, cnpj: 18, doc: 18, cep: 9 };
+
+// Aceitam letras: teclado completo no celular.
+const LETTERS = ['cnpj', 'doc'];
 
 function format(el, keepCaret = true) {
     const mask = masks[el.dataset.mask];
@@ -46,15 +55,16 @@ function format(el, keepCaret = true) {
     const next = mask(old);
     if (next === old) return;
 
-    // Mantém o cursor depois do mesmo número de dígitos (editar no meio não pula para o fim).
+    // Mantém o cursor depois do mesmo número de caracteres (editar no meio não pula para o fim).
+    const kept = LETTERS.includes(el.dataset.mask) ? /[0-9A-Z]/i : /\d/;
     const caret = keepCaret && document.activeElement === el ? el.selectionStart : null;
-    const before = caret === null ? 0 : digits(old.slice(0, caret)).length;
+    const before = caret === null ? 0 : [...old.slice(0, caret)].filter((c) => kept.test(c)).length;
     el.value = next;
 
     if (caret !== null) {
         let pos = 0;
         for (let seen = 0; pos < next.length && seen < before; pos++) {
-            if (/\d/.test(next[pos])) seen++;
+            if (kept.test(next[pos])) seen++;
         }
         el.setSelectionRange(pos, pos);
     }
@@ -63,7 +73,7 @@ function format(el, keepCaret = true) {
 function prepare(el) {
     if (! el.dataset.maskReady) {
         el.dataset.maskReady = '1';
-        el.setAttribute('inputmode', 'numeric');
+        el.setAttribute('inputmode', LETTERS.includes(el.dataset.mask) ? 'text' : 'numeric');
         if (MAX[el.dataset.mask]) el.setAttribute('maxlength', MAX[el.dataset.mask]);
     }
     format(el, false);
@@ -114,9 +124,37 @@ function fill(el, value) {
     return true;
 }
 
+/** Endereço do CEP (8 dígitos), ou null se não existe. Sem resposta em 6 s, lança erro. */
+async function viaCep(cep) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+
+    try {
+        const response = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { signal: controller.signal });
+        const data = await response.json();
+
+        return ! response.ok || data.erro ? null : data;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+const cepScope = (el) => el.closest('[data-cep-scope]') || el.form || document;
+
+// Mudou a cidade ou a UF: o código do município (IBGE) que veio com o CEP não vale mais.
+document.addEventListener('input', (e) => {
+    if (! (e.target instanceof Element) || ! ['city', 'state'].includes(e.target.dataset?.cepField)) return;
+
+    const code = cepScope(e.target).querySelector('[data-cep-field="city_code"]');
+    if (! code?.value) return;
+
+    code.value = '';
+    code.dispatchEvent(new Event('input', { bubbles: true }));
+});
+
 export async function lookupCep(input) {
     const cep = digits(input.value);
-    const scope = input.closest('[data-cep-scope]') || input.form || document;
+    const scope = cepScope(input);
     const field = (name) => scope.querySelector(`[data-cep-field="${name}"]`);
     const status = scope.querySelector('[data-cep-status]');
     const say = (text, tone = 'muted') => {
@@ -130,13 +168,9 @@ export async function lookupCep(input) {
     say('Buscando o endereço...');
 
     try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 6000);
-        const response = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { signal: controller.signal });
-        clearTimeout(timer);
-        const data = await response.json();
+        const data = await viaCep(cep);
 
-        if (! response.ok || data.erro) {
+        if (! data) {
             say('CEP não encontrado. Confira o número ou preencha o endereço.', 'error');
             return;
         }
@@ -147,6 +181,7 @@ export async function lookupCep(input) {
         fill(field('street'), data.logradouro);
         fill(field('city'), data.localidade);
         fill(field('state'), data.uf);
+        fill(field('city_code'), data.ibge); // por último: mudar a cidade ou a UF limpa o código
         const district = field('district');
         const matched = fill(district, data.bairro);
 
@@ -158,10 +193,28 @@ export async function lookupCep(input) {
 
         // Rua achada: o próximo é o número.
         if (data.logradouro) field('number')?.focus();
-        input.dispatchEvent(new CustomEvent('cep-found', { bubbles: true, detail: data }));
     } catch (e) {
         say('Não foi possível buscar o CEP agora. Preencha o endereço.', 'error');
     }
 }
 
 window.lookupCep = lookupCep;
+
+// Código IBGE do município pelo CEP já cadastrado:
+// <button data-city-code="#campo" data-cep="01310-100"> e, opcional, um [data-city-status] ao lado.
+document.addEventListener('click', async (e) => {
+    const button = e.target instanceof Element ? e.target.closest('[data-city-code]') : null;
+    if (! button) return;
+
+    const status = button.parentElement.querySelector('[data-city-status]');
+    const say = (text) => { if (status) status.textContent = text; };
+    say('Buscando...');
+
+    try {
+        const data = await viaCep(digits(button.dataset.cep));
+        const found = fill(document.querySelector(button.dataset.cityCode), data?.ibge);
+        say(found ? `${data.localidade}/${data.uf}. Salve para confirmar.` : 'Não achei a cidade deste CEP.');
+    } catch (error) {
+        say('Não foi possível buscar agora. Tente de novo ou digite o código.');
+    }
+});

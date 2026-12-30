@@ -17,7 +17,7 @@ class MenuSpreadsheetController
 
     public function export(string $format, MenuSpreadsheet $sheet): BinaryFileResponse
     {
-        $categories = Category::ordered()->with(['products' => fn ($q) => $q->active()->with('addonGroups')])->get()
+        $categories = Category::ordered()->with(['products' => fn ($q) => $q->active()->with(['addonGroups', 'sizes.size'])])->get()
             ->filter(fn (Category $category) => $category->products->isNotEmpty());
         $groups = AddonGroup::with('addons')->orderBy('name')->get();
 

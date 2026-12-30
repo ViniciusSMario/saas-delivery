@@ -25,6 +25,7 @@ use App\Livewire\Tenant\Cash;
 use App\Livewire\Tenant\Stock;
 use App\Livewire\Tenant\Customers;
 use App\Livewire\Tenant\Finance;
+use App\Livewire\Tenant\Fiscal;
 use App\Livewire\Tenant\Reports;
 use App\Http\Controllers\Tenant\ReportExportController;
 use App\Livewire\Tenant\Profile;
@@ -65,6 +66,14 @@ Route::middleware(['auth', AuthenticateSession::class, EnsureUserIsActive::class
     Route::post('/notificacoes/teste', [PushSubscriptionController::class, 'test'])->middleware('throttle:5,1')->name('push.test');
 
     Route::get('/estabelecimento', EditEstablishment::class)->middleware('can:establishment.manage')->name('establishment.edit');
+    Route::middleware('can:fiscal.manage')->group(function () {
+        Route::get('/fiscal', Fiscal\Index::class)->name('fiscal.index');
+        Route::get('/fiscal/grupos', Fiscal\Profiles::class)->name('fiscal.profiles');
+        Route::get('/fiscal/cardapio', Fiscal\Menu::class)->name('fiscal.menu');
+        Route::get('/fiscal/previa', Fiscal\Previews::class)->name('fiscal.previews');
+        Route::get('/fiscal/previa/{kind}/{id}', Fiscal\Preview::class)
+            ->whereIn('kind', [Fiscal\Preview::ORDER, Fiscal\Preview::COMMAND])->whereNumber('id')->name('fiscal.preview');
+    });
     Route::get('/configuracoes', EditSettings::class)->middleware('can:settings.manage')->name('settings.edit');
 
     Route::get('/usuarios', Users\Index::class)->middleware('can:users.view')->name('users.index');
@@ -81,6 +90,7 @@ Route::middleware(['auth', AuthenticateSession::class, EnsureUserIsActive::class
     Route::get('/pedidos', Orders\Board::class)->middleware('can:orders.view')->name('orders.board');
     Route::get('/pedidos/historico', Orders\Index::class)->middleware('can:orders.view')->name('orders.index');
     Route::get('/pedidos/{order}', Orders\Show::class)->whereNumber('order')->middleware('can:orders.view')->name('orders.show');
+    Route::get('/pedidos/{order}/alterar', Orders\Edit::class)->whereNumber('order')->middleware('can:orders.manage')->name('orders.edit');
     Route::get('/balcao', Orders\Counter::class)->middleware('can:pos.use')->name('orders.counter');
 
     Route::get('/entregas', \App\Livewire\Tenant\Delivery\Board::class)->middleware('can:deliveries.operate')->name('delivery.board');
@@ -94,7 +104,8 @@ Route::middleware(['auth', AuthenticateSession::class, EnsureUserIsActive::class
     Route::get('/exportar-dados', \App\Livewire\Tenant\DataExports::class)->middleware('can:billing.manage')->name('data-exports');
     Route::get('/exportar-dados/{export}/baixar', \App\Http\Controllers\Tenant\DataExportDownloadController::class)->whereNumber('export')->middleware('can:billing.manage')->name('data-exports.download');
     Route::get('/dominio',\App\Livewire\Tenant\Domains::class)->middleware('can:establishment.manage')->name('domains');
-    Route::get('/whatsapp',\App\Livewire\Tenant\Messaging\Settings::class)->middleware('can:settings.manage')->name('whatsapp.settings');
+    Route::redirect('/whatsapp', '/avisos-ao-cliente');
+    Route::get('/avisos-ao-cliente', \App\Livewire\Tenant\Messaging\Settings::class)->middleware('can:settings.manage')->name('whatsapp.settings');
 
     Route::get('/impressao', \App\Livewire\Tenant\Printing\Station::class)->middleware('can:orders.view')->name('printing.station');
     Route::get('/impressoras', \App\Livewire\Tenant\Printing\Settings::class)->middleware('can:settings.manage')->name('printing.settings');
@@ -103,7 +114,7 @@ Route::middleware(['auth', AuthenticateSession::class, EnsureUserIsActive::class
     Route::get('/mesas/prontos', Tables\ReadyToServe::class)->middleware('can:tables.manage')->name('tables.ready');
     Route::get('/mesas/qrcodes', Tables\QrCodes::class)->middleware('can:establishment.manage')->name('tables.qr');
     Route::get('/mesas/cadastro', Tables\Manage::class)->middleware('can:establishment.manage')->name('tables.manage');
-    Route::get('/comandas/{command}', Tables\CommandPage::class)->whereNumber('command')->middleware('can:tables.manage')->name('tables.command');
+    Route::get('/comandas/{command}', Tables\CommandPage::class)->whereNumber('command')->name('tables.command'); // garçom ou caixa: conferido no componente
 
     Route::middleware('can:stock.manage')->name('stock.')->group(function () {
         Route::get('/estoque', Stock\Index::class)->name('index');
@@ -132,6 +143,7 @@ Route::middleware(['auth', AuthenticateSession::class, EnsureUserIsActive::class
 
     Route::middleware('can:menu.manage')->name('menu.')->group(function () {
         Route::get('/categorias', Menu\Categories::class)->name('categories');
+        Route::get('/categorias/{category}/tamanhos', Menu\CategorySizes::class)->whereNumber('category')->name('categories.sizes');
 
         Route::get('/produtos', Menu\Products\Index::class)->name('products.index');
         // Importação por planilha (modelo, cardápio atual no mesmo formato e a tela de importar).

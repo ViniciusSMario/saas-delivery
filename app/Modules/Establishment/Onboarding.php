@@ -167,16 +167,16 @@ class Onboarding
             return $order;
         }
 
-        $product = Product::where('is_active', true)->where('is_available', true)->doesntHave('addonGroups')->orderBy('id')->first()
-            ?? Product::where('is_active', true)->where('is_available', true)
-                ->whereDoesntHave('addonGroups', fn ($q) => $q->where('min_choices', '>', 0))->orderBy('id')->first();
+        $onSale = Product::with('sizes.size')->withCount('addonGroups')->where('is_active', true)->where('is_available', true)
+            ->whereDoesntHave('addonGroups', fn ($q) => $q->where('min_choices', '>', 0))->orderBy('id')->get()->filter->canBeSold();
+        $product = $onSale->firstWhere('addon_groups_count', 0) ?? $onSale->first();
 
         if (! $product) {
             throw ValidationException::withMessages(['test' => 'Cadastre pelo menos um produto (sem adicional obrigatório) para fazer o pedido de teste.']);
         }
 
         $order = app(PlaceOrder::class)->handle([
-            'lines' => [['type' => 'product', 'id' => $product->id, 'quantity' => 1]],
+            'lines' => [['type' => 'product', 'id' => $product->id, 'size_id' => $product->sizeOptions()->first()?->category_size_id, 'quantity' => 1]],
             'fulfillment' => 'pickup',
             // A primeira forma de pagamento ativa (o restaurante pode não aceitar dinheiro).
             'payment_method' => PaymentMethod::active()->value('code') ?? 'cash',

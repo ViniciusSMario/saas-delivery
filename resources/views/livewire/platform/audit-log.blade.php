@@ -43,17 +43,17 @@
             <tbody>
                 @forelse ($logs as $log)
                     <tr wire:key="log-{{ $log->id }}">
-                        <td class="whitespace-nowrap text-stone-500" title="{{ $log->ip }}">{{ $log->created_at->timezone($tz)->format('d/m/Y H:i') }}</td>
-                        <td class="text-stone-700">{{ $log->actor ?? '—' }}</td>
-                        <td class="font-medium text-stone-900">{{ $log->label() }}</td>
+                        <td class="whitespace-nowrap text-muted" title="{{ $log->ip }}">{{ $log->created_at->timezone($tz)->format('d/m/Y H:i') }}</td>
+                        <td class="text-ink">{{ $log->actor ?? '—' }}</td>
+                        <td class="font-medium text-ink">{{ $log->label() }}</td>
                         <td>
                             @if ($log->tenant)
-                                <a href="{{ route('platform.tenants.show', $log->tenant) }}" class="font-medium text-brand-700 hover:underline" wire:navigate>{{ $log->tenant->name }}</a>
+                                <a href="{{ route('platform.tenants.show', $log->tenant) }}" class="font-medium text-accent hover:underline" wire:navigate>{{ $log->tenant->name }}</a>
                             @else
                                 {{ $log->subject ?? '—' }}
                             @endif
                         </td>
-                        <td class="max-w-md text-xs text-stone-500">{{ $describe($log->payload ?? []) }}</td>
+                        <td class="max-w-md text-xs text-muted">{{ $describe($log->payload ?? []) }}</td>
                     </tr>
                 @empty
                     <tr><td colspan="5"><x-ui.empty icon="list" title="Nada registrado" text="As ações da equipe no admin aparecem aqui." /></td></tr>

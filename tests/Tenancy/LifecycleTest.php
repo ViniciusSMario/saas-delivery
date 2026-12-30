@@ -31,13 +31,17 @@ it('não deixa schema para trás quando o provisionamento falha', function () {
     expect(fn () => app(ProvisionTenant::class)->handle('quebrado', 'Quebrado'))
         ->toThrow(RuntimeException::class);
 
-    $tenant = tenantBySlug('quebrado');
+    $tenant = Tenant::where('name', 'Quebrado')->sole();
 
     expect($tenant->status)->toBe(TenantStatus::Failed)
         ->and(app(SchemaManager::class)->exists($tenant->schema_name))->toBeFalse()
         ->and($tenant->events()->where('type', 'provisioning_failed')->exists())->toBeTrue();
 
-    $this->get(tenantUrl($tenant))->assertNotFound();
+    $this->get('http://quebrado.localhost/')->assertNotFound();
+
+    // O endereço fica livre para tentar de novo.
+    config(['tenancy.seeder' => \Database\Seeders\Tenant\TenantDatabaseSeeder::class]);
+    expect(app(ProvisionTenant::class)->handle('quebrado', 'Quebrado')->status)->toBe(TenantStatus::Active);
 });
 
 it('valida slug: formato, reservado e duplicado', function (string $slug) {

@@ -108,24 +108,59 @@ class StockLedger
     }
 
     /**
+     * Pedido alterado depois da baixa: baixa o que entrou a mais. O que saiu do pedido já foi
+     * separado ou usado e vira perda, como no pedido cancelado; o que voltou para a prateleira se
+     * acerta na contagem.
+     *
+     * @param  array<int, string>  $before  requirements() de antes da alteração
+     */
+    public function orderEdited(Order $order, array $before, ?User $user = null): void
+    {
+        $order->unsetRelation('items');
+        $after = $this->requirements($order);
+        $ids = array_unique([...array_keys($before), ...array_keys($after)]);
+        sort($ids); // a mesma ordem da baixa: duas ao mesmo tempo não se travam
+        $added = [];
+        $reason = "Pedido #{$order->number} alterado";
+
+        foreach ($ids as $id) {
+            $delta = Quantity::sub($after[$id] ?? '0', $before[$id] ?? '0');
+
+            if (Quantity::isPositive($delta)) {
+                $this->apply(StockItem::findOrFail($id), Quantity::negate($delta), MovementType::Sale, $user, orderId: $order->id, reason: $reason);
+                $added[] = $id;
+            } elseif (Quantity::compare($delta, '0') < 0) {
+                // Sai da venda e entra como perda: o saldo não muda.
+                $item = StockItem::findOrFail($id);
+                $this->apply($item, Quantity::negate($delta), MovementType::Sale, $user, orderId: $order->id, reason: $reason);
+                $this->apply($item, $delta, MovementType::Loss, $user, orderId: $order->id, reason: "{$reason} após o preparo");
+            }
+        }
+
+        if ($added !== [] && Setting::read('stock_auto_sold_out', false)) {
+            $this->markSoldOut($added);
+        }
+    }
+
+    /**
      * Quanto de cada insumo o pedido consome, na unidade do insumo.
      *
      * @return array<int, string> stock_item_id => quantidade
      */
     public function requirements(Order $order): array
     {
-        $order->loadMissing(['items.addons', 'items.combo.items']);
+        $order->loadMissing(['items.addons', 'items.flavors', 'items.comboProducts', 'items.combo.items.product.sizes', 'items.combo.items.size']);
 
         $productIds = [];
         $addonIds = [];
 
         foreach ($order->items as $item) {
             if ($item->product_id) {
-                $productIds[] = $item->product_id;
+                array_push($productIds, $item->product_id, ...$item->flavors->pluck('product_id'));
             }
 
-            foreach ($item->combo?->items ?? [] as $comboItem) {
-                $productIds[] = $comboItem->product_id;
+            foreach ($item->productsInCombo() as $part) {
+                $productIds[] = $part->product_id;
             }
 
             foreach ($item->addons as $addon) {
@@ -142,26 +177,34 @@ class StockLedger
         $byAddon = $recipes->whereNotNull('addon_id')->keyBy('addon_id');
 
         $required = [];
-        $add = function (?Recipe $recipe, int $times) use (&$required) {
+        // Tamanho gasta uma porcentagem da ficha; sabor, a fração dele. Só arredonda no fim da soma.
+        $add = function (?Recipe $recipe, int $times, int $percent = 100, int $parts = 1) use (&$required) {
             foreach ($recipe?->items ?? [] as $line) {
                 $perUnit = $line->unit->convert($line->quantity, $line->stockItem->unit);
-                $required[$line->stock_item_id] = Quantity::add($required[$line->stock_item_id] ?? '0', Quantity::mul($perUnit, (string) $times));
+                $used = bcdiv(bcmul($perUnit, (string) ($times * $percent), 9), (string) (100 * $parts), 9);
+                $required[$line->stock_item_id] = bcadd($required[$line->stock_item_id] ?? '0', $used, 9);
             }
         };
 
         foreach ($order->items as $item) {
             if ($item->product_id) {
-                $add($byProduct->get($item->product_id), $item->quantity);
+                $flavors = $item->flavors->isEmpty() ? [[$item->product_id, 1]] : $item->flavors->map(fn ($flavor) => [$flavor->product_id, $flavor->parts]);
+
+                foreach ($flavors as [$productId, $parts]) {
+                    $add($byProduct->get($productId), $item->quantity, $item->stock_percent, $parts);
+                }
             }
 
-            foreach ($item->combo?->items ?? [] as $comboItem) {
-                $add($byProduct->get($comboItem->product_id), $comboItem->quantity * $item->quantity);
+            foreach ($item->productsInCombo() as $part) {
+                $add($byProduct->get($part->product_id), $part->quantity * $item->quantity, $part->stock_percent ?? 100);
             }
 
             foreach ($item->addons as $addon) {
                 $add($addon->addon_id ? $byAddon->get($addon->addon_id) : null, $item->quantity);
             }
         }
+
+        $required = array_map(fn (string $q) => Quantity::round($q, Quantity::SCALE), $required);
 
         return array_filter($required, fn (string $q) => Quantity::isPositive($q));
     }

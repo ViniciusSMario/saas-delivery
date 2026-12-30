@@ -19,7 +19,7 @@ class Index extends Component
     public function render()
     {
         return view('livewire.tenant.menu.combos.index', [
-            'combos' => Combo::with('items.product')->orderBy('position')->get(),
+            'combos' => Combo::with(Combo::RELATIONS)->orderBy('position')->get(),
         ]);
     }
 }

@@ -35,6 +35,12 @@ return [
         'webhook_token' => env('ASAAS_WEBHOOK_TOKEN'),
     ],
 
+    // WhatsApp Cloud API (Meta). Cada versão sai do ar uns dois anos depois de lançada:
+    // https://developers.facebook.com/docs/graph-api/changelog
+    'whatsapp' => [
+        'graph_version' => env('WHATSAPP_GRAPH_VERSION', 'v27.0'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

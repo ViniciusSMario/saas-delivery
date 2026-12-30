@@ -2,7 +2,9 @@
 
 namespace App\Modules\Menu\Models;
 
+use App\Modules\Fiscal\Models\FiscalProfile;
 use App\Tenancy\TenantModel;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -26,6 +28,12 @@ class AddonGroup extends TenantModel
     public function products(): BelongsToMany
     {
         return $this->belongsToMany(Product::class, 'product_addon_groups');
+    }
+
+    /** Só quando o adicional é outro produto (ex.: uma bebida); sem um, segue o produto. */
+    public function fiscalProfile(): BelongsTo
+    {
+        return $this->belongsTo(FiscalProfile::class);
     }
 
     public function isRequired(): bool

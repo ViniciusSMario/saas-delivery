@@ -34,12 +34,12 @@
     </form>
 
     <div class="card overflow-hidden">
-        <div class="flex flex-wrap items-center gap-3 border-b border-stone-100 p-3">
+        <div class="flex flex-wrap items-center gap-3 border-b border-line p-3">
             <label class="relative min-w-56 flex-1 sm:max-w-xs">
-                <x-icon name="search" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-stone-400" />
+                <x-icon name="search" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
                 <input wire:model.live.debounce.300ms="search" type="search" class="input pl-9" placeholder="Buscar insumo" aria-label="Buscar insumo">
             </label>
-            <label class="flex items-center gap-2 text-sm font-medium text-stone-600"><input type="checkbox" wire:model.live="onlyLow" class="checkbox"> Só abaixo do mínimo</label>
+            <label class="flex items-center gap-2 text-sm font-medium text-muted"><input type="checkbox" wire:model.live="onlyLow" class="checkbox"> Só abaixo do mínimo</label>
         </div>
         <div class="overflow-x-auto">
         <table class="table table-cards">
@@ -50,7 +50,7 @@
                 @forelse ($items as $item)
                     <tr wire:key="si-{{ $item->id }}">
                         <td>
-                            <a href="{{ route('stock.show', $item) }}" class="font-semibold text-stone-900 hover:text-brand-700" wire:navigate>{{ $item->name }}</a>
+                            <a href="{{ route('stock.show', $item) }}" class="font-semibold text-ink hover:text-accent" wire:navigate>{{ $item->name }}</a>
                             @if (Quantity::compare($item->quantity, '0') < 0)
                                 <span class="badge-red ml-1">negativo</span>
                             @elseif ($item->isBelowMinimum())
@@ -59,14 +59,14 @@
                             @unless ($item->is_active)<span class="badge-gray ml-1">inativo</span>@endunless
                         </td>
                         <td class="text-right font-medium whitespace-nowrap">{{ Quantity::format($item->quantity) }} {{ $item->unit->code }}</td>
-                        <td class="text-right whitespace-nowrap text-stone-500">{{ Quantity::format($item->min_quantity) }} {{ $item->unit->code }}</td>
-                        <td class="text-right whitespace-nowrap text-stone-500">{{ $item->averageCost()->format() }}/{{ $item->unit->code }}</td>
+                        <td class="text-right whitespace-nowrap text-muted">{{ Quantity::format($item->min_quantity) }} {{ $item->unit->code }}</td>
+                        <td class="text-right whitespace-nowrap text-muted">{{ $item->averageCost()->format() }}/{{ $item->unit->code }}</td>
                         <td class="text-right whitespace-nowrap">{{ $item->stockValue()->format() }}</td>
                         <td class="text-right whitespace-nowrap">
-                            <div class="inline-flex overflow-hidden rounded-lg border border-stone-200 text-xs font-semibold">
-                                <button type="button" wire:click="startMovement({{ $item->id }}, 'purchase')" class="px-2.5 py-1.5 text-emerald-700 hover:bg-emerald-50">Entrada</button>
-                                <button type="button" wire:click="startMovement({{ $item->id }}, 'loss')" class="border-l border-stone-200 px-2.5 py-1.5 text-red-600 hover:bg-red-50">Perda</button>
-                                <button type="button" wire:click="startMovement({{ $item->id }}, 'count')" class="border-l border-stone-200 px-2.5 py-1.5 text-stone-700 hover:bg-stone-50">Contagem</button>
+                            <div class="inline-flex overflow-hidden rounded-lg border border-line text-xs font-semibold">
+                                <button type="button" wire:click="startMovement({{ $item->id }}, 'purchase')" class="px-2.5 py-1.5 text-success-ink hover:bg-success-tint">Entrada</button>
+                                <button type="button" wire:click="startMovement({{ $item->id }}, 'loss')" class="border-l border-line px-2.5 py-1.5 text-accent hover:bg-accent-tint">Perda</button>
+                                <button type="button" wire:click="startMovement({{ $item->id }}, 'count')" class="border-l border-line px-2.5 py-1.5 text-ink hover:bg-surface">Contagem</button>
                             </div>
                         </td>
                     </tr>
@@ -89,15 +89,15 @@
     </div>
 
     @if ($moving)
-        <div class="fixed inset-0 z-40 flex items-end justify-center bg-stone-950/50 p-4 backdrop-blur-sm sm:items-center" wire:click.self="$set('movingId', null)">
-            <form wire:submit="saveMovement" class="card w-full max-w-sm space-y-4 p-6 shadow-2xl">
+        <div class="fixed inset-0 z-40 flex items-end justify-center bg-ink/50 p-4 sm:items-center" wire:click.self="$set('movingId', null)">
+            <form wire:submit="saveMovement" class="card w-full max-w-sm space-y-4 p-6 shadow-sheet">
                 <div>
                     <h3 class="text-lg font-semibold">{{ $moving->name }}</h3>
-                    <p class="text-sm text-stone-500">Saldo atual: {{ Quantity::format($moving->quantity) }} {{ $moving->unit->code }}</p>
+                    <p class="text-sm text-muted">Saldo atual: {{ Quantity::format($moving->quantity) }} {{ $moving->unit->code }}</p>
                 </div>
                 <div class="grid grid-cols-3 gap-2 text-sm">
                     @foreach (['purchase' => 'Entrada', 'loss' => 'Perda', 'count' => 'Contagem'] as $value => $label)
-                        <label @class(['cursor-pointer rounded-lg border px-2 py-1.5 text-center', 'border-brand-600 bg-brand-50 text-brand-700' => $movement === $value, 'border-stone-300' => $movement !== $value])>
+                        <label @class(['cursor-pointer rounded-lg border px-2 py-1.5 text-center', 'border-primary bg-primary-tint text-ink' => $movement === $value, 'border-faint' => $movement !== $value])>
                             <input type="radio" wire:model.live="movement" value="{{ $value }}" class="sr-only"> {{ $label }}
                         </label>
                     @endforeach

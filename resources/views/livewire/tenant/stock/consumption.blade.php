@@ -1,9 +1,9 @@
 @php use App\Support\Quantity; @endphp
 <div class="space-y-6">
     <div>
-        <a href="{{ route('stock.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-stone-500 hover:text-stone-800" wire:navigate><x-icon name="chevron-left" class="size-4" /> Estoque</a>
+        <a href="{{ route('stock.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Estoque</a>
         <h1 class="page-title mt-1">Consumo de estoque</h1>
-        <p class="text-sm text-stone-500">Custo do que saiu (vendas + perdas): {{ $totalCost->format() }} · só perdas: {{ $lossCost->format() }}</p>
+        <p class="text-sm text-muted">Custo do que saiu (vendas + perdas): {{ $totalCost->format() }} · só perdas: {{ $lossCost->format() }}</p>
     </div>
 
     <div class="flex flex-wrap items-center gap-3">
@@ -21,7 +21,7 @@
                         <td><a href="{{ route('stock.show', $row['item']) }}" class="font-medium hover:underline" wire:navigate>{{ $row['item']->name }}</a></td>
                         <td class="text-right whitespace-nowrap">{{ Quantity::format($row['purchase']) }} {{ $u }}</td>
                         <td class="text-right whitespace-nowrap">{{ Quantity::format($row['sale']) }} {{ $u }}</td>
-                        <td @class(['text-right whitespace-nowrap', 'text-red-700' => Quantity::isPositive($row['loss'])])>{{ Quantity::format($row['loss']) }} {{ $u }}</td>
+                        <td @class(['text-right whitespace-nowrap', 'text-accent-deep' => Quantity::isPositive($row['loss'])])>{{ Quantity::format($row['loss']) }} {{ $u }}</td>
                         <td class="text-right whitespace-nowrap">{{ Quantity::compare($row['adjustment'], '0') > 0 ? '+' : '' }}{{ Quantity::format($row['adjustment']) }} {{ $u }}</td>
                         <td class="text-right whitespace-nowrap">{{ $row['cost']->format() }}</td>
                     </tr>

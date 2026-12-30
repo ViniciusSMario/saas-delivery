@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Tenant\Printing;
 
+use App\Modules\Establishment\Models\Setting;
 use App\Modules\Printing\Models\PrintJob;
 use App\Modules\Printing\Models\PrintStation;
 use Illuminate\Support\Facades\DB;
@@ -58,7 +59,9 @@ class Station extends Component
 
         return [
             'ids' => $jobs->modelKeys(),
-            'html' => $jobs->isEmpty() ? '' : view('printing.tickets', ['jobs' => $jobs])->render(),
+            'html' => $jobs->isEmpty() ? '' : view('printing.tickets', ['tickets' => $jobs->map(fn (PrintJob $job) => [
+                'job' => $job->id, 'lines' => $job->lines, 'columns' => $job->station->columns, 'copies' => $job->station->copies,
+            ])])->render(),
         ];
     }
 
@@ -89,6 +92,7 @@ class Station extends Component
 
         return view('livewire.tenant.printing.station', [
             'stations' => $stations,
+            'timezone' => Setting::read('timezone', 'America/Sao_Paulo'),
             'pending' => PrintJob::whereIn('print_station_id', $ids)->waiting()->count(),
             'recent' => PrintJob::with('station')->whereIn('print_station_id', $ids)->latest('id')->limit(15)->get(),
         ]);

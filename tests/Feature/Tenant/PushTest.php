@@ -19,11 +19,18 @@ use App\Modules\Push\Models\PushSubscription;
 use App\Modules\Push\PushTransport;
 use App\Modules\Push\StaffAlerts;
 use App\Modules\Push\Transports\FakePushTransport;
+use App\Modules\Push\Transports\WebPushTransport;
 use App\Modules\Tables\Actions\ManageCommand;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\Response;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Minishlink\WebPush\VAPID;
 
 beforeEach(fn () => FakePushTransport::reset());
 
@@ -176,7 +183,7 @@ it('celular que desinstalou o app sai da lista; aviso que falha não atrapalha o
     // Serviço de push fora do ar: o pedido fica pronto do mesmo jeito.
     app()->instance(PushTransport::class, new class implements PushTransport
     {
-        public function send(Collection $subscriptions, array $payload): array
+        public function send(Collection $subscriptions, array $payload, ?int $ttl = null): array
         {
             throw new RuntimeException('serviço de push fora do ar');
         }
@@ -208,6 +215,40 @@ it('garçom e entregador ativam e testam pela tela; quem não atende pedidos só
     $this->flushSession();
     $this->actingAs($estoquista)->get(tenantUrl($tenant, '/minha-conta'))->assertOk()
         ->assertSee('App no celular')->assertDontSee('Ativar notificações');
+});
+
+it('garçom e entregador são convidados a instalar o app e ligar os avisos, com o passo a passo', function () {
+    $tenant = provisionTenant('push');
+    $garcom = createTenantUser($tenant, ['garcom']);
+    $entregador = createTenantUser($tenant, ['entregador']);
+    $dono = createTenantUser($tenant);
+    skipOnboarding($tenant);
+
+    // Modo app: a folha abre sozinha na primeira vez e diz do que cada um é avisado.
+    $this->actingAs($garcom)->get(tenantUrl($tenant, '/mesas'))->assertOk()
+        ->assertSee('autoOpen: true', false)
+        ->assertSee('Prepare este celular')
+        ->assertSee('quando um prato da mesa ficar pronto')
+        ->assertDontSee('quando uma entrega ficar pronta')
+        ->assertSee('Adicionar à Tela de Início') // iPhone
+        ->assertSee('Instalar app') // Android
+        ->assertSee('Abrir no navegador'); // link aberto por dentro de outro aplicativo
+
+    $this->flushSession();
+    $this->actingAs($entregador)->get(tenantUrl($tenant, '/entregas'))->assertOk()
+        ->assertSee('autoOpen: true', false)
+        ->assertSee('quando uma entrega ficar pronta ou for mandada para você')
+        ->assertDontSee('quando um prato da mesa ficar pronto');
+
+    // Suporte usando a conta: o aparelho não é do entregador, então a folha não abre sozinha.
+    $this->withSession(['support_access' => ['id' => 1, 'email' => 'equipe@saas.test', 'user' => $entregador->name]])
+        ->get(tenantUrl($tenant, '/entregas'))->assertOk()->assertSee('autoOpen: false', false);
+
+    // Painel: só o aviso no topo, sem abrir por cima do trabalho.
+    $this->flushSession();
+    $this->actingAs($dono)->get(tenantUrl($tenant, '/pedidos'))->assertOk()
+        ->assertSee('autoOpen: false', false)
+        ->assertSee('quando chegar um pedido pelo cardápio online');
 });
 
 /** Pedido do cardápio online (entrega no Centro, cliente Rita). */
@@ -246,7 +287,7 @@ it('pedido novo do cardápio avisa cozinha, caixa e gerência; cada um pode desl
         'sticky' => true,
     ]);
 
-    // Pedido lançado pela equipe (mesa) não é "pedido novo do cardápio".
+    // Pedido lançado pela equipe (mesa) não é "pedido novo do cardápio": tem aviso próprio, desligado de início.
     FakePushTransport::reset();
     $manage = app(ManageCommand::class);
     $manage->addItems($manage->open($t1, null, 2, $garcom), [line($burger)], $garcom);
@@ -254,10 +295,10 @@ it('pedido novo do cardápio avisa cozinha, caixa e gerência; cada um pode desl
 
     // A caixa desligou o aviso em Minha conta: só ela deixa de receber.
     Livewire::actingAs($caixa)->test(Profile::class)
-        ->assertSet('alerts', [StaffAlerts::NEW_ORDER => true])
+        ->assertSet('alerts', [StaffAlerts::NEW_ORDER => true, StaffAlerts::BILL => true, StaffAlerts::TABLE_ORDER => false])
         ->set('alerts.'.StaffAlerts::NEW_ORDER, false)
         ->assertDispatched('alerts-saved');
-    expect($caixa->fresh()->alert_preferences)->toBe([StaffAlerts::NEW_ORDER => false]);
+    expect($caixa->fresh()->alert_preferences)->toEqual([StaffAlerts::NEW_ORDER => false, StaffAlerts::BILL => true, StaffAlerts::TABLE_ORDER => false]);
 
     menuOrder($burger);
     expect(pushesTo($caixa))->toBeEmpty()->and(pushesTo($cozinha))->toHaveCount(1)->and(pushesTo($gerente))->toHaveCount(1);
@@ -307,26 +348,22 @@ it('pedido sem aceite avisa a gerência depois do tempo das configurações', fu
 });
 
 it('o painel mostra o pedido online esperando e o aceite vale uma vez só', function () {
-    ['tenant' => $tenant, 'burger' => $burger, 't1' => $t1] = salon();
+    ['tenant' => $tenant, 'burger' => $burger] = salon();
     $caixa = createTenantUser($tenant, ['caixa']);
     $cozinha = createTenantUser($tenant, ['cozinha']);
-    $garcom = createTenantUser($tenant, ['garcom']);
-
-    $manage = app(ManageCommand::class);
-    $manage->addItems($manage->open($t1, null, 2, $garcom), [line($burger)], $garcom);
     $order = menuOrder($burger, 3);
 
     $alarm = Livewire::actingAs($caixa)->test(OrderAlarm::class)
         ->assertSee('Pedido novo esperando aceite')
         ->assertSee("#{$order->number}")
         ->assertSee('Entrega · Centro · Rita · 3 itens')
-        ->assertDispatched('order-alarm', waiting: 1, newest: $order->id);
+        ->assertDispatched('order-alarm', online: [$order->id], table: [], bill: []);
 
     // Cozinha e caixa tocam "Aceitar" juntos: o pedido vai para o preparo uma vez só.
     $outro = Livewire::actingAs($cozinha)->test(OrderAlarm::class);
     $this->actingAs($caixa);
     $alarm->call('accept', $order->id)->assertHasNoErrors()->assertDontSee('Pedido novo esperando aceite')
-        ->assertDispatched('order-alarm', waiting: 0, newest: 0);
+        ->assertDispatched('order-alarm', online: [], table: [], bill: []);
     $outro->call('accept', $order->id)->assertHasNoErrors();
     expect($order->fresh()->status)->toBe(OrderStatus::Preparing)
         ->and($order->history()->where('to_status', OrderStatus::Preparing->value)->count())->toBe(1)
@@ -338,4 +375,54 @@ it('o painel mostra o pedido online esperando e o aceite vale uma vez só', func
         ->assertSeeLivewire(OrderAlarm::class)->assertSee('Pedido novo esperando aceite');
     $this->get(tenantUrl($tenant, '/pedidos'))->assertOk()
         ->assertSeeLivewire(OrderAlarm::class)->assertDontSee('Pedido novo esperando aceite'); // no painel o pedido já está na coluna
+});
+
+it('troca o contato que a Apple recusaria (domínio que não existe)', function (string $configured, string $sent) {
+    expect(WebPushTransport::subject($configured))->toBe($sent);
+})->with([
+    'domínio de verdade' => ['mailto:contato@restaurante.com.br', 'mailto:contato@restaurante.com.br'],
+    'endereço do site' => ['https://restaurante.com.br', 'https://restaurante.com.br'],
+    'ambiente local' => ['mailto:nao-responda@saas.test', 'mailto:suporte@example.com'],
+    'localhost' => ['mailto:a@localhost', 'mailto:suporte@example.com'],
+    'site local' => ['http://localhost:8080', 'mailto:suporte@example.com'],
+    'sem e-mail' => ['mailto:', 'mailto:suporte@example.com'],
+    'vazio' => ['', 'mailto:suporte@example.com'],
+]);
+
+it('manda à Apple um assunto que ela aceita, igual para o mesmo pedido', function () {
+    foreach (['teste', 'pedido-1', 'acompanhar-29', 'mesa-pedido-123456789012345678901234567890'] as $tag) {
+        expect(WebPushTransport::topic($tag))->toMatch('/^[a-f0-9]{32}$/')->toBe(WebPushTransport::topic($tag));
+    }
+
+    expect(WebPushTransport::topic('pedido-1'))->not->toBe(WebPushTransport::topic('pedido-2'));
+});
+
+it('tenta de novo quando o serviço de push falha por um instante e tira da lista quem não existe mais', function () {
+    Sleep::fake();
+    $keys = VAPID::createVapidKeys();
+    config(['push.vapid' => ['subject' => 'mailto:contato@restaurante.com.br', 'public_key' => $keys['publicKey'], 'private_key' => $keys['privateKey']]]);
+    $requests = [];
+    $handler = HandlerStack::create(function ($request) use (&$requests) {
+        $path = $request->getUri()->getPath();
+        $requests[] = [$path, $request->getHeaderLine('TTL')];
+        $first = count(array_filter($requests, fn ($r) => $r[0] === $path)) === 1;
+
+        return Create::promiseFor(new Response(match (true) {
+            $path === '/instavel' && $first => 503,
+            $path === '/sumiu' => 410,
+            $path === '/recusado' => 403,
+            default => 201,
+        }));
+    });
+    $phones = collect(['ok', 'instavel', 'sumiu', 'recusado'])->map(fn ($name) => (new PushSubscription)->forceFill([
+        'endpoint' => "https://push.example.com/{$name}", 'public_key' => VAPID::createVapidKeys()['publicKey'],
+        'auth_token' => rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='), 'content_encoding' => 'aes128gcm',
+    ]));
+
+    // Coleção do Eloquent, como a que o job manda.
+    $expired = (new WebPushTransport(['handler' => $handler]))->send($phones->pipeInto(EloquentCollection::class), ['title' => 'Pronto', 'body' => '', 'url' => '/', 'tag' => 'acompanhar-1'], 3600);
+
+    expect($expired)->toBe(['https://push.example.com/sumiu'])
+        ->and(array_count_values(array_column($requests, 0)))->toBe(['/ok' => 1, '/instavel' => 2, '/sumiu' => 1, '/recusado' => 1])
+        ->and(array_unique(array_column($requests, 1)))->toBe(['3600']);
 });
