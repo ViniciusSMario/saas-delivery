@@ -3,8 +3,9 @@
     um dos dois é o problema. Textos e botões: App\Http\ErrorPage.
 --}}
 @php
-    $page = \App\Http\ErrorPage::for(request(), $exception);
-    $font = rescue(fn () => Vite::asset('resources/fonts/archivo-ui.woff2'), null, false);
+    $page = \App\Http\ErrorPage::for(request(), $exception ?? null);
+    // Só o caminho: a página de manutenção é uma só para todos os domínios.
+    $font = rescue(fn () => parse_url(Vite::asset('resources/fonts/archivo-ui.woff2'), PHP_URL_PATH), null, false);
 @endphp
 <!DOCTYPE html>
 <html lang="pt-BR">

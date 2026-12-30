@@ -51,7 +51,8 @@ $NEW php artisan --version
 
 echo "==> Modo manutenção"
 MAINTENANCE=1
-$NEW php artisan down --retry=30 --render="errors::503" || true
+# Sem manutenção o deploy não segue: as migrations rodariam com pedidos entrando.
+$NEW php artisan down --retry=30 --render="errors::503" || $NEW php artisan down --retry=30
 
 echo "==> Migrations"
 $NEW php artisan central:migrate --seed

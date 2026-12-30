@@ -119,6 +119,16 @@ it('se um estabelecimento falha na migration, sai da manutenção e deixa a vers
         ->and($result->errorOutput())->toContain('A versão anterior continua no ar');
 })->skip($semBash);
 
+it('não mexe no banco sem entrar em manutenção', function () {
+    // Só a página própria falhou: entra com a página simples e segue.
+    [$result, $log] = runDeploy('--render');
+    expect($result->exitCode())->toBe(0)->and($log)->toMatch('/down --retry=30\n.*central:migrate/s');
+
+    // Nem a simples funcionou: para antes das migrations.
+    [$result, $log] = runDeploy('artisan down');
+    expect($result->exitCode())->toBe(1)->and($log)->not->toContain('migrate')->not->toContain('--remove-orphans');
+})->skip($semBash);
+
 it('se a versão nova nem inicia, para antes de entrar em manutenção', function () {
     [$result, $log] = runDeploy('artisan --version');
 

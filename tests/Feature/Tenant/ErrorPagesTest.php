@@ -2,6 +2,7 @@
 
 use App\Http\ErrorPage;
 use App\Tenancy\Enums\TenantStatus;
+use Illuminate\Foundation\Exceptions\RegisterErrorViewPaths;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -68,4 +69,15 @@ it('no erro do servidor, não mostra detalhe técnico e manda conferir os pedido
         ->and($page['text'])->toContain('aba Pedidos')->not->toContain('SQLSTATE')
         ->and($page['actions'][1])->toBe(['Ver meus pedidos', '/cardapio#pedidos'])
         ->and(ErrorPage::for(Request::create('http://loja.test/x'), new NotFoundHttpException('No query results for model [App\Order]'))['text'])->not->toContain('query');
+});
+
+it('monta a página de manutenção do deploy, que serve para todos os endereços', function () {
+    // Como o "artisan down --render" faz: na linha de comando, antes de alguém abrir qualquer página.
+    (new RegisterErrorViewPaths)();
+    $html = view('errors::503', ['retryAfter' => 30])->render();
+
+    expect($html)->toContain('Voltamos já')->toContain('Erro 503')
+        // Link vazio reabre a página em que a pessoa está: o cliente no cardápio não cai no login do painel.
+        ->toContain('<a href="">Tentar de novo</a>')
+        ->and($html)->not->toMatch('#(href|src|url)=?\(?["\']https?://#');
 });
