@@ -251,7 +251,7 @@ O sistema **ainda não emite nota**. Esta parte guarda o que a NFC-e vai precisa
 
 ## Produção
 
-Passo a passo completo (servidor, DNS, `.env`, primeira subida, backups, monitoramento) em **[docs/PRODUCAO.md](docs/PRODUCAO.md)**.
+Num servidor Ubuntu ou Debian vazio, `scripts/instalar.sh` faz a instalação toda, perguntando só o domínio, o e-mail e as chaves dos serviços. Passo a passo completo (servidor, DNS, `.env`, primeira subida, backups, monitoramento) em **[docs/PRODUCAO.md](docs/PRODUCAO.md)**.
 
 - **Imagens** (`docker/production/Dockerfile`): `app` (PHP-FPM com opcache, vendor sem dev e assets compilados; também roda a fila e o agendador) e `web` (Caddy). `docker-compose.production.yml` sobe app, fila, agendador, web, PostgreSQL e Redis, com reinício automático e sem portas de banco abertas.
 - **HTTPS automático:** o Caddy emite certificado na primeira visita a cada host. Antes, pergunta ao app (`/caddy/ask`, protegido por `CADDY_ASK_TOKEN`) se o domínio é do sistema: domínio central, admin, subdomínio de estabelecimento ou domínio próprio verificado. Basta um registro DNS curinga (`*.seudominio.com.br`).
