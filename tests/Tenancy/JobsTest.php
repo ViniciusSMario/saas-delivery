@@ -19,6 +19,8 @@ function runTenancyTestQueue(): void
         '--queue' => 'tenancy-test',
         '--stop-when-empty' => true,
         '--tries' => 1,
+        // Com a suíte inteira num processo só, ela passa dos 128 MB e o worker pararia após o primeiro job.
+        '--memory' => 0,
     ]);
 }
 

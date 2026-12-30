@@ -187,6 +187,15 @@ it('reduz as fotos antigas uma vez só, e só simula quando pedido', function ()
     $light = $product->images()->create(['path' => 'products/leve.jpg', 'position' => 2]);
     $gone = $product->images()->create(['path' => 'products/sumiu.jpg', 'position' => 3]);
     $combo = Combo::create(['name' => 'Combo', 'price_cents' => 1000, 'position' => 1, 'image_path' => 'combos/antigo.jpg']);
+
+    // Capa já em WebP e no tamanho certo, mesmo pesada: não pode perder qualidade a cada vez que o comando roda.
+    $cover = 'establishment/capa.webp';
+    ob_start();
+    imagewebp(imagecreatefromstring(cameraPhoto(Photo::COVER, 800)), null, 100);
+    $disk->put($cover, ob_get_clean());
+    expect($disk->size($cover))->toBeGreaterThan(80 * 1024);
+    $establishment = Establishment::current();
+    $establishment->forceFill(['trade_name' => $establishment->trade_name ?: 'Teste', 'cover_path' => $cover])->save();
     $files = fn () => inTenant($this->tenant, fn () => collect(Storage::disk('tenant')->allFiles())->filter(fn ($f) => preg_match('#^(products|combos)/#', $f))->sort()->values()->all());
     $before = $files();
     app(TenantContext::class)->reset();
@@ -196,7 +205,7 @@ it('reduz as fotos antigas uma vez só, e só simula quando pedido', function ()
 
     $this->artisan('tenants:photos', ['--tenant' => 'teste1'])->expectsOutputToContain('2 foto(s)')->assertSuccessful();
 
-    inTenant($this->tenant, function () use ($old, $light, $gone, $combo) {
+    inTenant($this->tenant, function () use ($old, $light, $gone, $combo, $cover) {
         $disk = Storage::disk('tenant');
         expect(storedPhoto($old->refresh()->path))->toBe([1280, 960, 'image/webp'])
             ->and($disk->exists(Photo::smallPath($old->path)))->toBeTrue()
@@ -204,7 +213,8 @@ it('reduz as fotos antigas uma vez só, e só simula quando pedido', function ()
             ->and($light->refresh()->path)->toBe('products/leve.jpg')
             ->and($gone->refresh()->path)->toBe('products/sumiu.jpg')
             ->and(storedPhoto($combo->refresh()->image_path))->toBe([1280, 1280, 'image/webp'])
-            ->and($disk->exists('combos/antigo.jpg'))->toBeFalse();
+            ->and($disk->exists('combos/antigo.jpg'))->toBeFalse()
+            ->and(Establishment::current()->cover_path)->toBe($cover);
     });
 
     $after = $files();

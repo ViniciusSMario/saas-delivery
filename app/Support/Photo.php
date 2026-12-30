@@ -76,6 +76,14 @@ class Photo
         return $info && $info[0] * $info[1] <= self::MAX_PIXELS ? (self::MIMES[$info['mime']] ?? null) : null;
     }
 
+    /** Já está em WebP e dentro do tamanho pedido. */
+    public static function isReduced(string $bytes, int $size): bool
+    {
+        $info = @getimagesizefromstring($bytes);
+
+        return $info && $info['mime'] === 'image/webp' && max($info[0], $info[1]) <= $size;
+    }
+
     /**
      * Guarda a foto reduzida no disco do restaurante, com nome gerado aqui.
      *

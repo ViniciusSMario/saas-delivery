@@ -44,6 +44,7 @@ function customerPhone(Order $order): void
 }
 
 it('o cliente vê que ninguém aceitou ainda e, com a demora, com quem falar', function () {
+    $this->freezeSecond(); // o prazo é conferido no segundo exato
     ['tenant' => $tenant, 'burger' => $burger] = salon();
     App\Modules\Establishment\Models\Establishment::current()->fill(['trade_name' => 'Casa Teste', 'phone' => '(11) 98888-7777'])->save();
     $order = menuOrder($burger);

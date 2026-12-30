@@ -59,7 +59,14 @@ class ShrinkPhotos
             return null;
         }
 
-        $new = Photo::store((string) $disk->get($old), dirname($old), $size, $small);
+        $bytes = (string) $disk->get($old);
+
+        // Logo, capa e foto pequena já reduzidos não têm versão "-p" ao lado: regravar só tiraria qualidade.
+        if (Photo::isReduced($bytes, $small ? Photo::SMALL : $size)) {
+            return null;
+        }
+
+        $new = Photo::store($bytes, dirname($old), $size, $small);
         $after = $disk->size($new);
 
         if ($dryRun || $after > $before * 0.9) {
