@@ -45,6 +45,7 @@ final class PanelMenu
             ['route' => 'stock.recipes', 'label' => 'Fichas técnicas', 'icon' => 'file', 'can' => 'stock.manage', 'match' => ['stock.recipes', 'stock.recipe.*'], 'feature' => 'stock', 'keywords' => 'custo margem cmv'],
             ['route' => 'stock.consumption', 'label' => 'Consumo', 'icon' => 'activity', 'can' => 'stock.manage', 'match' => ['stock.consumption'], 'feature' => 'stock', 'keywords' => 'gasto ingredientes'],
             ['section' => 'Administração', 'can' => ['establishment.manage', 'settings.manage', 'users.view', 'roles.manage', 'audit.view', 'fiscal.manage', 'billing.manage', 'customers.manage', 'stock.manage', 'menu.manage']],
+            ['route' => 'onboarding', 'label' => 'Primeiros passos', 'icon' => 'check', 'can' => 'establishment.manage', 'keywords' => 'guia ajuda tutorial tour começar configurar assistente passo a passo rotina'],
             ['route' => 'subscription', 'label' => 'Assinatura', 'icon' => 'card', 'can' => 'billing.manage', 'keywords' => 'plano fatura pagamento mensalidade'],
             ['route' => 'imports.index', 'label' => 'Importar dados', 'icon' => 'file', 'can' => ['customers.manage', 'settings.manage', 'stock.manage', 'menu.manage'], 'keywords' => 'planilha excel csv importar'],
             ['route' => 'data-exports', 'label' => 'Exportar dados', 'icon' => 'download', 'can' => 'billing.manage', 'keywords' => 'backup baixar'],

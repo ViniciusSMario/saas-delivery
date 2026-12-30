@@ -42,7 +42,7 @@ it('lê o uso de cada estabelecimento: pedidos, vendas, primeiros passos e últi
         ->and($activity->revenue_30d_cents->cents)->toBe($order->total_cents->cents)
         ->and($activity->last_order_at->equalTo($order->created_at))->toBeTrue()
         ->and($activity->products)->toBe(2)
-        ->and($activity->onboarding_total)->toBe(8)
+        ->and($activity->onboarding_total)->toBe(10)
         ->and($activity->onboarding_done)->toBeGreaterThan(0)
         ->and($activity->last_login_at->equalTo(now()->subHour()))->toBeTrue();
 

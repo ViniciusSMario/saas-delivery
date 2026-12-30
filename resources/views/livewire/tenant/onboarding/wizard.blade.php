@@ -22,9 +22,9 @@
 
     <div class="grid gap-6 lg:grid-cols-[15rem_1fr]">
         {{-- Etapas --}}
-        <nav aria-label="Etapas" class="-mx-4 flex gap-2 overflow-x-auto px-4 scrollbar-none lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0">
+        <nav id="etapas" aria-label="Etapas" class="relative -mx-4 flex gap-2 overflow-x-auto px-4 scrollbar-none lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0">
             @foreach ($steps as $i => $item)
-                <button type="button" wire:click="go('{{ $item['key'] }}')" wire:key="step-{{ $item['key'] }}"
+                <button type="button" wire:click="go('{{ $item['key'] }}')" wire:key="step-{{ $item['key'] }}" @if ($item['key'] === $step) aria-current="step" @endif
                         @class([
                             'flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition',
                             'bg-white font-semibold ring-1 ring-primary' => $item['key'] === $step,
@@ -45,7 +45,13 @@
 
         {{-- Etapa atual --}}
         <section class="card min-w-0">
-            <div class="card-header">
+            {{-- Trocou de etapa: a faixa do celular acompanha e a tela volta ao começo da etapa. --}}
+            <div class="card-header scroll-mt-20" wire:key="head-{{ $step }}" x-data x-init="$nextTick(() => {
+                const nav = document.getElementById('etapas');
+                const now = nav?.querySelector('[aria-current]');
+                if (now) nav.scrollTo({ left: now.offsetLeft - 16 });
+                if ($el.getBoundingClientRect().top < 0) $el.scrollIntoView();
+            })">
                 <div>
                     <p class="text-xs font-semibold text-accent uppercase">Etapa {{ $index + 1 }} de {{ count($steps) }}</p>
                     <h2 class="section-title">{{ $current['title'] }}</h2>
@@ -145,6 +151,14 @@
                         @error('hours') <p class="field-error">{{ $message }}</p> @enderror
                         @if ($errors->has('hours.*'))<p class="field-error">Confira os horários: abertura e fechamento no formato 18:00.</p>@endif
                         <p class="hint">Fecha depois da meia-noite? Use o horário de fechamento do dia seguinte, por exemplo 18:00 às 02:00.</p>
+                        <div class="max-w-md">
+                            <label for="timezone" class="label">Fuso horário</label>
+                            <select wire:model.live="timezone" id="timezone" class="input">
+                                @foreach ($timezones as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
+                            </select>
+                            <p class="hint">Agora são <strong class="text-ink">{{ $localTime }}</strong> no seu restaurante. Se o seu relógio marca outra hora, troque o fuso.</p>
+                            @error('timezone') <p class="field-error">{{ $message }}</p> @enderror
+                        </div>
                         <div class="flex justify-end"><button type="button" wire:click="saveHours" wire:loading.attr="disabled" class="btn-primary">Salvar e continuar <x-icon name="chevron-right" class="size-4" /></button></div>
                         @break
 
@@ -201,9 +215,18 @@
                                     </label>
                                 @endforeach
                             </div>
-                            <p class="hint">Para receber o Pix antes da entrega, cadastre depois a sua chave em Configurações.</p>
                             @error('payments') <p class="field-error">{{ $message }}</p> @enderror
                         </fieldset>
+
+                        @if ($takesPix)
+                            <div class="space-y-4 rounded-xl border border-line p-4">
+                                <div>
+                                    <p class="font-semibold">Sua chave Pix <span class="font-normal text-muted">(opcional)</span></p>
+                                    <p class="text-sm text-muted">Com ela, o cliente paga pelo celular ao pedir: recebe o QR code com o valor e manda o comprovante no seu WhatsApp. Sem ela, o Pix é pago na entrega ou no balcão.</p>
+                                </div>
+                                @include('livewire.tenant.partials.pix-fields')
+                            </div>
+                        @endif
                         <div class="flex justify-end"><button type="button" wire:click="saveSales" wire:loading.attr="disabled" class="btn-primary">Salvar e continuar <x-icon name="chevron-right" class="size-4" /></button></div>
                         @break
 
@@ -304,6 +327,34 @@
                         </div>
                         @break
 
+                    {{-- ===== Avisos e impressora ===== --}}
+                    @case('device')
+                        <p class="text-sm text-muted">Pedido online não pode esperar. Faça isto em cada aparelho que vai receber pedidos: o computador do balcão e o seu celular.</p>
+                        @include('partials.app-device-card', ['embedded' => true])
+
+                        <div class="space-y-4 border-t border-line pt-5">
+                            <div>
+                                <h3 class="flex items-center gap-2 font-semibold"><x-icon name="printer" class="size-5 text-ink" /> Impressora de cupom <span class="font-normal text-muted">(se tiver)</span></h3>
+                                <p class="mt-1 text-sm text-muted">Escolha o papel e imprima um teste. Sem impressora, é só continuar: os pedidos aparecem na tela.</p>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <select wire:model.live="receiptColumns" class="input w-auto" aria-label="Papel da impressora">
+                                    @foreach (\App\Modules\Printing\Paper::OPTIONS as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
+                                </select>
+                                <button type="button" wire:click="testPrint" class="btn-secondary"><x-icon name="printer" class="size-4" /> Imprimir teste</button>
+                                @if ($stations->isEmpty())
+                                    <button type="button" wire:click="printOrders" wire:loading.attr="disabled" class="btn-secondary">Imprimir pedidos automaticamente</button>
+                                @endif
+                            </div>
+                            @error('receiptColumns') <p class="field-error">{{ $message }}</p> @enderror
+                            @if ($stations->isNotEmpty())
+                                <div class="alert-success"><x-icon name="check" class="mt-0.5 size-4" />
+                                    <span>Os pedidos aceitos saem sozinhos em: {{ $stations->pluck('name')->implode(', ') }}. Para isso, deixe a <a href="{{ route('printing.station') }}" target="_blank" class="font-semibold underline">Estação de impressão</a> aberta no computador da impressora. Cozinha e bar separados? Ajuste em <a href="{{ route('printing.settings') }}" class="font-semibold underline" wire:navigate>Impressoras</a>.</span></div>
+                            @endif
+                        </div>
+                        <div class="flex justify-end"><button type="button" wire:click="confirm('device')" class="btn-primary">Continuar <x-icon name="chevron-right" class="size-4" /></button></div>
+                        @break
+
                     {{-- ===== Pedido de teste ===== --}}
                     @case('test')
                         @if (! $testOrder)
@@ -319,7 +370,7 @@
                                 <p class="font-bold">Pedido #{{ $testOrder->number }} criado · {{ $testOrder->status->label() }}</p>
                                 <ol class="mt-2 list-decimal space-y-1 pl-5 text-sm text-ink">
                                     <li>Abra o <a href="{{ route('orders.board') }}" target="_blank" class="font-semibold underline">Painel de pedidos</a> em outra aba: o alarme toca e o pedido aparece em Recebido.</li>
-                                    <li>Toque em "Aceitar e preparar" e depois em "Marcar pronto". Se tiver impressora configurada, o cupom sai na cozinha.</li>
+                                    <li>Toque em "Aceitar e preparar" e depois em "Marcar pronto". Com impressora configurada e a Estação de impressão aberta, o cupom sai sozinho.</li>
                                     <li>Volte aqui e encerre o teste (não precisa concluir o pedido).</li>
                                 </ol>
                             </div>
@@ -327,8 +378,47 @@
                         @endif
                         @break
 
+                    {{-- ===== Dia a dia ===== --}}
+                    @case('routine')
+                        <p class="text-sm text-muted">É assim que um dia de trabalho anda no sistema. Os atalhos abrem em outra aba, para você espiar cada tela.</p>
+                        <ol class="space-y-5">
+                            @foreach ([
+                                ['wallet', 'Abra o caixa', 'Informe o fundo de troco. Sem o caixa aberto, não dá para receber no balcão nem nas mesas.', [['cash.current', 'Caixa']]],
+                                ['flame', 'Deixe o Painel de pedidos aberto', 'O pedido online toca e aparece em Recebido. Toque em “Aceitar e preparar”, depois em “Marcar pronto” e em “Saiu para entrega”: o cliente acompanha cada passo.'.($hasPixKey ? ' No Pix, confira no app do banco antes de confirmar.' : ''), [['orders.board', 'Painel de pedidos']]],
+                                ['pos', $tables ? 'Venda no balcão, no telefone e nas mesas' : 'Venda no balcão e no telefone', $tables ? 'O PDV serve para balcão e telefone. Em Mesas, você abre a comanda, lança os itens e fecha a conta.' : 'O PDV serve para quem chega no balcão e para quem liga.', $tables ? [['orders.counter', 'PDV'], ['tables.map', 'Mesas']] : [['orders.counter', 'PDV']]],
+                                ['clock', 'Acabou um item ou apertou o movimento?', 'Em Produtos, “Marcar esgotado” tira o item da venda na hora. No Painel de pedidos, dá para aumentar a previsão ou pausar os pedidos online por um tempo.', [['menu.products.index', 'Produtos']]],
+                                ['check', 'Feche o caixa', 'Conte o dinheiro e informe o valor: o sistema compara com o que foi vendido e mostra se faltou ou sobrou.', []],
+                            ] as [$icon, $title, $text, $links])
+                                <li class="flex gap-3">
+                                    <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-tint text-ink"><x-icon :name="$icon" class="size-5" /></span>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="font-semibold">{{ $loop->iteration }}. {{ $title }}</p>
+                                        <p class="text-sm text-muted">{{ $text }}</p>
+                                        @if ($links)
+                                            <p class="mt-1 flex flex-wrap gap-x-4 text-sm">
+                                                @foreach ($links as [$route, $label])<a href="{{ route($route) }}" target="_blank" class="btn-link">Ver {{ $label }}</a>@endforeach
+                                            </p>
+                                        @endif
+                                    </div>
+                                </li>
+                            @endforeach
+                        </ol>
+                        <p class="hint">Não achou uma tela? Use a busca no topo do painel (Ctrl+K no computador). Este guia fica no menu, em Primeiros passos.</p>
+                        <div class="flex justify-end"><button type="button" wire:click="confirm('routine')" class="btn-primary">Entendi <x-icon name="chevron-right" class="size-4" /></button></div>
+                        @break
+
                     {{-- ===== Divulgar ===== --}}
                     @case('share')
+                        @if ($pending)
+                            <div class="alert-warning"><x-icon name="alert" class="mt-0.5 size-4" />
+                                <div>
+                                    <p>Antes de divulgar, ainda falta:</p>
+                                    <p class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                                        @foreach ($pending as $item)<button type="button" wire:click="go('{{ $item['key'] }}')" class="font-semibold underline">{{ $item['title'] }}</button>@endforeach
+                                    </p>
+                                </div>
+                            </div>
+                        @endif
                         <p class="text-sm text-muted">Este é o endereço do seu cardápio. Coloque na bio do Instagram, no status do WhatsApp e no Google Meu Negócio.</p>
                         <div class="grid gap-5 sm:grid-cols-[12rem_1fr] sm:items-center" x-data="{ copied: false }">
                             <div class="mx-auto size-48 rounded-xl border border-line bg-white p-2 [&_svg]:size-full">{!! $menuQr !!}</div>
@@ -347,7 +437,7 @@
                                 <p class="hint">No celular, o cliente pode adicionar o cardápio à tela inicial e ele abre como um app.</p>
                             </div>
                         </div>
-                        <div class="flex justify-end"><button type="button" wire:click="finish" class="btn-primary"><x-icon name="check" class="size-4" /> Concluir</button></div>
+                        <div class="flex justify-end"><button type="button" wire:click="finish" class="{{ $pending ? 'btn-secondary' : 'btn-primary' }}"><x-icon name="check" class="size-4" /> {{ $pending ? 'Concluir assim mesmo' : 'Concluir' }}</button></div>
                         @break
                 @endswitch
             </div>

@@ -24,7 +24,26 @@ No painel do domínio (ex.: Registro.br → DNS), aponte para o IP do servidor:
 
 Com o registro curinga (`*`), cada estabelecimento novo já funciona em `slug.seudominio.com.br`, e o Caddy emite o certificado na primeira visita (pergunta ao app se o domínio existe, em `/caddy/ask`).
 
-## 3. Preparar o servidor
+## 3. Instalar (jeito rápido)
+
+Com o domínio e o servidor contratados, entre no servidor como root e rode:
+
+```bash
+curl -fsSL -o instalar.sh https://raw.githubusercontent.com/ViniciusSMario/saas-delivery/main/scripts/instalar.sh
+bash instalar.sh
+```
+
+Ele pergunta o domínio, o seu e-mail e os dados do serviço de e-mail (Asaas, backup externo e termos podem ficar para depois). O resto é com ele: atualiza o servidor, instala o Docker, liga o firewall sem fechar a porta do SSH, gera as senhas e chaves, confere se o domínio aponta para o servidor, sobe o sistema e cria o seu acesso de administrador. No fim, mostra o que ainda falta.
+
+- **Parou no meio?** Rode de novo: ele continua dali e não troca senha nem chave que já existe.
+- **Respondeu algo errado?** Corrija a linha no `/opt/saas-delivery/.env` e rode de novo.
+- **Ficou algo para depois?** Rode de novo e responda só o que faltava. Com o sistema no ar, são uns 40 segundos fora do ar.
+- **No fim, guarde uma cópia do `/opt/saas-delivery/.env` num gerenciador de senhas.** Sem a `APP_KEY`, as credenciais criptografadas (WhatsApp) e as sessões ficam inválidas.
+- **Repositório privado:** o endereço acima deixa de abrir. Clone o projeto com uma chave de leitura (passo 4) e rode `./scripts/instalar.sh` como root, de dentro da pasta.
+
+Depois, siga para as [atualizações](#7-atualizações). Os passos 4 a 6 são a mesma instalação feita à mão.
+
+## 4. À mão: preparar o servidor
 
 ```bash
 # como root
@@ -42,7 +61,7 @@ git clone git@github.com:SUA-CONTA/saas-delivery.git /opt/saas-delivery
 cd /opt/saas-delivery
 ```
 
-## 4. Configurar
+## 5. À mão: configurar
 
 ```bash
 cp .env.production.example .env
@@ -57,7 +76,7 @@ nano .env    # preencha os campos <...>
 - **Termos e privacidade** (`LEGAL_*`): os textos de `/termos` e `/privacidade` são um rascunho. Preencha os dados, peça a revisão de um advogado e só então use `LEGAL_REVIEWED=true`. Se mudar o texto (`resources/views/central/legal`), mude também a data em `config/platform.php`.
 - **Guarde o `.env` num gerenciador de senhas.** Sem a `APP_KEY`, as credenciais criptografadas (WhatsApp) e as sessões ficam inválidas.
 
-## 5. Primeira subida
+## 6. À mão: primeira subida
 
 ```bash
 SKIP_PULL=1 ./scripts/deploy.sh
@@ -66,7 +85,7 @@ docker compose -f docker-compose.production.yml exec app php artisan platform:cr
 
 Abra `https://admin.seudominio.com.br`, entre e configure o 2FA. Depois, `https://seudominio.com.br` mostra o site com os planos e o cadastro.
 
-## 6. Atualizações
+## 7. Atualizações
 
 - **Automático:** cada push na `main` roda os testes no GitHub Actions; passando, ele entra no servidor por SSH e roda `./scripts/deploy.sh`. Configure em *Settings → Secrets and variables → Actions*: `DEPLOY_HOST`, `DEPLOY_USER` (deploy), `DEPLOY_SSH_KEY` (chave privada cuja pública está em `~deploy/.ssh/authorized_keys`) e, se mudar a pasta, `DEPLOY_PATH`.
 - **Manual:** `cd /opt/saas-delivery && ./scripts/deploy.sh`.
@@ -75,7 +94,7 @@ O deploy confere se a versão nova inicia, coloca o sistema em manutenção (cer
 
 Se uma migration falhar (mesmo em um estabelecimento só), o deploy para com erro, o sistema sai da manutenção sozinho e a versão anterior continua no ar. A mensagem diz qual estabelecimento falhou; corrija e rode o deploy de novo (o que já passou não roda outra vez). Por isso, prefira migrations que a versão anterior também aceite: crie a coluna nova num deploy e apague a antiga no seguinte.
 
-## 7. Backups
+## 8. Backups
 
 - **Estabelecimentos:** backup diário às 03:00 (schema + fotos), com retenção. Com `BACKUPS_OFFSITE_DISK=s3` e as variáveis `AWS_*`, cada backup também vai para o bucket (fora do servidor).
 - **Banco inteiro:** `platform:backup-database` roda às 02:30 (plataforma + todos os estabelecimentos, num arquivo só) e também vai para o bucket. É o que salva o dia se o servidor sumir.
@@ -83,20 +102,20 @@ Se uma migration falhar (mesmo em um estabelecimento só), o deploy para com err
 
 ### Recuperar tudo num servidor novo
 
-1. Faça os passos 3 e 4 com o mesmo `.env` (mesma `APP_KEY`).
+1. Faça os passos 4 e 5 com o mesmo `.env` (mesma `APP_KEY`).
 2. `docker compose -f docker-compose.production.yml up -d postgres redis`
 3. Baixe o último `database-*.dump` do bucket e restaure:
    `docker compose -f docker-compose.production.yml exec -T postgres pg_restore -U postgres -d saas --clean --if-exists --no-owner --role=saas < database-AAAAMMDD.dump`
 4. Restaure os arquivos dos estabelecimentos do bucket para o volume `storage` (pasta `app/tenants`).
 5. `SKIP_PULL=1 ./scripts/deploy.sh`
 
-## 8. Monitoramento
+## 9. Monitoramento
 
 - **Disponibilidade:** cadastre `https://seudominio.com.br/saude` num monitor (UptimeRobot, Better Stack). Responde 200 com banco, Redis e disco em ordem; 503 se algo falhar.
 - **Erros:** preencha `SENTRY_LARAVEL_DSN`. Cada erro chega com o estabelecimento (tenant) e o usuário.
 - **Logs:** `docker compose -f docker-compose.production.yml logs -f app queue` ou em `storage/logs` (14 dias).
 
-## 9. Comandos úteis
+## 10. Comandos úteis
 
 ```bash
 C="docker compose -f docker-compose.production.yml"
@@ -107,7 +126,7 @@ $C exec app php artisan tinker          # console
 $C restart queue                        # reinicia a fila
 ```
 
-## 10. Segurança
+## 11. Segurança
 
 - O banco e o Redis não têm porta aberta: só os containers acessam.
 - Com `TENANCY_DATABASE_ROLES=true`, cada estabelecimento usa um papel do PostgreSQL que só enxerga o próprio schema: mesmo um erro de código não lê dados de outro.

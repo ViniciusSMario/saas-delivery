@@ -2,11 +2,11 @@
 
 namespace App\Livewire\Tenant\Establishment;
 
+use App\Livewire\Tenant\Concerns\EditsPixKey;
 use App\Modules\Access\Audit;
 use App\Modules\Cash\CourierCash;
-use App\Modules\Customers\Models\Customer;
-use App\Modules\Establishment\Models\Establishment;
 use App\Modules\Establishment\Models\Setting;
+use App\Modules\Establishment\Timezone;
 use App\Modules\Orders\Enums\PixKeyType;
 use App\Modules\Orders\Models\PaymentMethod;
 use App\Modules\Orders\OrderEta;
@@ -21,6 +21,8 @@ use Livewire\Component;
 #[Title('Configurações')]
 class EditSettings extends Component
 {
+    use EditsPixKey;
+
     public string $welcome_message = '';
 
     public string $timezone = 'America/Sao_Paulo';
@@ -56,31 +58,15 @@ class EditSettings extends Component
     /** @var array<int, bool> id da forma de pagamento => ativa */
     public array $paymentMethods = [];
 
-    /** Pix no pedido online: sem chave, continua sendo pago na entrega ou na retirada. */
-    public string $pix_key_type = PixKeyType::Phone->value;
-
-    public string $pix_key = '';
-
-    public string $pix_holder = '';
-
-    public string $pix_whatsapp = '';
-
     /** Valores em reais na tela; gravados em centavos. */
     public string $min_order = '0,00';
 
     public string $delivery_fee = '0,00';
 
-    public const TIMEZONES = [
-        'America/Sao_Paulo' => 'Brasília (Sudeste, Sul, Nordeste, GO, DF)',
-        'America/Manaus' => 'Amazonas, Rondônia, Roraima, MT, MS',
-        'America/Rio_Branco' => 'Acre',
-        'America/Noronha' => 'Fernando de Noronha',
-    ];
-
     public function mount(): void
     {
         $this->welcome_message = (string) Setting::read('welcome_message', '');
-        $this->timezone = (string) Setting::read('timezone', 'America/Sao_Paulo');
+        $this->timezone = Timezone::current();
         $this->accepts_online_orders = (bool) Setting::read('accepts_online_orders', true);
         $this->accepts_scheduled_orders = OrderSchedule::switchedOn();
         $this->schedule_days = OrderSchedule::maxDays();
@@ -97,32 +83,20 @@ class EditSettings extends Component
         $this->min_order = $this->toMoney((int) Setting::read('min_order_cents', 0));
         $this->delivery_fee = $this->toMoney((int) Setting::read('delivery_fee_cents', 0));
 
-        $pix = PixAccount::current();
-        $this->pix_key_type = ($pix?->type ?? PixKeyType::Phone)->value;
-        $this->pix_key = $pix ? $pix->type->format($pix->key) : '';
-        $this->pix_holder = (string) Setting::read(PixAccount::HOLDER, '');
-        // Sugestão: o telefone do restaurante, se der para usar no WhatsApp.
-        $phone = Setting::read(PixAccount::WHATSAPP) ?: Establishment::current()->phone;
-        $this->pix_whatsapp = Customer::isValidPhone($phone) ? Customer::formatPhone($phone) : '';
+        $this->loadPixKey();
     }
 
     protected function rules(): array
     {
         return [
             'welcome_message' => ['required', 'string', 'max:160'],
-            'timezone' => ['required', 'in:'.implode(',', array_keys(self::TIMEZONES))],
+            'timezone' => ['required', Rule::in(array_keys(Timezone::OPTIONS))],
             'accepts_online_orders' => ['boolean'],
             'accepts_scheduled_orders' => ['boolean'],
             'schedule_days' => ['required', 'integer', Rule::in(array_keys(OrderSchedule::DAYS))],
             'accepts_delivery' => ['boolean'],
             'paymentMethods' => ['array', fn ($a, $v, $fail) => in_array(true, (array) $v, true) ? null : $fail('Deixe pelo menos uma forma de pagamento ativa.')],
-            'pix_key_type' => ['required', Rule::enum(PixKeyType::class)],
-            'pix_key' => ['nullable', 'string', 'max:100', function ($a, $v, $fail) {
-                $type = PixKeyType::tryFrom($this->pix_key_type);
-                $type && $type->normalize($v) === null && $fail("Isto não parece uma chave do tipo {$type->label()}. Exemplo: {$type->example()}.");
-            }],
-            'pix_holder' => ['nullable', 'required_with:pix_key', 'string', 'max:60'],
-            'pix_whatsapp' => ['nullable', 'required_with:pix_key', 'string', 'max:20', fn ($a, $v, $fail) => trim($this->pix_key) === '' || Customer::isValidPhone($v) ? null : $fail('Telefone inválido. Use DDD + número.')],
+            ...$this->pixRules(),
             'accepts_pickup' => ['boolean'],
             'service_fee_enabled' => ['boolean'],
             'service_fee_percent' => ['required', 'integer', 'min:0', 'max:30'],
@@ -138,10 +112,7 @@ class EditSettings extends Component
 
     protected function messages(): array
     {
-        return [
-            'pix_holder.required_with' => 'Informe o nome do titular: o cliente confere antes de pagar.',
-            'pix_whatsapp.required_with' => 'Informe o WhatsApp que recebe os comprovantes.',
-        ];
+        return $this->pixMessages();
     }
 
     protected function validationAttributes(): array
@@ -154,10 +125,7 @@ class EditSettings extends Component
             'order_waiting_alert_minutes' => 'minutos sem aceite',
             'eta_delivery_minutes' => 'tempo de entrega',
             'eta_pickup_minutes' => 'tempo de retirada',
-            'pix_key_type' => 'tipo da chave',
-            'pix_key' => 'chave Pix',
-            'pix_holder' => 'nome do titular',
-            'pix_whatsapp' => 'WhatsApp dos comprovantes',
+            ...$this->pixAttributes(),
         ];
     }
 
@@ -183,15 +151,7 @@ class EditSettings extends Component
         ];
 
         // Quem nunca cadastrou uma chave não ganha linhas vazias na auditoria.
-        if (trim($this->pix_key) !== '' || Setting::read(PixAccount::KEY)) {
-            $type = PixKeyType::from($this->pix_key_type);
-            $values += [
-                PixAccount::TYPE => $type->value,
-                PixAccount::KEY => (string) $type->normalize($this->pix_key),
-                PixAccount::HOLDER => trim($this->pix_holder),
-                PixAccount::WHATSAPP => Customer::normalizePhone($this->pix_whatsapp),
-            ];
-        }
+        $values += $this->pixValues();
 
         // Quem nunca mexeu nisso não ganha linha na auditoria.
         if ($this->accepts_scheduled_orders !== OrderSchedule::switchedOn()) {
@@ -249,10 +209,10 @@ class EditSettings extends Component
     public function render()
     {
         return view('livewire.tenant.establishment.edit-settings', [
-            'timezones' => self::TIMEZONES,
+            'timezones' => Timezone::OPTIONS,
             'methods' => PaymentMethod::orderBy('position')->get(),
             'pixTypes' => PixKeyType::cases(),
-            'pixType' => PixKeyType::tryFrom($this->pix_key_type) ?? PixKeyType::Phone,
+            'pixType' => $this->pixType(),
             // Só da chave já salva: é a que o cliente recebe.
             'pixQr' => ($pix = PixAccount::current()) ? QrCode::svg($pix->code(), 200) : null,
         ]);

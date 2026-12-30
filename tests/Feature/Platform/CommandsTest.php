@@ -43,3 +43,13 @@ it('platform:create-user cria usuário da equipe sem 2FA configurado', function 
     $user = PlatformUser::where('email', 'equipe@saas.test')->firstOrFail();
     expect($user->isAdmin())->toBeTrue()->and($user->hasTwoFactor())->toBeFalse();
 });
+
+it('platform:create-user mostra o endereço do admin como ele abre', function (string $site, string $admin) {
+    config(['app.url' => $site, 'tenancy.platform_domain' => 'admin.exemplo.com.br']);
+
+    $this->artisan('platform:create-user', ['email' => 'endereco'.crc32($site).'@saas.test', 'name' => 'Equipe', '--no-interaction' => true])
+        ->expectsOutputToContain("Entre em {$admin} e configure")->assertSuccessful();
+})->with([
+    'produção' => ['https://exemplo.com.br', 'https://admin.exemplo.com.br'],
+    'desenvolvimento' => ['http://localhost:8080', 'http://admin.exemplo.com.br:8080'],
+]);

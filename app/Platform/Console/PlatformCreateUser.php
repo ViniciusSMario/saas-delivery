@@ -50,7 +50,9 @@ class PlatformCreateUser extends Command
             'role' => $this->option('role'),
         ]);
 
-        $this->components->info("Usuário {$email} criado. Entre em http://".config('tenancy.platform_domain').':'.(parse_url(config('app.url'), PHP_URL_PORT) ?: 80).' e configure o 2FA.');
+        $site = parse_url((string) config('app.url'));
+        $admin = ($site['scheme'] ?? 'http').'://'.config('tenancy.platform_domain').(isset($site['port']) ? ':'.$site['port'] : '');
+        $this->components->info("Usuário {$email} criado. Entre em {$admin} e configure o 2FA.");
 
         if ($generated) {
             $this->components->warn("Senha gerada (aparece só agora): {$generated}");
