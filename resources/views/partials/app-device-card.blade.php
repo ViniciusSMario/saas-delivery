@@ -1,10 +1,14 @@
-{{-- Minha conta: instalar o app no celular e ligar as notificações deste aparelho. --}}
+{{--
+    Instalar o app no celular e ligar as notificações deste aparelho (Minha conta e primeiros passos).
+    $embedded: dentro de outro cartão, sem moldura nem escolha dos avisos, e com o teste de som.
+--}}
 @php
+    $embedded ??= false;
     $user = auth()->user();
     $receives = \App\Modules\Push\StaffAlerts::receivesAlerts($user);
-    $choices = \App\Modules\Push\StaffAlerts::choicesFor($user);
+    $choices = $embedded ? [] : \App\Modules\Push\StaffAlerts::choicesFor($user);
 @endphp
-<section class="card card-body space-y-4" x-data="appDevice" x-cloak>
+<section @class(['space-y-4', 'card card-body' => ! $embedded]) x-data="appDevice" x-cloak>
     <div>
         <h2 class="section-title flex items-center gap-2"><x-icon name="phone" class="size-5 text-ink" /> App no celular</h2>
         <p class="mt-1 text-sm text-muted">Instale o painel como um app: abre direto pelo ícone do restaurante, em tela cheia.</p>
@@ -53,6 +57,13 @@
             <template x-if="pushSupported && permission !== 'denied' && ! subscribed">
                 <button type="button" @click="enable()" :disabled="busy" class="btn-primary btn-xl sm:w-auto"><x-icon name="bell" class="size-5" /> Ativar notificações</button>
             </template>
+
+            @if ($embedded)
+                <div class="flex items-center gap-3 border-t border-line pt-3" x-show="platform !== 'inapp'">
+                    <p class="min-w-0 flex-1 text-sm text-muted"><strong class="text-ink">Confira o som.</strong> Com o painel aberto, o pedido novo toca aqui. Deixe o volume alto.</p>
+                    <button type="button" @click="playSound()" class="btn-secondary btn-sm shrink-0"><x-icon name="volume" class="size-4" /> Tocar</button>
+                </div>
+            @endif
 
             <p x-show="message" x-text="message" class="text-sm font-medium text-success-ink"></p>
             <p x-show="error" x-text="error" class="field-error"></p>

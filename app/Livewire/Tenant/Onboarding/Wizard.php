@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Tenant\Onboarding;
 
+use App\Livewire\Tenant\Concerns\EditsPixKey;
+use App\Livewire\Tenant\Concerns\PrintsReceipts;
 use App\Modules\Access\Actions\SaveUser;
 use App\Modules\Access\Audit;
 use App\Modules\Access\Models\Role;
@@ -11,10 +13,16 @@ use App\Modules\Establishment\Models\Establishment;
 use App\Modules\Establishment\Models\OpeningHour;
 use App\Modules\Establishment\Models\Setting;
 use App\Modules\Establishment\Onboarding;
+use App\Modules\Establishment\Timezone;
 use App\Modules\Menu\Import\MenuTemplates;
 use App\Modules\Menu\Models\Product;
+use App\Modules\Orders\Enums\PixKeyType;
 use App\Modules\Orders\Models\PaymentMethod;
 use App\Modules\Orders\OrderEta;
+use App\Modules\Orders\PixAccount;
+use App\Modules\Printing\Models\PrintStation;
+use App\Modules\Printing\Paper;
+use App\Modules\Printing\Receipts;
 use App\Modules\Tables\Models\DiningTable;
 use App\Support\Money;
 use App\Support\Photo;
@@ -31,12 +39,13 @@ use Livewire\WithFileUploads;
 
 /**
  * Assistente do primeiro acesso: uma etapa por vez, cada uma salvando de verdade
- * (dados da loja, horário, entrega e pagamento, cardápio, mesas, equipe, teste e divulgação).
+ * (dados da loja, horário, entrega e pagamento, cardápio, mesas, equipe, avisos e impressora,
+ * teste, dia a dia e divulgação).
  */
 #[Title('Primeiros passos')]
 class Wizard extends Component
 {
-    use WithFileUploads;
+    use EditsPixKey, PrintsReceipts, WithFileUploads;
 
     /** Horários prontos: [rótulo, dias abertos (0 = domingo), abre, fecha]. */
     public const HOUR_PRESETS = [
@@ -59,6 +68,8 @@ class Wizard extends Component
 
     // Horário
     public array $hours = [];
+
+    public string $timezone = Timezone::DEFAULT;
 
     // Entrega e pagamento
     public bool $acceptsDelivery = true;
@@ -85,12 +96,19 @@ class Wizard extends Component
 
     public string $inviteRole = 'caixa';
 
+    // Impressora
+    public int $receiptColumns = Paper::DEFAULT;
+
     public function mount(): void
     {
         $establishment = Establishment::current();
         $this->store = collect(['trade_name', 'phone', 'zip_code', 'street', 'number', 'complement', 'district', 'city', 'state'])
             ->mapWithKeys(fn ($field) => [$field => (string) $establishment->{$field}])->all();
         $this->store['trade_name'] = $this->store['trade_name'] ?: (string) tenant()->name;
+
+        $this->timezone = Timezone::current();
+        $this->receiptColumns = Paper::receipts();
+        $this->loadPixKey();
 
         OpeningHour::seedDefaults();
 
@@ -143,6 +161,7 @@ class Wizard extends Component
         ]);
 
         $establishment = Establishment::current();
+        $state = $establishment->state;
         $establishment->fill(array_map(fn ($v) => trim((string) $v) === '' ? null : trim($v), $this->store));
         $establishment->state = $establishment->state ? mb_strtoupper($establishment->state) : null;
 
@@ -160,6 +179,16 @@ class Wizard extends Component
 
         if ($isNew || $establishment->wasChanged()) {
             Audit::record('establishment.updated', $establishment, $isNew ? ['nome' => $establishment->trade_name] : Audit::diff($establishment));
+        }
+
+        // Manaus e Cuiabá não abrem na hora de Brasília.
+        if (Timezone::follow($state, $establishment->state)) {
+            $this->timezone = Timezone::current();
+            $this->recordTimezone();
+        }
+
+        if (trim($this->pix_key) === '') {
+            $this->suggestPixWhatsapp();
         }
 
         $this->reset('logo');
@@ -184,7 +213,8 @@ class Wizard extends Component
             'hours.*.is_closed' => ['boolean'],
             'hours.*.opens_at' => ['nullable', 'required_if:hours.*.is_closed,false', 'date_format:H:i'],
             'hours.*.closes_at' => ['nullable', 'required_if:hours.*.is_closed,false', 'date_format:H:i'],
-        ], attributes: ['hours.*.opens_at' => 'abertura', 'hours.*.closes_at' => 'fechamento']);
+            'timezone' => ['required', Rule::in(array_keys(Timezone::OPTIONS))],
+        ], attributes: ['timezone' => 'fuso horário', 'hours.*.opens_at' => 'abertura', 'hours.*.closes_at' => 'fechamento']);
 
         if (collect($this->hours)->every(fn ($h) => $h['is_closed'])) {
             throw ValidationException::withMessages(['hours' => 'Abra pelo menos um dia da semana.']);
@@ -206,7 +236,19 @@ class Wizard extends Component
         }
 
         Audit::record('opening_hours.updated', null, $changes);
+
+        if ($this->timezone !== Timezone::current()) {
+            Setting::write(Timezone::SETTING, $this->timezone);
+            $this->recordTimezone();
+        }
+
         $this->next('hours');
+    }
+
+    /** Registrado como horário: "configurações alteradas" é o que marca a etapa de entrega e pagamento. */
+    private function recordTimezone(): void
+    {
+        Audit::record('opening_hours.updated', null, ['fuso horário' => Timezone::OPTIONS[$this->timezone] ?? $this->timezone]);
     }
 
     // ---------- Entrega e pagamento ----------
@@ -214,12 +256,17 @@ class Wizard extends Component
     public function saveSales(): void
     {
         $this->authorize('settings.manage');
+        $pix = $this->takesPix();
         $this->validate([
             'deliveryFee' => ['required', 'regex:/^\d{1,4}([,.]\d{1,2})?$/'],
             'minOrder' => ['required', 'regex:/^\d{1,4}([,.]\d{1,2})?$/'],
             'etaDelivery' => ['required', 'integer', 'between:0,240'],
             'etaPickup' => ['required', 'integer', 'between:0,240'],
-        ], attributes: ['deliveryFee' => 'taxa de entrega', 'minOrder' => 'pedido mínimo', 'etaDelivery' => 'tempo de entrega', 'etaPickup' => 'tempo de retirada']);
+            ...($pix ? $this->pixRules() : []),
+        ], $this->pixMessages(), [
+            'deliveryFee' => 'taxa de entrega', 'minOrder' => 'pedido mínimo', 'etaDelivery' => 'tempo de entrega', 'etaPickup' => 'tempo de retirada',
+            ...$this->pixAttributes(),
+        ]);
 
         if (! $this->acceptsDelivery && ! $this->acceptsPickup) {
             throw ValidationException::withMessages(['acceptsDelivery' => 'Escolha entrega, retirada ou as duas.']);
@@ -236,6 +283,7 @@ class Wizard extends Component
             'min_order_cents' => Money::parse($this->minOrder)->cents,
             OrderEta::DELIVERY_SETTING => $this->etaDelivery,
             OrderEta::PICKUP_SETTING => $this->etaPickup,
+            ...($pix ? $this->pixValues() : []),
         ];
 
         $changes = [];
@@ -258,6 +306,12 @@ class Wizard extends Component
 
         Audit::record('settings.updated', null, $changes ?: ['primeiros passos' => 'confirmado']);
         $this->next('sales');
+    }
+
+    /** O Pix está entre as formas de pagamento marcadas na tela. */
+    private function takesPix(): bool
+    {
+        return (bool) ($this->payments[PaymentMethod::where('code', 'pix')->value('id')] ?? false);
     }
 
     // ---------- Cardápio ----------
@@ -343,6 +397,49 @@ class Wizard extends Component
         $this->next('team');
     }
 
+    // ---------- Avisos e impressora ----------
+
+    public function updatedReceiptColumns(): void
+    {
+        $this->authorize('settings.manage');
+        $this->validateOnly('receiptColumns', ['receiptColumns' => ['required', Rule::in(array_keys(Paper::OPTIONS))]], attributes: ['receiptColumns' => 'papel']);
+
+        Paper::chooseForReceipts($this->receiptColumns);
+        // A impressora criada aqui acompanha; com mais de uma, cada papel é escolhido em Impressoras.
+        PrintStation::count() === 1 && PrintStation::query()->update(['columns' => $this->receiptColumns]);
+    }
+
+    /** Sai na hora, neste aparelho. */
+    public function testPrint(): void
+    {
+        $this->authorize('settings.manage');
+        $this->printReceipt(Receipts::test('Impressora'));
+    }
+
+    /** Uma impressora só, com o pedido completo: o caso mais comum. Setores (cozinha, bar) ficam em Impressoras. */
+    public function printOrders(): void
+    {
+        $this->authorize('settings.manage');
+
+        if (PrintStation::exists()) {
+            return;
+        }
+
+        $station = PrintStation::create([
+            'name' => 'Pedidos', 'mode' => 'browser', 'columns' => $this->receiptColumns, 'copies' => 1,
+            'prints_full_order' => true, 'is_default' => true, 'is_active' => true,
+        ]);
+        Audit::record('print_station.created', null, ['setor' => $station->name]);
+    }
+
+    /** Etapas que só mostram ou ligam algo no aparelho: a pessoa diz que terminou. */
+    public function confirm(string $step): void
+    {
+        $this->authorize('establishment.manage');
+        abort_unless(in_array($step, ['device', 'routine'], true), 422);
+        $this->next($step);
+    }
+
     // ---------- Pedido de teste ----------
 
     public function startTest(Onboarding $onboarding): void
@@ -375,7 +472,9 @@ class Wizard extends Component
         $this->authorize('establishment.manage');
         $onboarding->mark('share');
         $onboarding->complete($this->user());
-        session()->flash('status', 'Tudo pronto! Seu restaurante está configurado.');
+        session()->flash('status', $onboarding->pending() === []
+            ? 'Tudo pronto! Seu restaurante está configurado.'
+            : 'Primeiros passos concluídos. Para rever, abra Primeiros passos no menu.');
         $this->redirectRoute('dashboard', navigate: true);
     }
 
@@ -429,6 +528,14 @@ class Wizard extends Component
             'segments' => collect(MenuTemplates::segments())->map(fn ($s, $key) => $s + ['preview' => array_slice($templates->preview($key), 0, 5)]),
             'tables' => DiningTable::count(),
             'team' => User::with('roles')->orderBy('id')->get(),
+            'timezones' => Timezone::OPTIONS,
+            'localTime' => now()->timezone(isset(Timezone::OPTIONS[$this->timezone]) ? $this->timezone : Timezone::DEFAULT)->format('H:i'),
+            'takesPix' => $this->takesPix(),
+            'pixTypes' => PixKeyType::cases(),
+            'pixType' => $this->pixType(),
+            'hasPixKey' => PixAccount::current() !== null,
+            'stations' => PrintStation::active()->orderBy('name')->get(),
+            'pending' => $this->step === 'share' ? $onboarding->pending() : [],
             'testOrder' => $onboarding->testOrder(),
             'menuUrl' => $menuUrl,
             'menuQr' => $this->step === 'share' ? QrCode::svg($menuUrl, 200) : null,

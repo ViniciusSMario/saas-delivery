@@ -52,9 +52,9 @@
                     {{ $pending ? 'Continuar: '.$pending['title'] : 'Revisar e concluir' }} <x-icon name="chevron-right" class="size-4" />
                 </a>
                 <button type="button" wire:click="dismissOnboarding" class="btn-ghost btn-sm text-muted"
-                        wire:confirm="Esconder os primeiros passos? Dá para configurar tudo pelas telas do menu quando quiser." data-confirm-button="Esconder" data-confirm-tone="default">Esconder</button>
+                        wire:confirm="Esconder os primeiros passos? Eles continuam no menu, em Administração." data-confirm-button="Esconder" data-confirm-tone="default">Esconder</button>
             </div>
-            <ul class="grid gap-x-6 gap-y-1 px-5 py-3 sm:grid-cols-2 lg:grid-cols-4">
+            <ul class="grid gap-x-6 gap-y-1 px-5 py-3 sm:grid-cols-2 lg:grid-cols-5">
                 @foreach ($onboarding['steps'] as $item)
                     <li>
                         <a href="{{ route('onboarding', ['step' => $item['key']]) }}" wire:navigate class="flex items-center gap-2 py-1 text-sm hover:underline">

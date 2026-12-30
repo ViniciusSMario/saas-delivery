@@ -6,6 +6,7 @@ use App\Modules\Access\Audit;
 use App\Modules\Access\Models\AuditLog;
 use App\Modules\Access\Models\User;
 use App\Modules\Access\Permission;
+use App\Modules\Cash\Models\CashSession;
 use App\Modules\Establishment\Models\Establishment;
 use App\Modules\Establishment\Models\OpeningHour;
 use App\Modules\Establishment\Models\Setting;
@@ -16,6 +17,8 @@ use App\Modules\Orders\Enums\OrderSource;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\PaymentMethod;
+use App\Modules\Printing\Models\PrintStation;
+use App\Modules\Push\Models\PushSubscription;
 use App\Modules\Tables\Models\DiningTable;
 use Illuminate\Validation\ValidationException;
 
@@ -31,25 +34,32 @@ class Onboarding
     public const STEPS = [
         'store' => ['Sua loja', 'Nome, telefone, endereço e logo.'],
         'hours' => ['Horário', 'Quando o cardápio aceita pedidos.'],
-        'sales' => ['Entrega e pagamento', 'Entrega, retirada, taxa e formas de pagamento.'],
+        'sales' => ['Entrega e pagamento', 'Entrega, retirada, taxa, formas de pagamento e chave Pix.'],
         'menu' => ['Cardápio', 'Planilha, modelo pronto ou cadastro manual.'],
         'tables' => ['Mesas', 'Mesas do salão e QR codes (se atende no local).'],
         'team' => ['Equipe', 'Convide caixa, cozinha, garçom e entregador.'],
+        'device' => ['Avisos e impressora', 'O som do pedido novo neste aparelho e o cupom no papel.'],
         'test' => ['Pedido de teste', 'Veja o alarme, o aceite e a impressão funcionando.'],
+        'routine' => ['Dia a dia', 'Do abrir ao fechar o caixa, em cinco passos.'],
         'share' => ['Divulgar', 'Link e QR code do cardápio para os clientes.'],
     ];
 
     /** Etapas que dá para pular (nem todo restaurante tem salão ou equipe). */
     public const OPTIONAL = ['tables', 'team'];
 
+    /** Etapas criadas depois (30/12/2026): quem já tinha concluído não volta a ter pendência. */
+    private const ADDED = ['device', 'routine'];
+
+    private const VERSION = 2;
+
     public const TEST_CUSTOMER = 'Pedido de teste';
 
-    /** @return array{done: array<string, string>, skipped: array<string, string>, dismissed_at: ?string, completed_at: ?string, test_order_id: ?int} */
+    /** @return array{done: array<string, string>, skipped: array<string, string>, dismissed_at: ?string, completed_at: ?string, test_order_id: ?int, version: int} */
     public function state(): array
     {
         $saved = Setting::read(self::SETTING);
 
-        return array_replace(['done' => [], 'skipped' => [], 'dismissed_at' => null, 'completed_at' => null, 'test_order_id' => null], is_array($saved) ? $saved : []);
+        return array_replace(['done' => [], 'skipped' => [], 'dismissed_at' => null, 'completed_at' => null, 'test_order_id' => null, 'version' => 1], is_array($saved) ? $saved : []);
     }
 
     private function save(array $state): void
@@ -89,9 +99,15 @@ class Onboarding
             'menu' => Product::where('is_active', true)->exists(),
             'tables' => DiningTable::exists(),
             'team' => User::count() > 1,
+            'device' => PrintStation::active()->exists() && PushSubscription::exists(),
             'test' => false,
+            'routine' => CashSession::exists(),
             'share' => false,
         ];
+
+        if ($state['completed_at'] && $state['version'] < self::VERSION) {
+            $real = array_replace($real, array_fill_keys(self::ADDED, true));
+        }
 
         return collect(self::STEPS)->map(fn ($info, $key) => [
             'key' => $key,
@@ -111,6 +127,14 @@ class Onboarding
         $done = collect($steps)->filter(fn ($s) => $s['done'] || $s['skipped'])->count();
 
         return ['done' => $done, 'total' => count($steps), 'percent' => (int) round($done * 100 / count($steps))];
+    }
+
+    /** @return list<array{key: string, title: string}> o que falta, sem contar as opcionais e a de divulgar (a última) */
+    public function pending(): array
+    {
+        return collect($this->steps())
+            ->reject(fn ($s) => $s['done'] || $s['skipped'] || $s['optional'] || $s['key'] === 'share')
+            ->map(fn ($s) => ['key' => $s['key'], 'title' => $s['title']])->values()->all();
     }
 
     public function isComplete(): bool
@@ -154,6 +178,7 @@ class Onboarding
     {
         $state = $this->state();
         $state['completed_at'] = now()->toIso8601String();
+        $state['version'] = self::VERSION;
         $this->save($state);
         Audit::record('onboarding.completed', null, [], $user);
     }
