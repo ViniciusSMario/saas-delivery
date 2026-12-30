@@ -1,4 +1,4 @@
-<form wire:submit="save" class="space-y-6">
+<form wire:submit="save" data-guard class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <a href="{{ route('menu.combos.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Combos</a>
@@ -23,6 +23,7 @@
             <textarea wire:model="description" id="description" rows="2" class="input"></textarea>
         </div>
         <label class="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" wire:model="is_active" class="checkbox"> Ativo</label>
+        <div class="sm:col-span-3">@include('livewire.tenant.menu.partials.menu-hours')</div>
     </section>
 
     <section class="card card-body">
@@ -77,10 +78,11 @@
             @if ($image && $image->isPreviewable() && ! $errors->has('image'))
                 <img src="{{ $image->temporaryUrl() }}" alt="" class="size-24 rounded-lg object-cover">
             @elseif ($hasImage)
-                <img src="{{ route('menu.combos.image', $comboId) }}" alt="" class="size-24 rounded-lg object-cover">
+                <img src="{{ route('menu.combos.image', ['combo' => $comboId, 'p' => 1]) }}" alt="" class="size-24 rounded-lg object-cover">
             @endif
-            <input wire:model="image" type="file" accept="image/jpeg,image/png,image/webp" class="file-input">
+            <input wire:model="image" type="file" data-photo="1600" accept="image/jpeg,image/png,image/webp" class="file-input">
         </div>
+        <div wire:loading wire:target="image" class="hint">Enviando…</div>
         @error('image') <p class="field-error">{{ $message }}</p> @enderror
     </section>
 </form>

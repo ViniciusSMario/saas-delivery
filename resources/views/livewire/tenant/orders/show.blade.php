@@ -10,10 +10,10 @@
     <div class="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div>
             <a href="{{ route('orders.board') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Painel</a>
-            <h1 class="page-title mt-1">Pedido #{{ $order->number }} <span class="ml-2 text-base font-medium text-muted">{{ $order->status->label() }}</span></h1>
+            <h1 class="page-title mt-1">Pedido #{{ $order->number }} <span class="ml-2 text-base font-medium text-muted">{{ $order->isForLater() ? 'Agendado' : $order->status->label() }}</span></h1>
         </div>
         <div class="flex flex-wrap gap-2">
-            <button type="button" onclick="window.print()" class="btn-secondary"><x-icon name="printer" class="size-4" /> Imprimir</button>
+            <button type="button" wire:click="printOrder" class="btn-secondary"><x-icon name="printer" class="size-4" /> Imprimir</button>
             <button type="button" wire:click="reprint" class="btn-secondary"><x-icon name="flame" class="size-4" /> Reimprimir nos setores</button>
             @if ($whatsapp && $waLink = \App\Modules\Messaging\OrderMessages::link($order))
                 <a href="{{ $waLink }}" target="_blank" rel="noopener" class="btn-secondary text-success-ink"><x-icon name="phone" class="size-4" /> Avisar no WhatsApp</a>
@@ -22,13 +22,16 @@
                 <a href="{{ route('fiscal.preview', ['pedido', $order->id]) }}" class="btn-secondary" wire:navigate><x-icon name="file" class="size-4" /> Prévia da nota</a>
             @endif
             @can('orders.manage')
+                @if ($canEdit)
+                    <a href="{{ route('orders.edit', $order) }}" class="btn-secondary" wire:navigate><x-icon name="edit" class="size-4" /> Alterar itens</a>
+                @endif
                 @if ($pix)
                     <button type="button" wire:click="markPaid" wire:confirm="Confirmar o Pix de {{ $pix->amount_cents->format() }}? Veja antes no app do banco se o valor caiu na conta: comprovante pode ser falso ou de um Pix só agendado." data-confirm-button="Já caiu, confirmar" class="btn-secondary">Pix recebido</button>
                 @elseif ($order->payments->contains('status', PaymentStatus::Pending) && $order->status !== OrderStatus::Cancelled)
                     <button type="button" wire:click="markPaid" class="btn-secondary">Marcar como pago</button>
                 @endif
                 @if ($next)
-                    <button type="button" wire:click="advance" class="btn-primary">{{ $next === OrderStatus::Completed && $order->fulfillment === Fulfillment::Delivery ? 'Entregue' : $next->label() }}</button>
+                    <button type="button" wire:click="advance" class="btn-primary">{{ $next === OrderStatus::Completed && $order->fulfillment === Fulfillment::Delivery ? 'Entregue' : ($order->isForLater() ? 'Preparar agora' : $next->label()) }}</button>
                 @endif
             @endcan
             @can('orders.cancel')
@@ -40,6 +43,18 @@
     </div>
 
     @error('status') <div class="alert-error">{{ $message }}</div> @enderror
+    @if ($order->scheduled_for && ! $order->status->isFinal())
+        <div class="alert-warning print:hidden">
+            <x-icon name="clock" class="mt-0.5 size-4" />
+            <span class="min-w-0 flex-1"><strong>Agendado para {{ \App\Modules\Orders\OrderSchedule::label($order->scheduled_for) }}.</strong>
+                @if ($order->isForLater()) Entra na cozinha {{ \App\Modules\Orders\OrderSchedule::label($order->prepare_at) }}.{{ $order->schedule_confirmed_at ? ' O cliente já sabe que está confirmado.' : '' }} @endif
+            </span>
+            @if ($order->isForLater() && ! $order->schedule_confirmed_at && auth()->user()->can('orders.manage'))
+                <button type="button" wire:click="confirmSchedule" class="btn-primary btn-sm shrink-0">Confirmar horário</button>
+            @endif
+        </div>
+    @endif
+    @if ($notice)<div class="alert-warning print:hidden"><x-icon name="alert" class="mt-0.5 size-4" /> <span>{{ $notice }}</span></div>@endif
 
     @if ($cancelling)
         <form wire:submit="cancel" class="card card-body flex flex-wrap items-end gap-3 print:hidden">
@@ -154,6 +169,23 @@
                     @if ($review->tags)<p class="flex flex-wrap gap-1">@foreach ($review->tagLabels() as $label)<span class="badge-gray">{{ $label }}</span>@endforeach</p>@endif
                     @if ($review->comment)<p class="text-ink">“{{ $review->comment }}”</p>@endif
                     <p class="text-xs text-muted">{{ $review->created_at->timezone($timezone)->format('d/m H:i') }}</p>
+                </section>
+            @endif
+
+            @if ($order->edits->isNotEmpty())
+                <section class="card card-body text-sm print:hidden">
+                    <h2 class="section-title">Alterações</h2>
+                    <ol class="mt-2 space-y-2.5">
+                        @foreach ($order->edits as $edit)
+                            <li>
+                                <p class="flex justify-between gap-2 text-muted"><span>{{ $edit->user?->name ?? 'Equipe' }}</span><span>{{ $edit->created_at->timezone($timezone)->format('H:i') }}</span></p>
+                                @foreach ($edit->lines() as $line)
+                                    <p class="font-medium">{{ $line['added'] ? '+' : '−' }} {{ $line['text'] }}</p>
+                                @endforeach
+                                <p class="text-xs text-muted">Total: {{ $edit->total_before_cents->format() }} → {{ $edit->total_after_cents->format() }}</p>
+                            </li>
+                        @endforeach
+                    </ol>
                 </section>
             @endif
 

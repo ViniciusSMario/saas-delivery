@@ -4,6 +4,7 @@ namespace App\Livewire\Tenant\Delivery;
 
 use App\Modules\Access\Models\User;
 use App\Modules\Access\Permission;
+use App\Modules\Cash\CourierCash;
 use App\Modules\Delivery\Actions\Deliveries;
 use App\Modules\Establishment\Models\Establishment;
 use App\Modules\Messaging\WhatsAppSettings;
@@ -131,11 +132,16 @@ class Board extends Component
             'whatsapp' => WhatsAppSettings::enabled(),
             'pixAhead' => PixAccount::current() !== null,
             'ready' => $this->base()->where('status', OrderStatus::Ready->value)->oldest()->get(),
-            'preparing' => $this->base()->whereIn('status', [OrderStatus::Received->value, OrderStatus::Preparing->value])->oldest()->get(),
+            'preparing' => $this->base()->whereIn('status', [OrderStatus::Received->value, OrderStatus::Preparing->value])->due()->oldest()->get(),
             'mine' => $mine,
             'route' => $route,
             'others' => $manager ? $this->base()->where('status', OrderStatus::Dispatched->value)->where(fn ($q) => $q->whereNull('courier_id')->orWhere('courier_id', '!=', $user->id))->orderBy('dispatched_at')->get() : collect(),
             'couriers' => $manager ? $this->couriers() : collect(),
+            // Dinheiro das entregas que ainda não foi entregue no caixa.
+            'myCash' => $manager ? null : app(CourierCash::class)->pending($user)->first()['total'] ?? null,
+            'courierCash' => $manager && $user->can('cash.operate')
+                ? app(CourierCash::class)->pending()->reduce(fn (Money $sum, array $row) => $sum->add($row['total']), Money::zero())
+                : Money::zero(),
             'myDay' => ['count' => $mineToday->count(), 'fees' => Money::cents($mineToday->sum(fn (Order $o) => $o->delivery_fee_cents->cents))],
             'summary' => $manager ? $completedToday->groupBy('courier_id')->map(fn (Collection $orders) => [
                 'courier' => $orders->first()->courier?->name ?? '—',

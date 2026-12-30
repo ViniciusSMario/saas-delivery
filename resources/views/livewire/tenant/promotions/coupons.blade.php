@@ -67,7 +67,7 @@
         </section>
 
         @if ($showForm)
-            <form wire:submit="save" class="card card-body h-fit space-y-4 xl:sticky xl:top-6">
+            <form wire:submit="save" data-guard class="card card-body h-fit space-y-4 xl:sticky xl:top-6">
                 <div class="flex items-center justify-between">
                     <h2 class="section-title">{{ $editingId ? 'Editar cupom' : 'Novo cupom' }}</h2>
                     <button type="button" wire:click="cancel" class="btn-icon btn-ghost size-8" aria-label="Fechar"><x-icon name="x" class="size-5" /></button>

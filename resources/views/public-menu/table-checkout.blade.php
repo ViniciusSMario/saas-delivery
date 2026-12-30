@@ -1,14 +1,14 @@
-<x-layouts.public :title="'Pedido da mesa '.$table->name.' · '.$establishment->trade_name">
+<x-layouts.public :title="'Pedido da mesa '.$table->shortName().' · '.$establishment->trade_name">
     {{-- Fechamento do pedido feito pelo QR code da mesa: sem entrega nem pagamento (a conta é da mesa). --}}
     <header class="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-white px-2 py-2">
         <a href="{{ $tableUrl }}" class="btn-icon btn-ghost" aria-label="Voltar ao cardápio">
             <x-icon name="chevron-left" class="size-6" />
         </a>
         <div class="min-w-0">
-            <p class="font-bold leading-tight">Pedido da mesa {{ $table->name }}</p>
+            <p class="font-bold leading-tight">Pedido da mesa {{ $table->shortName() }}</p>
             <p class="truncate text-xs text-muted">{{ $establishment->trade_name }}</p>
         </div>
-        <button type="button" x-data x-show="$store.cart.count > 0" @click="confirmDialog('Esvaziar o pedido? Os itens escolhidos saem do carrinho.').then((ok) => ok && $store.cart.clear())" class="btn-ghost btn-sm ml-auto text-accent hover:bg-accent-tint hover:text-accent-deep">
+        <button type="button" x-data x-show="$store.cart.count > 0" @click="confirmDialog('Esvaziar o pedido? Os itens escolhidos saem dele.').then((ok) => ok && $store.cart.clear())" class="btn-ghost btn-sm ml-auto text-accent hover:bg-accent-tint hover:text-accent-deep">
             Limpar
         </button>
     </header>
@@ -47,7 +47,7 @@
         </section>
 
         <form method="POST" action="{{ $tableUrl }}/pedido" class="space-y-4" x-show="$store.cart.count > 0"
-              @submit="$store.cart.submit($event)">
+              x-init="$store.cart.fillDraft($el)" @input="$store.cart.saveDraft($el)" @submit="$store.cart.submit($event)">
             @csrf
             <input type="hidden" name="cart">
             <input type="hidden" name="request_key">
@@ -64,7 +64,7 @@
                 </div>
             </section>
 
-            <p class="text-center text-xs text-muted">O pedido entra na conta da mesa {{ $table->name }}. O pagamento é no final, com o garçom ou no caixa.</p>
+            <p class="text-center text-xs text-muted">O pedido entra na conta da mesa {{ $table->shortName() }}. O pagamento é no final, com o garçom ou no caixa.</p>
 
             @include('public-menu.partials.send-bar', [
                 'label' => 'Enviar para a cozinha', 'total' => '$store.cart.subtotal', 'disabled' => ($state['ordering'] ? '' : 'true || ').'$store.cart.blocked',
@@ -74,7 +74,7 @@
 
     @include('public-menu.partials.send-splash', [
         'sending' => 'Enviando para a cozinha', 'done' => 'Pedido enviado!', 'doneText' => 'já está com a cozinha.',
-        'follow' => 'Ver a conta da mesa', 'back' => 'Voltar para o pedido',
+        'follow' => 'Ver a conta da mesa', 'back' => 'Voltar para o pedido', 'kept' => 'Os itens escolhidos continuam aqui.',
     ])
 
     <script>

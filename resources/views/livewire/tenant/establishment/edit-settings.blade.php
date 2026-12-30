@@ -1,4 +1,4 @@
-<form wire:submit="save" class="space-y-6">
+<form wire:submit="save" data-guard class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="page-title">Configurações</h1>
         <button type="submit" class="btn-primary" wire:loading.attr="disabled"><x-icon name="check" class="size-4" /> Salvar</button>
@@ -15,7 +15,21 @@
         </div>
 
         <label class="flex items-center gap-2 text-sm font-medium"><input type="checkbox" wire:model="accepts_online_orders" class="checkbox"> Receber pedidos online pelo cardápio</label>
-        <p class="hint -mt-2">Desligado, o cardápio continua visível, mas sem carrinho. Os pedidos também só entram no horário de funcionamento.</p>
+        <p class="hint -mt-2">Desligado, o cardápio continua visível, mas ninguém consegue pedir. Os pedidos também só entram no horário de funcionamento.</p>
+
+        <div class="space-y-2">
+            <label class="flex items-center gap-2 text-sm font-medium"><input type="checkbox" wire:model.live="accepts_scheduled_orders" class="checkbox"> Aceitar pedidos agendados</label>
+            <p class="hint">O cliente marca o dia e a hora, mesmo com o restaurante fechado ou com os pedidos pausados. Você confirma o horário quando o pedido chega, e ele volta a tocar e imprime na hora de preparar.</p>
+            @if ($accepts_scheduled_orders)
+                <div class="max-w-xs">
+                    <label for="schedule_days" class="label">Com quanta antecedência</label>
+                    <select wire:model="schedule_days" id="schedule_days" class="input">
+                        @foreach (\App\Modules\Orders\OrderSchedule::DAYS as $days => $label)<option value="{{ $days }}">{{ $label }}</option>@endforeach
+                    </select>
+                    @error('schedule_days') <p class="field-error">{{ $message }}</p> @enderror
+                </div>
+            @endif
+        </div>
 
         <div>
             <label class="flex flex-wrap items-center gap-2 text-sm">
@@ -73,6 +87,12 @@
         <h2 class="section-title">Estoque</h2>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model="stock_auto_sold_out" class="checkbox"> Marcar o produto como esgotado quando um insumo da ficha técnica zerar</label>
         <p class="hint">Desligado, a venda continua mesmo com estoque negativo, e o insumo fica em alerta.</p>
+    </section>
+
+    <section class="card card-body scroll-mt-24 space-y-2" id="entregadores">
+        <h2 class="section-title">Entregadores</h2>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model="track_courier_cash" class="checkbox"> Controlar o dinheiro que fica com os entregadores</label>
+        <p class="hint">A tela do Caixa mostra quanto cada um está trazendo das entregas pagas em dinheiro, e você dá baixa quando ele entrega.</p>
     </section>
 
     <section class="card card-body">

@@ -2,7 +2,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="page-title">Pedidos</h1>
-            <p class="mt-1 text-sm text-muted">{{ $summaryCount }} pedido(s) · {{ $summaryTotal->format() }} (sem cancelados)</p>
+            <p class="mt-1 text-sm text-muted">{{ \App\Support\Plural::of($summaryCount, 'pedido', 'pedidos') }} · {{ $summaryTotal->format() }} (sem cancelados)</p>
         </div>
         <a href="{{ route('orders.board') }}" class="btn-secondary" wire:navigate>Painel</a>
     </div>
@@ -35,8 +35,8 @@
                             {{ $order->customer_name ?? '—' }}
                             @if ($order->customer_phone)<p class="text-xs text-muted">{{ \App\Modules\Customers\Models\Customer::formatPhone($order->customer_phone) }}</p>@endif
                         </td>
-                        <td>{{ $order->status->label() }}</td>
-                        <td class="text-muted">{{ $payment?->method->name }} · {{ $payment?->status->label() }}</td>
+                        <td>{{ $order->isForLater() ? 'Agendado para '.\App\Modules\Orders\OrderSchedule::label($order->scheduled_for) : $order->status->label() }}</td>
+                        <td class="text-muted">@if ($order->isPartlyPaid())<span class="font-medium text-warning-ink">Falta receber {{ $order->amountDue()->format() }}</span>@else{{ $payment?->method->name }} · {{ $payment?->status->label() }}@endif</td>
                         <td class="text-right font-medium whitespace-nowrap">{{ $order->total_cents->format() }}</td>
                     </tr>
                 @empty

@@ -7,12 +7,15 @@
         : [OrderStatus::Received, OrderStatus::Preparing, OrderStatus::Ready, OrderStatus::Completed];
     // Hora em que cada etapa aconteceu (a primeira vez).
     $reachedAt = $order->history->groupBy(fn ($h) => $h->to_status->value)->map(fn ($list) => $list->first()->created_at->timezone($timezone));
-    $payment = $order->payments->first();
+    // Voltou para a cozinha (item incluído depois de pronto): a etapa "pronto" ainda não vale.
+    $reached = array_search($order->status, $steps, true);
+    $reachedAt = $reached === false ? $reachedAt : $reachedAt->only(array_map(fn ($step) => $step->value, array_slice($steps, 0, $reached + 1)));
     $cancelled = $order->status === OrderStatus::Cancelled;
     $final = $order->status->isFinal();
+    $later = $order->isForLater();
     $stepIcons = ['received' => 'check', 'preparing' => 'flame', 'ready' => 'bag', 'dispatched' => 'truck', 'completed' => 'home'];
     $stepHints = [
-        'received' => 'O restaurante recebeu seu pedido',
+        'received' => $later ? ($order->schedule_confirmed_at ? 'Horário confirmado. O preparo começa mais perto da hora.' : 'Esperando o restaurante confirmar o horário') : ($order->status === OrderStatus::Received ? 'Esperando o restaurante aceitar' : 'O restaurante recebeu seu pedido'),
         'preparing' => 'Aceito e na cozinha',
         'ready' => $order->fulfillment === Fulfillment::Pickup ? 'Pode vir buscar' : 'Embalado, esperando o entregador',
         'dispatched' => $courierName ? "A caminho com {$courierName}" : 'A caminho',
@@ -42,10 +45,10 @@
     </header>
 
     <main class="space-y-4 px-4 pt-4 pb-28"
-          x-data="orderTracking({ url: @js($orderUrl), statusUrl: @js($orderUrl.'/status'), token: @js($order->public_token), orderId: {{ $order->id }}, status: @js($order->status->value), paid: @js($order->isPaid()), final: @js($final) })"
+          x-data="orderTracking({ url: @js($orderUrl), statusUrl: @js($orderUrl.'/status'), token: @js($order->public_token), orderId: {{ $order->id }}, status: @js($order->trackingStatus()), paid: @js($order->isPaid()), edit: {{ (int) $order->lastEdit?->id }}, final: @js($final) })"
           x-init="$store.orders.remember({
               url: @js($orderUrl), number: {{ $order->number }}, status: @js($order->status->value), final: @js($final),
-              label: @js($order->status->customerLabel($order->fulfillment)), total: @js($order->total_cents->format()),
+              label: @js($order->customerLabel()), total: @js($order->total_cents->format()),
               placed_at: @js($placedAt->format('d/m \à\s H:i')),
           })">
         @if (session('order_repeated'))
@@ -57,6 +60,17 @@
             <div class="alert-success">
                 <x-icon name="check" class="mt-0.5 size-4" />
                 <span>Pedido enviado! Ele fica salvo na aba <strong>Pedidos</strong> deste aparelho.</span>
+            </div>
+        @endif
+
+        @if ($order->lastEdit && ! $final)
+            <div class="alert-warning">
+                <x-icon name="edit" class="mt-0.5 size-4" />
+                <span>
+                    <strong>O restaurante alterou este pedido às {{ $order->lastEdit->created_at->timezone($timezone)->format('H:i') }}.</strong>
+                    @foreach ($order->lastEdit->lines() as $line)<span class="block">{{ $line['added'] ? 'Entrou' : 'Saiu' }}: {{ $line['text'] }}</span>@endforeach
+                    <span class="block">Novo total: <span class="whitespace-nowrap">{{ $order->total_cents->format() }}</span>.</span>
+                </span>
             </div>
         @endif
 
@@ -84,6 +98,25 @@
             </section>
         @endunless
 
+        {{-- Ninguém aceitou depois de alguns minutos: em cima, com quem falar. --}}
+        @if ($order->status === OrderStatus::Received && ! $later && $order->source === \App\Modules\Orders\Enums\OrderSource::Online)
+            <section class="card p-4 text-sm" x-data="waitingOrder({ url: @js($orderUrl), lateIn: {{ $lateIn }} })" x-show="late" @if ($lateIn > 0) x-cloak @endif>
+                <p class="flex items-start gap-3" role="status">
+                    <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-tint text-ink"><x-icon name="clock" class="size-5" /></span>
+                    <span class="min-w-0 flex-1">
+                        <span class="block text-base font-extrabold">Está demorando mais que o normal</span>
+                        <span class="text-muted">O pedido chegou, mas o restaurante ainda não aceitou.{{ $digits ? ' Vale falar com ele.' : '' }}</span>
+                    </span>
+                </p>
+                @if ($digits)
+                    <div class="mt-3 flex gap-2">
+                        @if ($whatsapp)<a href="{{ $whatsapp }}" target="_blank" rel="noopener" class="btn-primary flex-1">Chamar no WhatsApp</a>@endif
+                        <a href="tel:{{ $digits }}" @class(['btn-secondary' => $whatsapp, 'btn-primary flex-1' => ! $whatsapp])>Ligar</a>
+                    </div>
+                @endif
+            </section>
+        @endif
+
         {{-- Situação --}}
         <section class="card overflow-hidden">
             <div @class([
@@ -97,18 +130,20 @@
                     <x-icon :name="$cancelled ? 'x' : ($stepIcons[$order->status->value] ?? 'check')" class="size-7" stroke="2.2" />
                 </span>
                 <p class="mt-3 text-sm font-bold">Pedido #{{ $order->number }}</p>
-                <p class="mt-1 text-2xl font-black tracking-[-0.018em]">{{ $order->status->customerLabel($order->fulfillment) }}</p>
+                <p class="mt-1 text-2xl font-black tracking-[-0.018em]">{{ $later ? ($order->schedule_confirmed_at ? 'Horário confirmado' : 'Pedido agendado') : $order->customerLabel() }}</p>
                 @if ($order->status === OrderStatus::Dispatched && $courierName)
                     <p class="mt-1 text-sm">Com {{ $courierName }}</p>
                 @endif
-                @if ($cancelled && $order->cancel_reason)
+                @if ($order->cancelledByCustomer())
+                    <p class="mt-1 text-sm">Você cancelou antes de o restaurante aceitar.</p>
+                @elseif ($cancelled && $order->cancel_reason)
                     <p class="mt-1 text-sm">Motivo: {{ $order->cancel_reason }}</p>
                 @endif
                 {{-- Retirada já pronta: não precisa mais de previsão. --}}
                 @if ($eta && ! ($order->fulfillment === Fulfillment::Pickup && $order->status === OrderStatus::Ready))
                     <p class="mx-auto mt-4 w-fit rounded-xl bg-white px-5 py-2.5 text-ink">
-                        <span class="block text-xs font-bold text-muted">{{ $order->fulfillment === Fulfillment::Delivery ? 'Previsão de entrega' : 'Previsão para retirar' }}</span>
-                        <span class="block text-2xl font-black tabular-nums">{{ $eta->timezone($timezone)->format('H:i') }}</span>
+                        <span class="block text-xs font-bold text-muted">{{ $order->scheduled_for ? ($order->fulfillment === Fulfillment::Delivery ? 'Entrega marcada para' : 'Retirada marcada para') : ($order->fulfillment === Fulfillment::Delivery ? 'Previsão de entrega' : 'Previsão para retirar') }}</span>
+                        <span class="block font-black tabular-nums {{ $order->scheduled_for ? 'text-lg' : 'text-2xl' }}">{{ $order->scheduled_for ? \App\Modules\Orders\OrderSchedule::label($eta) : $eta->timezone($timezone)->format('H:i') }}</span>
                     </p>
                 @endif
                 @unless ($final)
@@ -139,7 +174,7 @@
                             </span>
                             <span class="min-w-0 flex-1 pt-1">
                                 <span class="flex items-baseline justify-between gap-2">
-                                    <span @class(['text-sm', 'font-extrabold text-ink' => $current, 'font-semibold text-ink' => $done && ! $current, 'text-muted' => ! $done])>{{ $step->label() }}</span>
+                                    <span @class(['text-sm', 'font-extrabold text-ink' => $current, 'font-semibold text-ink' => $done && ! $current, 'text-muted' => ! $done])>{{ $step === OrderStatus::Received ? 'Enviado' : $step->label() }}</span>
                                     @if ($at)<span class="text-xs tabular-nums text-muted">{{ $at->format('H:i') }}</span>@endif
                                 </span>
                                 @if ($current || $done)
@@ -151,6 +186,29 @@
                 </ol>
             @endunless
         </section>
+
+        {{-- Ninguém aceitou ainda: o cliente pode desistir. --}}
+        @if ($order->status === OrderStatus::Received && $order->source === \App\Modules\Orders\Enums\OrderSource::Online)
+            <section class="card p-4 text-sm" x-data="waitingOrder({ url: @js($orderUrl), lateIn: {{ $lateIn }} })">
+                @if ($order->customerCancelProblem())
+                    <p class="text-muted">{{ $order->customerCancelProblem() }}</p>
+                @else
+                    <div x-show="! asking" class="flex items-center justify-between gap-3">
+                        <p class="text-muted">Mudou de ideia? {{ $later ? 'Dá para cancelar até começar o preparo.' : 'Dá para cancelar até o restaurante aceitar.' }}</p>
+                        <button type="button" @click="asking = true" class="btn-ghost btn-sm shrink-0 text-accent-deep">Cancelar pedido</button>
+                    </div>
+                    <div x-show="asking" x-cloak>
+                        <p class="text-base font-extrabold">Cancelar o pedido #{{ $order->number }}?</p>
+                        @if ($order->pendingPix())<p class="mt-1 text-muted">Já pagou o Pix? Então não cancele por aqui: fale com o restaurante para receber de volta.</p>@endif
+                        <div class="mt-3 flex gap-2">
+                            <button type="button" @click="asking = false" :disabled="busy" class="btn-secondary flex-1">Manter pedido</button>
+                            <button type="button" @click="cancel()" :disabled="busy" class="btn-danger flex-1" x-text="busy ? 'Cancelando...' : 'Sim, cancelar'">Sim, cancelar</button>
+                        </div>
+                    </div>
+                @endif
+                <p x-show="error" x-cloak x-text="error" class="field-error mt-3" role="alert"></p>
+            </section>
+        @endif
 
         {{-- Avisos no celular do cliente: já ligados, iPhone fora da Tela de Início, sem suporte ou bloqueados --}}
         @unless ($final)
@@ -360,7 +418,7 @@
                         <p class="text-muted">{{ $order->address() }}</p>
                         @if ($order->address_reference)<p class="text-xs text-muted">Ref.: {{ $order->address_reference }}</p>@endif
                     @else
-                        <p class="text-muted">{{ $establishment->address() ?: 'No estabelecimento' }}</p>
+                        <p class="text-muted">{{ $establishment->address() ?: 'No restaurante' }}</p>
                     @endif
                 </div>
             </div>
@@ -368,10 +426,12 @@
                 <x-icon name="wallet" class="mt-0.5 size-5 text-ink" />
                 <div>
                     <p class="font-semibold">Pagamento</p>
-                    <p class="text-muted">{{ $payment?->method->name }} · {{ $payment?->status->label() }}</p>
-                    @if ($payment?->change())
+                    @foreach ($order->payments as $payment)
+                    <p class="text-muted">{{ $payment->method->name }}{{ $order->payments->count() > 1 ? ' · '.$payment->amount_cents->format() : '' }} · {{ $payment->status->label() }}</p>
+                    @if ($payment->change())
                         <p class="text-xs text-muted">Troco para {{ $payment->change_for_cents->format() }} ({{ $payment->change()->format() }} de troco)</p>
                     @endif
+                    @endforeach
                 </div>
             </div>
             @if ($establishment->phone)
@@ -406,6 +466,7 @@
                 localStorage.removeItem('cart:{{ tenant()->getKey() }}');
                 localStorage.removeItem('envio:cart:{{ tenant()->getKey() }}');
                 localStorage.removeItem('cupom:{{ tenant()->getKey() }}');
+                localStorage.removeItem('rascunho:cart:{{ tenant()->getKey() }}');
             } catch (e) {}
         </script>
     @endif

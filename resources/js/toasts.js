@@ -29,7 +29,7 @@ function container() {
     // esquerda do conteúdo, sem cobrir os botões do topo nem o alarme (embaixo à direita).
     stack.className = 'pointer-events-none fixed inset-x-3 top-3 z-[95] flex flex-col items-center gap-2 sm:inset-x-auto sm:top-auto sm:bottom-5 sm:left-5 sm:items-start print:hidden';
     // Painel com a barra lateral fixa (computador): começa depois dela.
-    if (document.querySelector('[data-sidebar]')) stack.classList.add('lg:left-[17.25rem]');
+    if (document.querySelector('[data-sidebar]')) stack.classList.add('lg:left-[calc(var(--menu)+1.25rem)]');
     stack.setAttribute('aria-live', 'polite');
     stack.setAttribute('role', 'status');
     document.body.appendChild(stack);

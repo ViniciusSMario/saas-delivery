@@ -12,7 +12,7 @@
         default => ['cash.current', 'Voltar para o caixa'],
     };
     $launching = $isOpen && $waits && $adding && $command->status === CommandStatus::Open;
-    $remaining = $totals['total']->subtract($paid);
+    $remaining = $due->subtract($paid);
     $perPerson = \App\Support\Money::cents((int) ceil($totals['total']->cents / max(1, $command->people)));
     $cartCount = array_sum(array_column($cart, 'quantity'));
     // No modo app (garçom) não há topo do layout: o cabeçalho da comanda fica grudado em cima.
@@ -158,7 +158,12 @@
                         </span>
                         @if ($isOpen && ! $cancelled)
                             @can('orders.cancel')
-                                <button type="button" wire:click="$set('cancellingOrderId', {{ $order->id }})" class="px-1 py-1 font-medium text-accent-deep print:hidden">Cancelar</button>
+                                <span class="flex shrink-0 gap-3 print:hidden">
+                                    @if (! $order->status->isFinal() && auth()->user()->can('orders.manage'))
+                                        <a href="{{ route('orders.edit', $order) }}" wire:navigate class="px-1 py-1 font-medium text-ink underline underline-offset-2">Alterar</a>
+                                    @endif
+                                    <button type="button" wire:click="$set('cancellingOrderId', {{ $order->id }})" class="px-1 py-1 font-medium text-accent-deep">Cancelar</button>
+                                </span>
                             @endcan
                         @endif
                     </div>
@@ -218,10 +223,27 @@
                 @endif
                 @error('discount') <p class="field-error">{{ $message }}</p> @enderror
                 <div class="flex items-baseline justify-between border-t border-line pt-2"><span class="font-semibold">Total</span><span class="text-2xl font-extrabold tracking-[-0.018em] tabular-nums">{{ $totals['total']->format() }}</span></div>
-                @if ($command->people > 1)
+                @if ($isOpen && ! $received->isZero())
+                    @foreach ($receipts as $receipt)
+                        <div class="flex items-center justify-between gap-2" wire:key="receipt-{{ $receipt->id }}">
+                            <span class="min-w-0 text-muted"><span class="text-success-ink">Recebido</span> {{ $receipt->created_at->timezone($tz)->format('H:i') }} · {{ $receipt->reason ? $receipt->reason.' · ' : '' }}{{ $receipt->method->name }}
+                                @can('cash.operate')<button type="button" wire:click="refundReceipt({{ $receipt->id }})" wire:confirm="Estornar {{ $receipt->amount_cents->format() }} ({{ $receipt->method->name }})? O valor sai do caixa e volta a faltar na conta." class="btn-link ml-1 text-xs print:hidden">Estornar</button>@endcan
+                            </span>
+                            <span class="shrink-0 text-success-ink tabular-nums">- {{ $receipt->amount_cents->format() }}</span>
+                        </div>
+                    @endforeach
+                    <div class="flex items-baseline justify-between border-t border-line pt-2"><span class="font-semibold">Falta receber</span><span class="text-xl font-extrabold tabular-nums">{{ $due->format() }}</span></div>
+                @endif
+                @if ($command->people > 1 && ! $split && $received->isZero())
                     <p class="text-right text-sm text-muted">{{ $command->people }} pessoas · <strong class="text-ink">{{ $perPerson->format() }}</strong> cada</p>
                 @endif
             </div>
+            @if ($isOpen && ! $totals['subtotal']->isZero())
+                @include('livewire.tenant.tables.partials.bill-split')
+            @endif
+            @if ($orders->isNotEmpty())
+                <button type="button" wire:click="printBill" class="btn-secondary w-full"><x-icon name="printer" class="size-4" /> Imprimir conta</button>
+            @endif
 
             @if ($isOpen)
                 @can('cash.operate')
@@ -230,7 +252,13 @@
                         @unless ($hasCash)
                             <div class="alert-error">Abra o seu caixa para receber. <a href="{{ route('cash.current') }}" class="font-medium underline" wire:navigate>Abrir caixa</a></div>
                         @endunless
+                        @if ($received->greaterThan($totals['total']))
+                            <div class="alert-warning"><x-icon name="alert" class="mt-0.5 size-4" /> <span>Foram recebidos {{ $received->subtract($totals['total'])->format() }} a mais que o total. Estorne um recebimento para acertar.</span></div>
+                        @elseif ($due->isZero() && ! $received->isZero())
+                            <p class="text-sm text-muted">Tudo recebido. Feche a conta para liberar a mesa.</p>
+                        @else
                         @foreach ($payments as $i => $payment)
+                            @if ($split && isset($payment['person']))<p class="text-xs font-semibold text-muted" wire:key="pay-label-{{ $i }}">{{ $split->label($payment['person']) }}</p>@endif
                             <div class="flex gap-2" wire:key="pay-{{ $i }}">
                                 <select wire:model.live="payments.{{ $i }}.method" class="input" aria-label="Forma de pagamento">
                                     @foreach ($paymentMethods as $method)
@@ -242,6 +270,10 @@
                                     <button type="button" wire:click="removePayment({{ $i }})" class="btn-secondary px-3 text-accent-deep" aria-label="Remover">×</button>
                                 @endif
                             </div>
+                            @if ($hasCash && \App\Support\Money::isValid($payment['amount']) && \App\Support\Money::parse($payment['amount'])->cents > 0 && ! \App\Support\Money::parse($payment['amount'])->greaterThan($due) && (count($payments) > 1 || $remaining->cents > 0))
+                                @php($line = \App\Support\Money::parse($payment['amount'])->format().' em '.$paymentMethods->firstWhere('code', $payment['method'])?->name)
+                                <button type="button" wire:key="pay-now-{{ $i }}" wire:click="receiveLine({{ $i }})" wire:confirm="Receber {{ $line }} agora? A mesa continua aberta para os outros." wire:loading.attr="disabled" class="btn-link text-xs">Receber só esta parte agora</button>
+                            @endif
                         @endforeach
                         <div class="flex flex-wrap justify-between gap-2 text-xs">
                             <span class="space-x-3">
@@ -254,6 +286,7 @@
                                 <span class="text-success-ink">Troco {{ \App\Support\Money::cents(-$remaining->cents)->format() }}</span>
                             @endif
                         </div>
+                        @endif
                         @error('payments') <p class="field-error">{{ $message }}</p> @enderror
                         @error('cash') <p class="field-error">{{ $message }}</p> @enderror
                         @if ($asksCpf)
@@ -281,7 +314,6 @@
                         <p class="print:hidden">CPF para a nota: {{ \App\Support\TaxId::format($command->customer_cpf) }}</p>
                     @endif
                     @if ($command->cancel_reason)<p class="text-muted">{{ $command->cancel_reason }}</p>@endif
-                    <button type="button" onclick="window.print()" class="btn-secondary mt-2 w-full print:hidden"><x-icon name="printer" class="size-4" /> Imprimir conta</button>
                     @if (\App\Modules\Fiscal\FiscalFeature::enabled() && $command->status === CommandStatus::Closed && auth()->user()->can('fiscal.manage'))
                         <a href="{{ route('fiscal.preview', ['conta', $command->id]) }}" class="btn-secondary w-full print:hidden" wire:navigate><x-icon name="file" class="size-4" /> Prévia da nota</a>
                     @endif
@@ -305,7 +337,7 @@
                             <select wire:model="transferTo" class="input" aria-label="Mesa de destino">
                                 <option value="">Mesa livre</option>
                                 @foreach ($freeTables as $table)
-                                    <option value="{{ $table->id }}">Mesa {{ $table->name }}</option>
+                                    <option value="{{ $table->id }}">{{ $table->label() }}</option>
                                 @endforeach
                             </select>
                             <button type="submit" class="btn-secondary">Trocar</button>

@@ -5,6 +5,7 @@
     $tenant = tenant();
     $isOwner = $user->can('billing.manage');
     $locked = fn (array $item) => \App\Support\PanelMenu::locked($user, $item);
+    $collapsed = request()->cookie('menu_recolhido') === '1';
     $isActive = fn (array $item) => request()->routeIs(...($item['match'] ?? [$item['route'], str_replace('.index', '.*', $item['route'])]));
 @endphp
 <!DOCTYPE html>
@@ -25,15 +26,20 @@
 <body class="min-h-screen" x-data="{ menu: false }" @keydown.escape.window="menu = false">
     <div class="lg:flex">
         {{-- Barra lateral --}}
-        <aside data-sidebar class="print:hidden fixed inset-y-0 left-0 z-40 flex w-72 -translate-x-full flex-col border-r border-line bg-white text-muted transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:translate-x-0"
+        <aside data-sidebar id="menu-painel" @if ($collapsed) data-collapsed @endif class="group/menu print:hidden fixed inset-y-0 left-0 z-40 flex w-72 -translate-x-full flex-col border-r border-line bg-white text-muted transition-[translate,width] duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-(--menu) lg:shrink-0 lg:translate-x-0"
                :class="menu && 'translate-x-0'">
-            <div class="flex items-center gap-3 px-5 py-5">
+            {{-- Recolher (computador): fica só a coluna de ícones, com o nome ao passar o mouse. --}}
+            <button type="button" data-menu-toggle data-tip="{{ $collapsed ? 'Abrir menu' : 'Recolher menu' }}" aria-label="{{ $collapsed ? 'Abrir menu' : 'Recolher menu' }}" aria-expanded="{{ $collapsed ? 'false' : 'true' }}" aria-controls="menu-painel"
+                    class="absolute top-[1.625rem] -right-3.5 z-10 hidden size-7 items-center justify-center rounded-full border border-line bg-white text-ink transition duration-150 hover:bg-primary hover:text-on-primary lg:flex">
+                <x-icon name="chevron-left" class="size-4 group-data-collapsed/menu:rotate-180" />
+            </button>
+            <div class="flex items-center gap-3 px-5 py-5 lg:group-data-collapsed/menu:justify-center lg:group-data-collapsed/menu:px-0">
                 @if ($establishment->logo_path)
                     <img src="{{ route('establishment.logo') }}" alt="" class="size-10 rounded-xl bg-white object-contain p-0.5">
                 @else
                     <span class="flex size-10 items-center justify-center rounded-full bg-primary font-bold text-on-primary">{{ mb_strtoupper(mb_substr(tenant()->name, 0, 1)) }}</span>
                 @endif
-                <div class="min-w-0">
+                <div class="min-w-0 lg:group-data-collapsed/menu:hidden">
                     <p class="truncate text-base leading-tight font-extrabold text-ink">{{ $establishment->trade_name ?: tenant()->name }}</p>
                     <p class="text-xs text-muted">Painel do estabelecimento</p>
                 </div>
@@ -43,43 +49,43 @@
             </div>
 
             <div class="px-3 pb-1">
-                <button type="button" @click="menu = false; $dispatch('open-palette')" class="flex h-11 w-full items-center gap-3 rounded-full bg-surface px-4 text-sm text-muted transition duration-150 hover:bg-surface-2 hover:text-ink">
+                <button type="button" @click="menu = false; $dispatch('open-palette')" data-tip="Buscar (Ctrl K)" class="relative flex h-11 w-full items-center gap-3 rounded-full bg-surface px-4 lg:group-data-collapsed/menu:justify-center lg:group-data-collapsed/menu:px-0 text-sm text-muted transition duration-150 hover:bg-surface-2 hover:text-ink">
                     <x-icon name="search" class="size-[18px]" />
-                    <span class="flex-1 text-left">Buscar</span>
-                    <span class="kbd">Ctrl K</span>
+                    <span class="flex-1 text-left lg:group-data-collapsed/menu:sr-only">Buscar</span>
+                    <span class="kbd lg:group-data-collapsed/menu:hidden!">Ctrl K</span>
                 </button>
             </div>
 
-            <nav class="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4 scrollbar-none">
+            <nav data-keep-scroll="painel" class="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4 scrollbar-none">
                 @foreach ($nav as $item)
                     @if (isset($item['section']))
                         @if (! $item['can'] || $user->canAny((array) $item['can']) || $locked($item))
-                            <p class="px-3 pt-5 pb-1.5 text-2xs font-extrabold tracking-[0.02em] text-muted uppercase">{{ $item['section'] }}</p>
+                            <p class="px-3 pt-5 pb-1.5 text-2xs font-extrabold tracking-[0.02em] text-muted uppercase lg:group-data-collapsed/menu:mx-3 lg:group-data-collapsed/menu:my-2.5 lg:group-data-collapsed/menu:h-px lg:group-data-collapsed/menu:overflow-hidden lg:group-data-collapsed/menu:bg-line lg:group-data-collapsed/menu:p-0">{{ $item['section'] }}</p>
                         @endif
                     @elseif ($locked($item))
-                        <a href="{{ route('subscription') }}" wire:navigate title="Disponível em outro plano" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold text-muted hover:bg-surface lg:py-2">
+                        <a href="{{ route('subscription') }}" wire:navigate title="Disponível em outro plano" data-tip="{{ $item['label'] }} (outro plano)" class="relative flex items-center gap-3 rounded-xl px-3 lg:group-data-collapsed/menu:justify-center lg:group-data-collapsed/menu:px-0 py-2.5 text-sm font-bold text-muted hover:bg-surface lg:py-2">
                             <x-icon :name="$item['icon']" class="size-[18px]" />
-                            {{ $item['label'] }}
-                            <x-icon name="lock" class="ml-auto size-3.5" />
+                            <span class="lg:group-data-collapsed/menu:sr-only">{{ $item['label'] }}</span>
+                            <x-icon name="lock" class="ml-auto size-3.5 lg:group-data-collapsed/menu:hidden" />
                         </a>
                     @elseif (! $item['can'] || $user->canAny((array) $item['can']))
-                        <a href="{{ route($item['route']) }}" wire:navigate
+                        <a href="{{ route($item['route']) }}" wire:navigate @if ($isActive($item)) aria-current="page" @endif data-tip="{{ $item['label'] }}"
                            @class([
-                               'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition duration-150 lg:py-2',
+                               'relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition duration-150 lg:py-2 lg:group-data-collapsed/menu:justify-center lg:group-data-collapsed/menu:px-0 lg:group-data-collapsed/menu:py-2.5',
                                'bg-primary font-extrabold text-on-primary' => $isActive($item),
                                'font-bold text-ink hover:bg-surface' => ! $isActive($item),
                            ])>
                             <x-icon :name="$item['icon']" class="size-[18px]" />
-                            {{ $item['label'] }}
+                            <span class="lg:group-data-collapsed/menu:sr-only">{{ $item['label'] }}</span>
                         </a>
                     @endif
                 @endforeach
             </nav>
 
             <div class="border-t border-line p-3">
-                <a href="{{ route('profile') }}" wire:navigate class="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface">
+                <a href="{{ route('profile') }}" wire:navigate data-tip="Minha conta" class="relative flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface lg:group-data-collapsed/menu:justify-center lg:group-data-collapsed/menu:px-0">
                     <span class="flex size-9 items-center justify-center rounded-full bg-surface-2 text-xs font-extrabold text-ink">{{ $user->initials() }}</span>
-                    <span class="min-w-0">
+                    <span class="min-w-0 lg:group-data-collapsed/menu:sr-only">
                         <span class="block truncate text-sm font-bold text-ink">{{ $user->name }}</span>
                         <span class="block truncate text-xs text-muted">{{ $user->roles->pluck('name')->implode(', ') }}</span>
                     </span>
@@ -87,11 +93,11 @@
                 <div class="mt-1 flex items-center gap-2">
                     <form method="POST" action="{{ route('logout') }}" class="flex-1">
                         @csrf
-                        <button type="submit" class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold text-ink hover:bg-surface lg:py-2">
-                            <x-icon name="logout" class="size-[18px]" /> Sair
+                        <button type="submit" data-tip="Sair" class="relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold text-ink hover:bg-surface lg:py-2 lg:group-data-collapsed/menu:justify-center lg:group-data-collapsed/menu:px-0">
+                            <x-icon name="logout" class="size-[18px]" /> <span class="lg:group-data-collapsed/menu:sr-only">Sair</span>
                         </button>
                     </form>
-                    <x-marca class="mr-2 h-7 w-auto shrink-0" />
+                    <x-marca class="mr-2 h-7 w-auto shrink-0 lg:group-data-collapsed/menu:hidden" />
                 </div>
             </div>
         </aside>
@@ -212,5 +218,6 @@
     @canany(['orders.manage', 'cash.operate'])
         <livewire:tenant.order-alarm />
     @endcanany
+    <x-ui.offline>Sem internet. Espere a conexão voltar para salvar ou lançar.</x-ui.offline>
 </body>
 </html>

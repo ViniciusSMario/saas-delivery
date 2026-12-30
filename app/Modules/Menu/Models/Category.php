@@ -3,6 +3,7 @@
 namespace App\Modules\Menu\Models;
 
 use App\Modules\Fiscal\Models\FiscalProfile;
+use App\Modules\Menu\Concerns\HasMenuHours;
 use App\Modules\Menu\FlavorPriceRule;
 use App\Modules\Printing\Models\PrintStation;
 use App\Tenancy\TenantModel;
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Category extends TenantModel
 {
+    use HasMenuHours;
+
     protected $fillable = ['name', 'description', 'position', 'is_active', 'print_station_id', 'max_flavors', 'flavor_price_rule'];
 
     /** Setor de produção que prepara os itens desta categoria (impressora). */

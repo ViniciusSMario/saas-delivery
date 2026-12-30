@@ -10,7 +10,7 @@
     @if (! $regime)
         <div class="alert-warning"><x-icon name="alert" class="mt-0.5 size-5" /> <span>Escolha antes o regime tributário da empresa: ele define os códigos de ICMS. <a href="{{ route('fiscal.index') }}#dados-fiscais" class="btn-link" wire:navigate>Escolher o regime</a></span></div>
     @else
-        <form wire:submit="save" class="card card-body">
+        <form wire:submit="save" data-guard class="card card-body">
             <h2 class="section-title">{{ $editingId ? 'Editar grupo' : 'Novo grupo' }}</h2>
 
             @unless ($editingId)

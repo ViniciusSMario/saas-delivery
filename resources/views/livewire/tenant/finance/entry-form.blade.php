@@ -1,4 +1,4 @@
-<form wire:submit="save" class="space-y-6">
+<form wire:submit="save" data-guard class="space-y-6">
     <div>
         <a href="{{ route('finance.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Financeiro</a>
         <h1 class="page-title mt-1">{{ $entryId ? 'Editar lançamento' : ($kind === 'payable' ? 'Nova conta a pagar' : 'Nova conta a receber') }}</h1>

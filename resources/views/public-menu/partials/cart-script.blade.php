@@ -30,7 +30,7 @@
                 } catch (e) {}
                 location.href = checkoutUrl;
             } catch (e) {
-                cart.notify('Não foi possível repetir o pedido agora.');
+                cart.notify(navigator.onLine === false ? 'Você está sem internet. Tente de novo quando ela voltar.' : 'Não deu para repetir o pedido agora. Tente de novo.');
             }
         };
 
@@ -79,7 +79,7 @@
                     this.items.push({ ...item, sig });
                 }
                 this.save();
-                this.notify(item.name + ' na sacola');
+                this.notify(item.name + (window.cartScope ? ' no pedido' : ' na sacola'));
                 navigator.vibrate?.(15);
                 // A barra do carrinho "pula" para mostrar onde o item foi parar.
                 this.pulse = true;
@@ -103,7 +103,7 @@
             notify(message) {
                 this.toast = message;
                 clearTimeout(this.timer);
-                this.timer = setTimeout(() => { this.toast = ''; }, 1800);
+                this.timer = setTimeout(() => { this.toast = ''; }, Math.max(1800, message.length * 70));
             },
             setQuantity(index, quantity) {
                 if (quantity <= 0) {
@@ -118,6 +118,30 @@
                 this.sending = null;
                 try { localStorage.removeItem('envio:' + this.key); } catch (e) {}
                 this.save();
+            },
+            // Rascunho do formulário: incluir mais um item, atualizar a página ou fechar o app não apaga o que
+            // foi digitado. Vale por 6 horas e some com o pedido. O CPF fica fora: só fica no aparelho se a
+            // pessoa marcar.
+            get draftKey() {
+                return 'rascunho:' + this.key;
+            },
+            saveDraft(form) {
+                const values = Object.fromEntries([...new FormData(form)].filter(([name, value]) =>
+                    typeof value === 'string' && ! ['_token', 'cart', 'request_key', 'seen_subtotal', 'seen_fee', 'scheduled_for', 'coupon', 'cpf'].includes(name)));
+                write(this.draftKey, { at: Date.now(), values });
+            },
+            // Preenche os campos de texto e lista; devolve tudo, para a página cuidar das opções.
+            fillDraft(form) {
+                const saved = read(this.draftKey, null);
+                if (! saved || Date.now() - saved.at > 6 * 60 * 60 * 1000) return {};
+                Object.entries(saved.values).forEach(([name, value]) => {
+                    const el = form.elements[name];
+                    if (el && 'value' in el && ! (el instanceof RadioNodeList) && el.type !== 'radio') el.value = value;
+                });
+                return saved.values;
+            },
+            forgetDraft() {
+                try { localStorage.removeItem(this.draftKey); } catch (e) {}
             },
             // Envio do pedido. A tela de envio (partials/send-splash) cobre tudo até a resposta e mostra se deu
             // certo ou qual foi o problema. Devolve a resposta da recusa, para a página se atualizar.
@@ -144,6 +168,7 @@
                     navigator.vibrate?.([20, 60, 40]);
                     setTimeout(() => {
                         this.clear();
+                        this.forgetDraft();
                         location.assign(result.url);
                     }, 2000);
                     return null;
@@ -167,8 +192,11 @@
                     const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json' }, body, signal: stop.signal });
                     const data = await response.json().catch(() => ({}));
                     if ((response.ok && data.url) || (response.status === 422 && data.errors)) return data;
-                    if (response.status === 419) return { messages: ['Esta página ficou aberta por muito tempo. Atualize e envie de novo: seus itens continuam na sacola.'], reload: true };
+                    // O código de segurança venceu e não deu para renovar sozinho (resources/js/connection.js).
+                    if (response.status === 419) return { messages: ['Esta página ficou aberta por muito tempo. Atualize e envie de novo.'], reload: true };
                     if (response.status === 429) return { messages: ['Foram muitos envios seguidos. Espere um minuto e tente de novo.'], retry: true };
+                    // QR code trocado, restaurante fora do ar: repetir não adianta.
+                    if ([403, 404].includes(response.status)) return { title: data.title, messages: [data.message || 'Os pedidos por aqui estão indisponíveis agora. Fale com o restaurante.'] };
                     return unsure('O sistema não respondeu como devia. Tente de novo em instantes.');
                 } catch (e) {
                     return unsure('A resposta não chegou. Confira a internet e tente de novo.');
@@ -214,18 +242,24 @@
             },
             // Confere os itens com o cardápio de agora: atualiza o que mudou e guarda o que mostrar. Se não
             // der para conferir (sem internet), fica como está: o servidor confere de novo no envio.
-            async check(url) {
+            // at: hora marcada, em que valem os itens e as promoções; vazio = agora.
+            async check(url, at = this.checkAt) {
                 this.checkUrl = url;
+                this.checkAt = at;
                 if (! this.items.length) return;
+                const turn = this.checkTurn = (this.checkTurn || 0) + 1;
                 const checked = this.items.map((i) => i.sig);
                 try {
                     const response = await fetch(url, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
-                        body: JSON.stringify({ cart: this.payload() }),
+                        body: JSON.stringify({ cart: this.payload(), scheduled_for: at || null }),
                     });
                     if (! response.ok) return;
                     const { lines } = await response.json();
+                    // Trocou de horário enquanto a resposta vinha: vale a última conferência.
+                    if (turn !== this.checkTurn) return;
+                    this.problems = {};
                     lines.forEach((line, index) => {
                         // O item pode ter saído da sacola enquanto a resposta vinha.
                         const item = this.items.find((i) => i.sig === checked[index]);
@@ -234,9 +268,10 @@
                             this.problems[item.sig] = line.problem;
                             return;
                         }
-                        const before = this.unitTotal(item);
+                        const before = this.changes[item.sig] ?? this.unitTotal(item);
                         Object.assign(item, line);
                         if (this.unitTotal(item) !== before) this.changes[item.sig] = before;
+                        else delete this.changes[item.sig];
                     });
                     this.save();
                 } catch (e) {}
@@ -391,6 +426,10 @@
                 return this.product.flavorRule === 'average'
                     ? Math.round(prices.reduce((sum, price) => sum + price, 0) / prices.length)
                     : Math.max(...prices);
+            },
+            // Preço de antes da promoção, riscado. Meio a meio não mostra: cada sabor pode ter o seu.
+            get unitWas() {
+                return this.flavors.length ? null : (this.product.sizes.length && this.size ? this.size.was : this.product.was);
             },
             get itemName() {
                 const flavors = this.chosenFlavors;

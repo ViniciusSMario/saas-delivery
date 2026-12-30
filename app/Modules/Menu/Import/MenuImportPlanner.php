@@ -6,6 +6,7 @@ use App\Modules\Menu\Actions\SaveCategorySizes;
 use App\Modules\Menu\Models\AddonGroup;
 use App\Modules\Menu\Models\Category;
 use App\Modules\Menu\Models\Product;
+use App\Support\Plural;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -65,11 +66,11 @@ class MenuImportPlanner
             $unused = array_diff($photos->names(), $used->all());
 
             if ($unused !== []) {
-                $this->plan->warnings[] = count($unused).' foto(s) do .zip não combinam com nenhum produto: '.implode(', ', array_slice($unused, 0, 8)).(count($unused) > 8 ? '...' : '').'.';
+                $this->plan->warnings[] = (count($unused) === 1 ? '1 foto do .zip não combina' : count($unused).' fotos do .zip não combinam').' com nenhum produto: '.implode(', ', array_slice($unused, 0, 8)).(count($unused) > 8 ? '...' : '').'.';
             }
 
             if ($photos->ignored !== []) {
-                $this->plan->warnings[] = 'Arquivos ignorados no .zip (só JPG, PNG ou WebP de até 4 MB): '.implode(', ', array_slice($photos->ignored, 0, 8)).'.';
+                $this->plan->warnings[] = 'Arquivos ignorados no .zip (só JPG, PNG ou WebP de até 15 MB): '.implode(', ', array_slice($photos->ignored, 0, 8)).'.';
             }
         }
 
@@ -158,7 +159,7 @@ class MenuImportPlanner
             if ($max < 1 || $min > $max) {
                 $this->plan->errors[] = "{$where}: o Máximo precisa ser pelo menos 1 e não pode ser menor que o Mínimo.";
             } elseif ($min > $total) {
-                $this->plan->errors[] = "{$where}: Mínimo {$min}, mas o grupo só tem {$total} opção(ões).";
+                $this->plan->errors[] = "{$where}: Mínimo {$min}, mas o grupo só tem ".Plural::of($total, 'opção', 'opções').'.';
             }
 
             $changed = $existing && ($existing->min_choices !== $min || $existing->max_choices !== $max

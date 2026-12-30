@@ -4,19 +4,18 @@ namespace App\Modules\Menu\Import;
 
 use App\Modules\Access\Audit;
 use App\Modules\Access\Models\User;
+use App\Modules\Imports\ImportRecorder;
+use App\Modules\Imports\Models\DataImport;
 use App\Modules\Menu\Models\Addon;
 use App\Modules\Menu\Models\AddonGroup;
 use App\Modules\Menu\Models\Category;
 use App\Modules\Menu\Models\CategorySize;
-use App\Modules\Imports\ImportRecorder;
-use App\Modules\Imports\Models\DataImport;
 use App\Modules\Menu\Models\Product;
 use App\Modules\Menu\Models\ProductImage;
 use App\Modules\Menu\SizePrices;
 use App\Support\Money;
+use App\Support\Photo;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -71,7 +70,7 @@ class MenuImporter
                 return $import;
             });
         } catch (\Throwable $e) {
-            Storage::disk('tenant')->delete($this->stored);
+            Photo::delete($this->stored);
 
             throw $e;
         }
@@ -200,10 +199,7 @@ class MenuImporter
             }
 
             if ($row['photo'] && $photos && ($file = $photos->read($row['photo']))) {
-                [$bytes, $extension] = $file;
-                $path = "products/{$product->id}/".Str::random(40).'.'.$extension;
-                Storage::disk('tenant')->put($path, $bytes);
-                $this->stored[] = $path;
+                $this->stored[] = $path = Photo::store($file, "products/{$product->id}", small: true);
                 $image = $product->images()->create(['path' => $path, 'position' => (int) $product->images()->max('position') + 1]);
                 $this->track('image', $image->id, 'created');
                 $photosSaved++;
@@ -341,6 +337,6 @@ class MenuImporter
             Audit::record('menu.import_undone', $import, ['arquivo' => $import->file_name], $user);
         });
 
-        Storage::disk('tenant')->delete($files);
+        Photo::delete($files);
     }
 }

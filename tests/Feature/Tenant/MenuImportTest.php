@@ -200,11 +200,11 @@ it('importa as fotos do .zip pelo nome, código ou coluna Foto, sem duplicar ao 
     expect($plan->counts()['photos'])->toBe(3)
         ->and($plan->warnings)->toContain('Produtos, linha 5: a foto mousse.jpg não está no .zip.')
         ->and(collect($plan->warnings)->first(fn ($w) => str_starts_with($w, 'Arquivos ignorados')))->toContain('virus.exe')
-        ->and(collect($plan->warnings)->first(fn ($w) => str_contains($w, 'não combinam')))->toContain('falsa');
+        ->and(collect($plan->warnings)->first(fn ($w) => str_contains($w, 'não combina')))->toContain('falsa');
 
     expect(ProductImage::count())->toBe(3)->and($import->summary['photos'])->toBe(3);
     $image = Product::where('code', '201')->sole()->images()->sole();
-    expect($image->path)->toStartWith('products/')->toEndWith('.png');
+    expect($image->path)->toStartWith('products/')->toEndWith('.webp');
     Storage::disk('tenant')->assertExists($image->path);
 
     [$again] = importMenu($path, zip: $zip);

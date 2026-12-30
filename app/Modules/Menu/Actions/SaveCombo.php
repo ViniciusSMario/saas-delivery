@@ -6,15 +6,15 @@ use App\Modules\Access\Audit;
 use App\Modules\Menu\Models\Combo;
 use App\Modules\Menu\Models\Product;
 use App\Support\Money;
+use App\Support\Photo;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class SaveCombo
 {
     /**
-     * @param  array{name: string, description?: string|null, price: Money, is_active?: bool}  $data
+     * @param  array{name: string, description?: string|null, price: Money, is_active?: bool, menu_hours?: array|null}  $data
      * @param  list<array{product_id: int, quantity: int, size_id?: int|null}>  $items
      */
     public function handle(?Combo $combo, array $data, array $items, ?UploadedFile $image = null): Combo
@@ -48,7 +48,7 @@ class SaveCombo
         $isNew = $combo === null;
         $combo ??= new Combo(['position' => (Combo::max('position') ?? 0) + 1]);
         $oldImage = $combo->image_path;
-        $newPath = $image?->store('combos', 'tenant');
+        $newPath = $image ? Photo::store($image, 'combos', small: true) : null;
 
         try {
             DB::connection('tenant')->transaction(function () use ($combo, $data, $items, $newPath, $isNew) {
@@ -57,6 +57,7 @@ class SaveCombo
                     'description' => $data['description'] ?? null,
                     'price_cents' => $data['price'],
                     'is_active' => $data['is_active'] ?? true,
+                    ...array_intersect_key($data, ['menu_hours' => true]),
                 ]);
 
                 if ($newPath) {
@@ -71,16 +72,17 @@ class SaveCombo
                     'nome' => $combo->name,
                     'preco' => $combo->price_cents->format(),
                     'itens' => $items->count(),
+                    ...($combo->menuHours() ? ['menu_hours' => $combo->menu_hours] : []),
                 ]);
             });
         } catch (\Throwable $e) {
-            $newPath && Storage::disk('tenant')->delete($newPath);
+            Photo::delete($newPath);
 
             throw $e;
         }
 
         if ($newPath && $oldImage) {
-            Storage::disk('tenant')->delete($oldImage);
+            Photo::delete($oldImage);
         }
 
         return $combo;

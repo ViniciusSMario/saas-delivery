@@ -1,4 +1,4 @@
-<form wire:submit="save" class="space-y-6">
+<form wire:submit="save" data-guard class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <a href="{{ route('roles.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Perfis</a>
@@ -39,6 +39,5 @@
                 </fieldset>
             @endforeach
         </div>
-        <p class="hint mt-4">Permissões de cardápio, pedidos, caixa e estoque passam a valer quando esses módulos forem liberados.</p>
     </section>
 </form>

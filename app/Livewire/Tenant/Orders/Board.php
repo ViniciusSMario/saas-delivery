@@ -4,11 +4,15 @@ namespace App\Livewire\Tenant\Orders;
 
 use App\Livewire\Tenant\Concerns\Toasts;
 use App\Modules\Access\Models\User;
+use App\Modules\Establishment\Models\Setting;
 use App\Modules\Messaging\WhatsAppSettings;
 use App\Modules\Orders\Actions\ChangeOrderStatus;
+use App\Modules\Orders\Actions\ScheduledOrders;
 use App\Modules\Orders\Enums\OrderSource;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\OrderEdit;
+use App\Modules\Orders\OrderSchedule;
 use App\Modules\Orders\PixAccount;
 use App\Modules\Printing\OrderTickets;
 use Illuminate\Support\Facades\Auth;
@@ -29,6 +33,8 @@ class Board extends Component
 
     public int $lastSeenId = 0;
 
+    public int $lastEditId = 0;
+
     public ?int $cancellingId = null;
 
     public string $cancelReason = '';
@@ -36,6 +42,7 @@ class Board extends Component
     public function mount(): void
     {
         $this->lastSeenId = (int) Order::max('id');
+        $this->lastEditId = (int) OrderEdit::max('id');
     }
 
     public function advance(int $orderId, ChangeOrderStatus $change): void
@@ -56,6 +63,17 @@ class Board extends Component
             // Outro atendente mexeu no pedido antes: o painel só recarrega.
             $this->toast(collect($e->errors())->flatten()->first(), 'error');
         }
+    }
+
+    /** Garante o horário para o cliente; o pedido volta a tocar na hora de preparar. */
+    public function confirmSchedule(int $orderId, ScheduledOrders $scheduled): void
+    {
+        $this->authorize('orders.manage');
+        $order = Order::findOrFail($orderId);
+
+        $scheduled->confirm($order, $this->user())
+            ? $this->toast("Pedido #{$order->number} confirmado para ".OrderSchedule::label($order->scheduled_for).'.')
+            : $this->toast("O pedido #{$order->number} não espera confirmação.", 'info');
     }
 
     /** A equipe viu o Pix cair no app do banco. */
@@ -112,7 +130,9 @@ class Board extends Component
 
     public function render()
     {
-        $orders = Order::open()->with(['items.addons', 'courier', 'payments.method'])->withExists('pushSubscriptions')->oldest()->get()->groupBy(fn (Order $o) => $o->status->value);
+        // Antes de montar as colunas: o agendado que deu a hora já aparece em Recebido.
+        app(ScheduledOrders::class)->releaseDue();
+        $orders = Order::open()->with(['items.addons', 'courier', 'payments.method', 'lastEdit'])->withExists('pushSubscriptions')->oldest()->get()->groupBy(fn (Order $o) => $o->status->value);
         $newest = (int) Order::max('id');
 
         // Pedido novo de balcão desde a última atualização: bipe curto. O pedido online e o de
@@ -127,8 +147,19 @@ class Board extends Component
             $this->lastSeenId = $newest;
         }
 
+        // Pedido alterado: quem altera sai desta tela, então o painel aberto sempre avisa.
+        $edits = OrderEdit::with('order')->where('id', '>', $this->lastEditId)->orderBy('id')->get();
+
+        if ($edits->isNotEmpty()) {
+            $this->lastEditId = $edits->last()->id;
+            $this->dispatch('new-order', count: $edits->count());
+            $edits->each(fn (OrderEdit $edit) => $this->toast("Pedido #{$edit->order->number} alterado: {$edit->summary()}.", 'warning'));
+        }
+
         return view('livewire.tenant.orders.board', [
+            'timezone' => Setting::read('timezone', 'America/Sao_Paulo'),
             'columns' => OrderStatus::active(),
+            'scheduled' => Order::forLater()->with(['items', 'payments.method'])->orderBy('scheduled_for')->orderBy('id')->get(),
             'orders' => $orders,
             'whatsappSends' => WhatsAppSettings::automatic(),
             'pixAhead' => PixAccount::current() !== null,

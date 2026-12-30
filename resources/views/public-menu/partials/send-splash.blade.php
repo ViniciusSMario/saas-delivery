@@ -1,6 +1,6 @@
 {{--
     Tela de envio do pedido (site e mesa): abre no toque, trava tudo atrás e mostra se deu certo ou qual foi
-    o problema. O estado fica em $store.cart.send. $sending, $done, $doneText, $follow e $back: textos.
+    o problema. O estado fica em $store.cart.send. $sending, $done, $doneText, $follow, $back e $kept: textos.
 --}}
 <div x-data>
     <template x-if="$store.cart.send.state">
@@ -19,6 +19,7 @@
                         <p><strong x-text="'Pedido #' + $store.cart.send.number"></strong> · <span x-text="$store.cart.send.repeated ? 'não criamos outro.' : ($store.cart.send.pix ? 'agora é só pagar o Pix.' : @js($doneText))"></span></p>
                     </template>
                     <template x-for="message in $store.cart.send.messages" :key="message"><p x-text="message"></p></template>
+                    <template x-if="$store.cart.send.state === 'failed'"><p class="text-sm">{{ $kept }}</p></template>
                 </div>
             </div>
             <template x-if="$store.cart.send.state === 'done'">

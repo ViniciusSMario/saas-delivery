@@ -3,6 +3,7 @@
 namespace App\Livewire\Tenant;
 
 use App\Modules\Access\Audit;
+use App\Modules\Establishment\Models\Setting;
 use App\Modules\Exports\Jobs\BuildDataExport;
 use App\Modules\Exports\Models\DataExport;
 use Illuminate\Support\Facades\Auth;
@@ -34,6 +35,7 @@ class DataExports extends Component
 
         return view('livewire.tenant.data-exports', [
             'exports' => $exports,
+            'timezone' => Setting::read('timezone', 'America/Sao_Paulo'),
             'generating' => $exports->contains('status', 'pending'),
         ]);
     }

@@ -215,6 +215,7 @@ it('o pedido recusado volta com o problema e as taxas de agora', function () {
     sendJson($p)->assertUnprocessable()->assertExactJson([
         'errors' => ['delivery_fee' => ['A taxa de entrega mudou: agora é R$ 9,00 (antes, R$ 7,00). Confira o novo total e envie de novo.']],
         'fees' => ['base' => 900, 'zones' => [], 'minimum' => 1000],
+        'slots' => [],
     ]);
 
     Setting::write('delivery_fee_mode', DeliveryFees::MODE_ZONES);

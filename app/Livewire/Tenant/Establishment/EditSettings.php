@@ -3,12 +3,14 @@
 namespace App\Livewire\Tenant\Establishment;
 
 use App\Modules\Access\Audit;
+use App\Modules\Cash\CourierCash;
 use App\Modules\Customers\Models\Customer;
 use App\Modules\Establishment\Models\Establishment;
 use App\Modules\Establishment\Models\Setting;
 use App\Modules\Orders\Enums\PixKeyType;
 use App\Modules\Orders\Models\PaymentMethod;
 use App\Modules\Orders\OrderEta;
+use App\Modules\Orders\OrderSchedule;
 use App\Modules\Orders\PixAccount;
 use App\Modules\Push\StaffAlerts;
 use App\Support\QrCode;
@@ -25,6 +27,11 @@ class EditSettings extends Component
 
     public bool $accepts_online_orders = true;
 
+    /** O cliente marca dia e hora, mesmo com o restaurante fechado. */
+    public bool $accepts_scheduled_orders = false;
+
+    public int $schedule_days = OrderSchedule::DAYS_DEFAULT;
+
     public bool $accepts_delivery = true;
 
     public bool $accepts_pickup = true;
@@ -34,6 +41,9 @@ class EditSettings extends Component
     public int $service_fee_percent = 10;
 
     public bool $stock_auto_sold_out = false;
+
+    /** Mostra no caixa o dinheiro que está com cada entregador. */
+    public bool $track_courier_cash = true;
 
     /** Minutos sem aceite até avisar a gerência no celular (0 = não avisa). */
     public int $order_waiting_alert_minutes = StaffAlerts::WAITING_MINUTES_DEFAULT;
@@ -72,12 +82,15 @@ class EditSettings extends Component
         $this->welcome_message = (string) Setting::read('welcome_message', '');
         $this->timezone = (string) Setting::read('timezone', 'America/Sao_Paulo');
         $this->accepts_online_orders = (bool) Setting::read('accepts_online_orders', true);
+        $this->accepts_scheduled_orders = OrderSchedule::switchedOn();
+        $this->schedule_days = OrderSchedule::maxDays();
         $this->accepts_delivery = (bool) Setting::read('accepts_delivery', true);
         $this->paymentMethods = PaymentMethod::orderBy('position')->pluck('is_active', 'id')->map(fn ($v) => (bool) $v)->all();
         $this->accepts_pickup = (bool) Setting::read('accepts_pickup', true);
         $this->service_fee_enabled = (bool) Setting::read('service_fee_enabled', true);
         $this->service_fee_percent = (int) Setting::read('service_fee_percent', 10);
         $this->stock_auto_sold_out = (bool) Setting::read('stock_auto_sold_out', false);
+        $this->track_courier_cash = CourierCash::enabled();
         $this->order_waiting_alert_minutes = StaffAlerts::waitingMinutes();
         $this->eta_delivery_minutes = (int) Setting::read(OrderEta::DELIVERY_SETTING, OrderEta::DELIVERY_DEFAULT);
         $this->eta_pickup_minutes = (int) Setting::read(OrderEta::PICKUP_SETTING, OrderEta::PICKUP_DEFAULT);
@@ -99,6 +112,8 @@ class EditSettings extends Component
             'welcome_message' => ['required', 'string', 'max:160'],
             'timezone' => ['required', 'in:'.implode(',', array_keys(self::TIMEZONES))],
             'accepts_online_orders' => ['boolean'],
+            'accepts_scheduled_orders' => ['boolean'],
+            'schedule_days' => ['required', 'integer', Rule::in(array_keys(OrderSchedule::DAYS))],
             'accepts_delivery' => ['boolean'],
             'paymentMethods' => ['array', fn ($a, $v, $fail) => in_array(true, (array) $v, true) ? null : $fail('Deixe pelo menos uma forma de pagamento ativa.')],
             'pix_key_type' => ['required', Rule::enum(PixKeyType::class)],
@@ -112,6 +127,7 @@ class EditSettings extends Component
             'service_fee_enabled' => ['boolean'],
             'service_fee_percent' => ['required', 'integer', 'min:0', 'max:30'],
             'stock_auto_sold_out' => ['boolean'],
+            'track_courier_cash' => ['boolean'],
             'order_waiting_alert_minutes' => ['required', 'integer', 'min:0', 'max:60'],
             'eta_delivery_minutes' => ['required', 'integer', 'min:0', 'max:300'],
             'eta_pickup_minutes' => ['required', 'integer', 'min:0', 'max:300'],
@@ -175,6 +191,21 @@ class EditSettings extends Component
                 PixAccount::HOLDER => trim($this->pix_holder),
                 PixAccount::WHATSAPP => Customer::normalizePhone($this->pix_whatsapp),
             ];
+        }
+
+        // Quem nunca mexeu nisso não ganha linha na auditoria.
+        if ($this->accepts_scheduled_orders !== OrderSchedule::switchedOn()) {
+            $values[OrderSchedule::SETTING] = $this->accepts_scheduled_orders;
+        }
+
+        if ($this->schedule_days !== OrderSchedule::maxDays()) {
+            $values[OrderSchedule::DAYS_SETTING] = $this->schedule_days;
+        }
+
+        // Quem nunca mexeu nisso não ganha linha na auditoria; ao religar, começa do zero.
+        if ($this->track_courier_cash !== CourierCash::enabled()) {
+            $values[CourierCash::SETTING] = $this->track_courier_cash;
+            $this->track_courier_cash && CourierCash::startFresh();
         }
 
         $changes = [];

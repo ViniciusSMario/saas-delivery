@@ -31,7 +31,7 @@
                 <article wire:key="srv-{{ $order->id }}-{{ $order->runner_id ?? 0 }}" @class(['card overflow-hidden', 'border-primary ring-1 ring-primary' => $mine])>
                     <div @class(['flex items-center gap-3 border-b border-line px-4 py-3', 'bg-success-tint' => ! $order->runner_id, 'bg-primary-tint' => $mine, 'bg-surface' => $taken])>
                         <span @class(['flex size-12 shrink-0 items-center justify-center rounded-full text-lg font-extrabold text-white', 'bg-success-strong' => ! $order->runner_id, 'bg-primary' => $mine, 'bg-muted' => $taken])>
-                            @if (mb_strlen($command?->diningTable?->name ?? '#') <= 3) {{ $command?->diningTable?->name ?? '#' }} @else <x-icon name="table" class="size-6" /> @endif
+                            @if (mb_strlen($command?->diningTable?->shortName() ?? '#') <= 3) {{ $command?->diningTable?->shortName() ?? '#' }} @else <x-icon name="table" class="size-6" /> @endif
                         </span>
                         <div class="min-w-0 flex-1">
                             <p class="truncate text-lg font-bold">{{ $command?->displayName() ?? 'Comanda' }}</p>

@@ -1,7 +1,9 @@
 <x-layouts.public :title="'Finalizar pedido · '.$establishment->trade_name">
     @php
         $menuUrl = \Illuminate\Support\Str::beforeLast($base, '/pedido');
-        $ordering = $isOpen && $acceptsOnline && ! $pausedUntil && ($acceptsDelivery || $acceptsPickup);
+        $orderingNow = $isOpen && $acceptsOnline && ! $pausedUntil && ($acceptsDelivery || $acceptsPickup);
+        $scheduling = $slots !== [];
+        $ordering = $orderingNow || $scheduling;
         $defaultFulfillment = old('fulfillment', $acceptsDelivery ? 'delivery' : 'pickup');
         $cashCodes = $paymentMethods->where('accepts_change', true)->pluck('code')->values();
         $asksCpf = $cpfMode !== \App\Modules\Fiscal\CheckoutCpf::Off;
@@ -35,6 +37,27 @@
               // {base, zones: {bairro: {fee, min}}, minimum}; sem bairros = taxa única. Muda se o envio for recusado.
               fees: @js($fees),
               district: @js(old('address.district') ?? ''),
+              // Para agora ou com hora marcada: {delivery: [{date, label, times}], pickup: [...]}.
+              slots: @js((object) $slots),
+              when: @js($orderingNow ? 'now' : 'later'),
+              day: '',
+              time: '',
+              get days() { return this.slots[this.fulfillment] || [] },
+              get chosenDay() { return this.days.find((d) => d.date === this.day) },
+              get times() { return this.chosenDay?.times || [] },
+              get scheduledFor() { return this.when === 'later' && this.times.includes(this.time) ? this.day + 'T' + this.time : '' },
+              get scheduleText() { return this.scheduledFor ? this.chosenDay.label + ' às ' + this.time : '' },
+              // Sem escolha, ou se a escolhida não existe mais (passou da hora, trocou entrega por retirada): a primeira livre.
+              fitSchedule() {
+                  if (this.when !== 'later') return;
+                  if (! this.chosenDay) this.day = this.days[0]?.date || '';
+                  if (! this.times.includes(this.time)) this.time = this.times[0] || '';
+              },
+              watchSchedule() {
+                  this.fitSchedule();
+                  ['when', 'fulfillment', 'day', 'slots'].forEach((name) => this.$watch(name, () => this.fitSchedule()));
+                  this.$watch('scheduledFor', (moment) => this.$store.cart.check(@js($base.'/conferir'), moment));
+              },
               profileKey: 'cliente:{{ tenant()->getKey() }}',
               get byZone() { return Object.keys(this.fees.zones).length > 0 },
               get fee() { return this.byZone ? (this.fees.zones[this.district]?.fee ?? 0) : this.fees.base },
@@ -69,7 +92,8 @@
                   if (c.type === 'percent' && c.max) value = Math.min(value, c.max);
                   return Math.min(value, c.type === 'free_delivery' ? this.deliveryFee : subtotal);
               },
-              async applyCoupon() {
+              // auto: aplicado sozinho ao abrir. Se não valer, sai do campo (com o motivo), para não barrar o envio.
+              async applyCoupon(auto = false) {
                   const code = this.couponCode.trim();
                   if (! code) return;
                   this.couponBusy = true;
@@ -82,8 +106,9 @@
                       });
                       const data = await response.json().catch(() => ({}));
                       if (! response.ok) {
-                          this.couponError = data.message || 'Não foi possível conferir o cupom agora.';
+                          this.couponError = (auto ? 'Cupom ' + code.toUpperCase() + ': ' : '') + (data.message || 'Não foi possível conferir o cupom agora.');
                           this.coupon = null;
+                          if (auto) this.couponCode = '';
                           return;
                       }
                       this.coupon = data;
@@ -115,7 +140,7 @@
                   if (! this.couponCode) {
                       try { this.couponCode = localStorage.getItem(this.couponKey) || ''; } catch (e) {}
                   }
-                  if (this.couponCode && this.$store.cart.count > 0) this.applyCoupon();
+                  if (this.couponCode && this.$store.cart.count > 0) this.applyCoupon(true);
               },
               // O CPF só fica no aparelho se a pessoa marcar.
               rememberCpf: false,
@@ -139,8 +164,31 @@
                       }
                   } catch (e) {}
               },
+              // O que foi digitado e não enviado (ver $store.cart.saveDraft), por cima dos dados do último pedido.
+              loadDraft() {
+                  if (@js((bool) old('name'))) return;
+                  const draft = this.$store.cart.fillDraft(this.$refs.form);
+                  const offered = (name) => this.$refs.form.querySelector(`[name='${name}'][value='${CSS.escape(draft[name] || '')}']`);
+                  if (offered('fulfillment')) this.fulfillment = draft.fulfillment;
+                  if (offered('payment_method')) this.payment = draft.payment_method;
+                  if (draft.when === 'later' && this.days.length) this.when = 'later';
+                  this.day = draft.schedule_day || '';
+                  this.time = draft.schedule_time || '';
+                  if (this.byZone && this.fees.zones[draft['address[district]']]) this.district = draft['address[district]'];
+              },
+              // Cupom digitado sem tocar em Aplicar: confere antes, para o desconto não se perder calado.
+              async couponReady() {
+                  if (! this.couponCode.trim() || this.coupon || navigator.onLine === false) return true;
+                  await this.applyCoupon();
+                  if (this.coupon) return true;
+                  this.$store.cart.splash({ state: 'failed', title: 'O cupom não foi aplicado', messages: [this.couponError, 'Corrija o código ou apague o campo para enviar sem cupom.'], field: 'coupon' });
+                  return false;
+              },
               async send(event) {
+                  event.preventDefault();
                   this.saveProfile(event.target);
+                  if (! await this.couponReady()) return;
+                  await this.$nextTick();
                   this.seenFee = this.fulfillment === 'delivery' ? this.fee : null;
                   this.seenDistrict = this.district;
                   const refused = await this.$store.cart.submit(event);
@@ -148,6 +196,9 @@
                   // Passou de taxa única para taxa por bairro (ou o contrário): o campo do bairro é outro.
                   if (this.byZone !== Object.keys(refused.fees.zones).length > 0) this.$store.cart.send.reload = true;
                   this.fees = refused.fees;
+                  // Sem horário livre, a página inteira muda.
+                  if (refused.slots && Object.keys(refused.slots).length) this.slots = refused.slots;
+                  else if (Object.keys(this.slots).length) this.$store.cart.send.reload = true;
               },
               saveProfile(form) {
                   const p = {};
@@ -157,7 +208,7 @@
                   try { localStorage.setItem(this.profileKey, JSON.stringify(p)); } catch (e) {}
               },
           }"
-          x-init="loadProfile(); loadReorderNote(); $nextTick(() => $store.cart.check(@js($base.'/conferir')).finally(() => loadCoupon()))">
+          x-init="loadProfile(); loadDraft(); loadReorderNote(); watchSchedule(); $nextTick(() => $store.cart.check(@js($base.'/conferir'), scheduledFor).finally(() => loadCoupon()))">
 
         @if ($errors->any())
             <div class="alert-error">
@@ -182,10 +233,10 @@
             <div class="alert-warning">
                 <x-icon name="clock" class="mt-0.5 size-4" />
                 <span>{{ match (true) {
-                    ! $isOpen => 'Estamos fechados agora. Os pedidos voltam no próximo horário de funcionamento.',
+                    ! $isOpen => trim('Estamos fechados agora. '.$closedDetail),
                     $acceptsOnline && (bool) $pausedUntil => 'Estamos com muitos pedidos e pausamos os pedidos online por alguns minutos. Voltamos às '.$pausedUntil->timezone($timezone)->format('H:i').'.',
                     default => 'Pedidos online indisponíveis no momento.',
-                } }}</span>
+                } }} Sua sacola fica guardada neste aparelho.</span>
             </div>
         @endunless
 
@@ -205,11 +256,12 @@
         </section>
 
         <form method="POST" action="{{ $base }}" class="space-y-4" x-show="$store.cart.count > 0"
-              @submit="send($event)">
+              x-ref="form" @input="$store.cart.saveDraft($el)" @change="$store.cart.saveDraft($el)" @submit="send($event)">
             @csrf
             <input type="hidden" name="cart">
             <input type="hidden" name="request_key">
             <input type="hidden" name="seen_subtotal">
+            <input type="hidden" name="scheduled_for" :value="scheduledFor">
             <input type="hidden" name="seen_fee" :value="fulfillment === 'delivery' ? fee : ''">
 
             <section class="card card-body space-y-4">
@@ -253,7 +305,7 @@
                     @endif
                 </div>
                 <p x-show="fulfillment === 'pickup'" class="flex items-start gap-2 rounded-xl bg-surface p-3 text-sm text-muted">
-                    <x-icon name="pin" class="mt-0.5 size-4 text-faint" /> {{ $establishment->address() ?: 'Retire no estabelecimento.' }}
+                    <x-icon name="pin" class="mt-0.5 size-4 text-faint" /> {{ $establishment->address() ?: 'Retire no restaurante.' }}
                 </p>
 
                 <div class="grid grid-cols-6 gap-4" x-show="fulfillment === 'delivery'" data-cep-scope>
@@ -314,6 +366,46 @@
                 </div>
             </section>
 
+            @if ($scheduling)
+                <section class="card card-body space-y-4" data-field="scheduled_for">
+                    <div>
+                        <h2 class="section-title flex items-center gap-2"><x-icon name="clock" class="size-5 text-ink" /> Para quando?</h2>
+                        @unless ($orderingNow)
+                            <p class="mt-1 text-sm text-muted">{{ $isOpen ? 'Pausamos os pedidos para agora por alguns minutos.' : trim('Estamos fechados agora. '.$closedDetail) }} Marque a hora do seu pedido.</p>
+                        @endunless
+                    </div>
+                    @if ($orderingNow)
+                        <div class="grid grid-cols-2 gap-3">
+                            <label class="{{ $option }}" :class="when === 'now' ? 'border-primary bg-primary-tint ring-1 ring-primary' : 'border-line hover:bg-surface'">
+                                <input type="radio" name="when" value="now" x-model="when" class="sr-only">
+                                <x-icon name="flame" class="size-6 text-ink" />
+                                <span><span class="block font-semibold">Agora</span><span class="block text-xs text-muted">O quanto antes</span></span>
+                            </label>
+                            <label class="{{ $option }}" x-show="days.length" :class="when === 'later' ? 'border-primary bg-primary-tint ring-1 ring-primary' : 'border-line hover:bg-surface'">
+                                <input type="radio" name="when" value="later" x-model="when" class="sr-only">
+                                <x-icon name="clock" class="size-6 text-ink" />
+                                <span><span class="block font-semibold">Agendar</span><span class="block text-xs text-muted">Escolha a hora</span></span>
+                            </label>
+                        </div>
+                    @endif
+                    <div class="grid grid-cols-5 gap-3" x-show="when === 'later'" x-cloak>
+                        <div class="col-span-3">
+                            <label for="schedule_day" class="label">Dia</label>
+                            <select id="schedule_day" name="schedule_day" class="input h-11" x-model="day" :required="when === 'later'">
+                                <template x-for="option in days" :key="option.date"><option :value="option.date" :selected="option.date === day" x-text="option.label"></option></template>
+                            </select>
+                        </div>
+                        <div class="col-span-2">
+                            <label for="schedule_time" class="label" x-text="fulfillment === 'delivery' ? 'Chegar às' : 'Retirar às'">Hora</label>
+                            <select id="schedule_time" name="schedule_time" class="input h-11" x-model="time" :required="when === 'later'">
+                                <template x-for="option in times" :key="day + option"><option :value="option" :selected="option === time" x-text="option"></option></template>
+                            </select>
+                        </div>
+                        <p class="hint col-span-5 mt-0">O restaurante confirma o horário, e você acompanha pela página do pedido.</p>
+                    </div>
+                </section>
+            @endif
+
             <section class="card card-body space-y-4">
                 <div>
                     <h2 class="section-title flex items-center gap-2"><x-icon name="wallet" class="size-5 text-ink" /> Pagamento</h2>
@@ -341,7 +433,7 @@
             </section>
 
             {{-- Cupom de desconto --}}
-            <section class="card card-body space-y-3">
+            <section class="card card-body space-y-3" data-field="coupon">
                 <h2 class="section-title flex items-center gap-2"><x-icon name="ticket" class="size-5 text-ink" /> Cupom de desconto</h2>
                 <input type="hidden" name="coupon" :value="coupon ? coupon.code : ''">
                 <template x-if="! coupon">
@@ -368,17 +460,17 @@
             </section>
 
             <section class="card card-body space-y-2 text-sm" data-field="delivery_fee">
+                <div class="flex justify-between font-semibold" x-show="scheduledFor" x-cloak><span x-text="fulfillment === 'delivery' ? 'Entregar' : 'Retirar'"></span><span x-text="scheduleText"></span></div>
                 <div class="flex justify-between text-muted"><span>Subtotal</span><span x-text="money($store.cart.subtotal)"></span></div>
                 <div class="flex justify-between text-muted" x-show="fulfillment === 'delivery'"><span>Taxa de entrega</span><span><span class="mr-1 font-medium text-warning-ink" x-show="feeBefore" x-text="'antes ' + (seenFee ? money(seenFee) : 'grátis')"></span> <span x-text="byZone && ! fees.zones[district] ? 'escolha o bairro' : (fee ? money(fee) : 'Grátis')"></span></span></div>
                 <div class="flex justify-between font-medium text-success-ink" x-show="discount > 0"><span x-text="'Cupom ' + (coupon ? coupon.code : '')"></span><span x-text="'− ' + money(discount)"></span></div>
                 <div class="flex justify-between border-t border-line pt-2 text-base font-bold"><span>Total</span><span x-text="money(fullTotal)"></span></div>
                 <p class="flex items-center gap-1.5 pt-1 font-medium text-warning-ink" x-show="$store.cart.subtotal < minimum">
                     <x-icon name="alert" class="size-4" />
-                    <span x-text="'Pedido mínimo: ' + money(minimum) + ' (sem a taxa de entrega).'"></span>
+                    <span x-text="'Faltam ' + money(minimum - $store.cart.subtotal) + ' para o pedido mínimo de ' + money(minimum) + ' (sem a taxa de entrega).'"></span>
                 </p>
             </section>
 
-            <p class="text-center text-xs text-muted">O valor final é conferido pelo estabelecimento ao receber o pedido.</p>
             <p class="text-center text-xs text-muted">Seus dados vão para {{ $establishment->trade_name }}, para atender este pedido. <a href="{{ route('legal.privacy') }}" target="_blank" class="underline">Política de privacidade</a></p>
 
             @include('public-menu.partials.send-bar', [
@@ -390,7 +482,7 @@
 
     @include('public-menu.partials.send-splash', [
         'sending' => 'Enviando seu pedido', 'done' => 'Pedido enviado!', 'doneText' => $establishment->trade_name.' já recebeu.',
-        'follow' => 'Acompanhar pedido', 'back' => 'Voltar para a sacola',
+        'follow' => 'Acompanhar pedido', 'back' => 'Voltar para a sacola', 'kept' => 'Sua sacola e seus dados continuam aqui.',
     ])
 
     @include('public-menu.partials.cart-script')

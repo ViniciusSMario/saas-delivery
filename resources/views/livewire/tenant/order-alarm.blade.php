@@ -1,5 +1,5 @@
 <div wire:poll.10s.keep-alive x-data="orderAlarm" @order-alarm.window="update($event.detail)" class="print:hidden">
-    @if ($count || $billCount)
+    @if ($count || $billCount || $stuck->isNotEmpty())
         <div x-data="{ expanded: false, compact: {{ $compact ? 'true' : 'false' }} }"
              @class(['pointer-events-none fixed inset-x-3 z-40 sm:w-96', 'bottom-3 sm:bottom-6' => ! $raised, 'bottom-24 xl:bottom-6' => $raised, 'sm:inset-x-auto sm:right-6' => ! $compact, 'sm:inset-x-0 sm:mx-auto' => $compact])>
             {{-- Silenciado (ou numa tela de cobrança): vira uma pílula, que abre o cartão de novo. --}}
@@ -17,6 +17,25 @@
                 @include('partials.alarm-header', ['title' => $title])
 
                 <ul class="max-h-[60vh] divide-y divide-line overflow-y-auto">
+                    {{-- Cupom parado: a cozinha não está vendo esses pedidos no papel. --}}
+                    @foreach ($stuck as $printer)
+                        @php($minutes = (int) abs($printer['since']->diffInMinutes(now())))
+                        @php($network = $printer['station']->isNetwork())
+                        <li wire:key="stuck-{{ $printer['station']->id }}" class="flex items-center gap-3 px-4 py-3">
+                            <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-tint text-ink"><x-icon name="printer" class="size-5" /></span>
+                            <span class="min-w-0 flex-1">
+                                <span class="flex items-baseline gap-2">
+                                    <span class="truncate font-extrabold tracking-[-0.018em]">{{ \App\Support\Plural::of($printer['count'], 'cupom parado', 'cupons parados') }}</span>
+                                    <span class="ml-auto shrink-0 text-xs font-bold tabular-nums text-accent">há {{ $minutes }} min</span>
+                                </span>
+                                <span class="block text-xs text-muted"><strong>{{ $printer['station']->name }}</strong>: {{ $network ? 'a impressora não respondeu. Confira se está ligada e com papel.' : 'a estação de impressão está fechada ou parou. Deixe ela aberta no computador da impressora.' }}</span>
+                            </span>
+                            @if (! $network)
+                                <a href="{{ route('printing.station', ['setores' => [$printer['station']->id]]) }}" class="btn-primary btn-sm shrink-0">Abrir</a>
+                            @endif
+                        </li>
+                    @endforeach
+
                     {{-- Conta pedida: a mesa está esperando para pagar. --}}
                     @foreach ($bills as $bill)
                         @php($minutes = (int) abs($bill['at']->diffInMinutes(now())))
@@ -34,7 +53,7 @@
                     @endforeach
 
                     @foreach ($orders as $order)
-                        @php($minutes = (int) abs($order->created_at->diffInMinutes(now())))
+                        @php($minutes = (int) abs($order->waitingSince()->diffInMinutes(now())))
                         @php($items = (int) $order->items_count.' '.((int) $order->items_count === 1 ? 'item' : 'itens'))
                         <li wire:key="alarm-{{ $order->id }}" class="flex items-center gap-3 px-4 py-3">
                             <a href="{{ route('orders.show', $order) }}" wire:navigate class="min-w-0 flex-1">
@@ -52,11 +71,12 @@
                                         {{ $order->fulfillment->label() }}{{ $order->fulfillment->value === 'delivery' && $order->address_district ? ' · '.$order->address_district : '' }} · {{ $order->customer_name }} · {{ $items }}
                                     @endif
                                 </span>
+                                @if ($order->scheduled_for)<span class="flex items-center gap-1 text-xs font-bold text-ink"><x-icon name="clock" class="size-3.5" /> {{ $order->isForLater() ? 'Agendado para' : 'Preparar para' }} {{ \App\Modules\Orders\OrderSchedule::label($order->scheduled_for) }}</span>@endif
                                 @if ($pixAhead && $order->pendingPix())<span class="block text-xs font-bold text-warning-ink">Pix a conferir</span>@endif
                             </a>
                             <button type="button" wire:click="accept({{ $order->id }})" wire:loading.attr="disabled" wire:target="accept({{ $order->id }})"
                                     class="btn-primary btn-sm shrink-0">
-                                <x-icon name="check" class="size-4" stroke="2.4" /> Aceitar
+                                <x-icon name="check" class="size-4" stroke="2.4" /> {{ $order->isForLater() ? 'Confirmar' : 'Aceitar' }}
                             </button>
                         </li>
                     @endforeach
@@ -64,7 +84,7 @@
 
                 <footer class="flex items-center gap-3 border-t border-line bg-surface px-4 py-2 text-xs text-muted">
                     <span class="flex-1">
-                        @if ($count) Aceitar inicia o preparo. @endif
+                        @if ($orders->contains(fn ($order) => $order->isForLater())) O agendado volta a tocar na hora de preparar. @elseif ($count) Aceitar inicia o preparo. @endif
                         @if ($count > count($orders))
                             <a href="{{ route('orders.board') }}" wire:navigate class="font-semibold text-accent hover:underline">Ver todos ({{ $count }})</a>
                         @endif

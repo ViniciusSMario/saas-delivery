@@ -3,13 +3,13 @@
     <div>
         <a href="{{ route('customers.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Clientes</a>
         <h1 class="page-title mt-1">{{ $customer->name }}</h1>
-        <p class="text-sm text-muted">{{ $count }} pedido(s) · {{ $spent->format() }} no total · ticket médio {{ $average->format() }}
+        <p class="text-sm text-muted">{{ \App\Support\Plural::of($count, 'pedido', 'pedidos') }} · {{ $spent->format() }} no total · ticket médio {{ $average->format() }}
             @if ($favorite->isNotEmpty()) · mais pede: {{ $favorite->pluck('name')->implode(', ') }} @endif
         </p>
     </div>
 
     <div class="grid gap-6 lg:grid-cols-3">
-        <form wire:submit="save" class="card card-body space-y-3">
+        <form wire:submit="save" data-guard class="card card-body space-y-3">
             <h2 class="section-title">Dados</h2>
             <div>
                 <label for="name" class="label">Nome</label>
@@ -54,7 +54,7 @@
                                 {{ $address->street }}, {{ $address->number }}{{ $address->complement ? ' · '.$address->complement : '' }} · {{ $address->district }}{{ $address->city ? ' · '.collect([$address->city, $address->state])->filter()->implode('/') : '' }}
                                 @if ($address->reference)<span class="block text-xs text-muted">Ref.: {{ $address->reference }}</span>@endif
                             </span>
-                            <button type="button" wire:click="removeAddress({{ $address->id }})" class="text-xs text-accent-deep hover:underline">Remover</button>
+                            <button type="button" wire:click="removeAddress({{ $address->id }})" wire:confirm="Remover este endereço? Os pedidos já feitos não mudam." class="text-xs text-accent-deep hover:underline">Remover</button>
                         </li>
                     @empty
                         <li class="py-2 text-muted">Nenhum endereço salvo.</li>

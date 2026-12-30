@@ -33,6 +33,10 @@
                 {{-- Campo escondido contra robôs --}}
                 <input type="text" name="website" class="hidden" tabindex="-1" autocomplete="off">
 
+                @if ($errors->any())
+                    <p class="field-error outline-none" role="alert" tabindex="-1" x-init="$el.focus()">{{ $errors->first('signup') ?: 'Confira os campos marcados abaixo. A senha precisa ser digitada de novo.' }}</p>
+                @endif
+
                 <fieldset>
                     <legend>Estabelecimento</legend>
                     <div class="campos">
@@ -83,7 +87,9 @@
                         </div>
                         <div>
                             <label for="password_confirmation" class="label">Confirme a senha</label>
-                            <input id="password_confirmation" name="password_confirmation" type="password" class="input" required autocomplete="new-password">
+                            {{-- Conferido antes de enviar: se voltasse com erro, as duas senhas viriam vazias. --}}
+                            <input id="password_confirmation" name="password_confirmation" type="password" class="input" required autocomplete="new-password"
+                                   @input="$el.setCustomValidity('')" @change="$el.setCustomValidity($el.value && $el.value !== $el.form.elements.password.value ? 'As duas senhas precisam ser iguais.' : '')">
                         </div>
                     </div>
                 </fieldset>

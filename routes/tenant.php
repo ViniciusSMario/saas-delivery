@@ -90,6 +90,7 @@ Route::middleware(['auth', AuthenticateSession::class, EnsureUserIsActive::class
     Route::get('/pedidos', Orders\Board::class)->middleware('can:orders.view')->name('orders.board');
     Route::get('/pedidos/historico', Orders\Index::class)->middleware('can:orders.view')->name('orders.index');
     Route::get('/pedidos/{order}', Orders\Show::class)->whereNumber('order')->middleware('can:orders.view')->name('orders.show');
+    Route::get('/pedidos/{order}/alterar', Orders\Edit::class)->whereNumber('order')->middleware('can:orders.manage')->name('orders.edit');
     Route::get('/balcao', Orders\Counter::class)->middleware('can:pos.use')->name('orders.counter');
 
     Route::get('/entregas', \App\Livewire\Tenant\Delivery\Board::class)->middleware('can:deliveries.operate')->name('delivery.board');

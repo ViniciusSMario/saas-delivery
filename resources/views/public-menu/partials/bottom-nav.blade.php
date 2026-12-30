@@ -7,7 +7,7 @@
         ['id' => 'cardapio', 'label' => 'Cardápio', 'icon' => 'utensils'],
         ['id' => 'buscar', 'label' => 'Buscar', 'icon' => 'search'],
         ($tableMode ?? false) ? ['id' => 'pedidos', 'label' => 'Conta', 'icon' => 'file'] : ['id' => 'pedidos', 'label' => 'Pedidos', 'icon' => 'bag'],
-        ['id' => 'loja', 'label' => 'Loja', 'icon' => 'store'],
+        ['id' => 'loja', 'label' => 'Restaurante', 'icon' => 'store'],
     ];
 @endphp
 <nav class="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-xl border-t border-line bg-white/94 backdrop-blur-lg pb-safe" aria-label="Navegação do cardápio">

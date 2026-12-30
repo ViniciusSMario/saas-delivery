@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Tenant;
 
+use App\Modules\Customers\Models\Customer;
 use App\Modules\Delivery\DeliveryCity;
 use App\Modules\Delivery\DeliveryFees;
 use App\Modules\Delivery\Models\DeliveryZone;
@@ -10,6 +11,7 @@ use App\Modules\Establishment\Models\Setting;
 use App\Modules\Establishment\OpeningSchedule;
 use App\Modules\Fiscal\CheckoutCpf;
 use App\Modules\Menu\ItemChoice;
+use App\Modules\Orders\Actions\ChangeOrderStatus;
 use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Orders\Actions\ReviewOrder;
 use App\Modules\Orders\Enums\Fulfillment;
@@ -18,13 +20,14 @@ use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\PaymentMethod;
 use App\Modules\Orders\OrderEta;
+use App\Modules\Orders\OrderSchedule;
 use App\Modules\Orders\PixAccount;
 use App\Modules\Orders\Reorder;
 use App\Modules\Orders\RushMode;
-use App\Modules\Customers\Models\Customer;
 use App\Modules\Promotions\CouponRules;
 use App\Modules\Promotions\Loyalty;
 use App\Modules\Promotions\Models\Coupon;
+use App\Modules\Push\StaffAlerts;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -43,17 +46,24 @@ class PublicOrderController
 {
     public const MAX_ORDERS_PER_WINDOW = 10;
 
+    /** Sem aceite por este tempo, a página avisa o cliente (quando o restaurante desligou o próprio aviso). */
+    private const LATE_MINUTES = 10;
+
     public function checkout(Request $request): View
     {
         $timezone = Setting::read('timezone', 'America/Sao_Paulo');
+        $now = CarbonImmutable::now($timezone);
+        $schedule = OpeningSchedule::load();
 
         return view('public-menu.checkout', [
             'establishment' => Establishment::current(),
             'base' => $this->base($request, '/pedido'),
-            'isOpen' => OpeningSchedule::load()->isOpenAt(CarbonImmutable::now($timezone)),
+            'isOpen' => $schedule->isOpenAt($now),
+            'closedDetail' => $schedule->closedDetail($now),
             'acceptsOnline' => (bool) Setting::read('accepts_online_orders', true),
             'pausedUntil' => RushMode::pausedUntil(),
             'timezone' => $timezone,
+            'slots' => self::slots(),
             'acceptsDelivery' => (bool) Setting::read('accepts_delivery', true),
             'acceptsPickup' => (bool) Setting::read('accepts_pickup', true),
             'deliveryFee' => app(DeliveryFees::class)->cheapest(),
@@ -85,9 +95,16 @@ class PublicOrderController
 
         $lines = self::cartLines($request);
 
-        $changeFor = $request->filled('change_for') && Money::isValid($request->input('change_for'))
-            ? Money::parse($request->input('change_for'))
-            : null;
+        $changeFor = null;
+
+        // O campo do troco fica escondido (mas é enviado) quando a forma de pagamento não é dinheiro.
+        if ($request->filled('change_for') && PaymentMethod::active()->where('code', (string) $request->input('payment_method'))->value('accepts_change')) {
+            if (! Money::isValid($request->input('change_for'))) {
+                return $this->refused($request, $base, ['change_for' => ['Não entendi o valor do troco. Digite só o número, ex.: 100,00.']]);
+            }
+
+            $changeFor = Money::parse($request->input('change_for'));
+        }
 
         try {
             $order = $placeOrder->handle([
@@ -103,6 +120,7 @@ class PublicOrderController
                 'change_for' => $changeFor,
                 'coupon' => is_string($request->input('coupon')) ? $request->input('coupon') : null,
                 'notes' => $request->input('notes'),
+                'scheduled_for' => $request->input('scheduled_for'),
                 'request_key' => $request->input('request_key'),
                 'seen_subtotal' => self::seenCents($request, 'seen_subtotal'),
                 'seen_fee' => self::seenCents($request, 'seen_fee'),
@@ -133,11 +151,25 @@ class PublicOrderController
             : redirect($url);
     }
 
+    /**
+     * Dias e horários para marcar o pedido, por forma de receber; vazio quando não dá para agendar.
+     *
+     * @return array<string, list<array{date: string, label: string, times: list<string>}>>
+     */
+    private static function slots(): array
+    {
+        return collect([Fulfillment::Delivery, Fulfillment::Pickup])
+            ->filter(fn (Fulfillment $type) => Setting::read($type === Fulfillment::Delivery ? 'accepts_delivery' : 'accepts_pickup', true))
+            ->mapWithKeys(fn (Fulfillment $type) => [$type->value => OrderSchedule::days($type)])
+            ->filter()
+            ->all();
+    }
+
     /** @param  array<string, list<string>>  $errors */
     private function refused(Request $request, string $base, array $errors): RedirectResponse|JsonResponse
     {
         return $request->expectsJson()
-            ? response()->json(['errors' => $errors, 'fees' => $this->fees()], 422)
+            ? response()->json(['errors' => $errors, 'fees' => $this->fees(), 'slots' => self::slots()], 422)
             : redirect($base)->withInput($request->except('cart'))->withErrors($errors);
     }
 
@@ -187,7 +219,7 @@ class PublicOrderController
     /** A sacola conferida com o cardápio de agora (site e mesa): preço que mudou, item que esgotou. */
     public function check(Request $request, PlaceOrder $placeOrder): JsonResponse
     {
-        return response()->json(['lines' => $placeOrder->checkCart(self::cartLines($request))]);
+        return response()->json(['lines' => $placeOrder->checkCart(self::cartLines($request), OrderSchedule::moment($request->input('scheduled_for')))]);
     }
 
     public function show(Request $request, string $token, Loyalty $loyalty): View
@@ -195,7 +227,7 @@ class PublicOrderController
         abort_unless(preg_match('/^[A-Za-z0-9]{32}$/', $token), 404);
 
         // Busca no schema do tenant atual: token de outro estabelecimento não existe aqui.
-        $order = Order::where('public_token', $token)->with(['items.addons', 'payments.method', 'history', 'courier', 'review'])->firstOrFail();
+        $order = Order::where('public_token', $token)->with(['items.addons', 'payments.method', 'history', 'courier', 'review', 'lastEdit'])->firstOrFail();
 
         $pix = PixAccount::current();
 
@@ -207,6 +239,8 @@ class PublicOrderController
             'menuUrl' => Str::beforeLast($this->base($request, '/pedido/'.$token), '/pedido'),
             'timezone' => Setting::read('timezone', 'America/Sao_Paulo'),
             'eta' => $order->status->isFinal() ? null : OrderEta::for($order),
+            // Segundos até a página dizer que está demorando para alguém aceitar.
+            'lateIn' => (StaffAlerts::waitingMinutes() ?: self::LATE_MINUTES) * 60 - (int) abs($order->waitingSince()->diffInSeconds(now())),
             // Só o primeiro nome do entregador aparece para o cliente.
             'courierName' => $order->courier ? Str::before($order->courier->name, ' ') : null,
             // Pedido entregue: "volte e ganhe" (se o restaurante tiver um cupom para isso e o cliente ainda puder usar).
@@ -218,6 +252,20 @@ class PublicOrderController
             'loyaltyHeadline' => $loyalty->headline(),
             'loyaltyCounts' => $order->subtotal_cents->cents >= (int) $loyalty->config()['min_cents'],
         ]);
+    }
+
+    /** O cliente cancela enquanto o restaurante ainda não aceitou (quem tem o link do pedido). */
+    public function cancel(string $token, ChangeOrderStatus $change): JsonResponse
+    {
+        abort_unless(preg_match('/^[A-Za-z0-9]{32}$/', $token), 404);
+
+        try {
+            $order = $change->cancelByCustomer(Order::where('public_token', $token)->firstOrFail());
+        } catch (ValidationException $e) {
+            return response()->json(['message' => collect($e->errors())->flatten()->first()], 422);
+        }
+
+        return response()->json(['status' => $order->status->value]);
     }
 
     /** Avaliação do cliente na página do pedido (quem tem o link do pedido). */
@@ -287,15 +335,16 @@ class PublicOrderController
     {
         abort_unless(preg_match('/^[A-Za-z0-9]{32}$/', $token), 404);
 
-        $order = Order::where('public_token', $token)->with('payments')->withCount('items')->firstOrFail();
+        $order = Order::where('public_token', $token)->with('payments')->withCount('items')->withMax('edits', 'id')->firstOrFail();
         $timezone = Setting::read('timezone', 'America/Sao_Paulo');
 
         return response()->json([
             'number' => $order->number,
-            'status' => $order->status->value,
-            'label' => $order->status->customerLabel($order->fulfillment),
+            'status' => $order->trackingStatus(),
+            'label' => $order->customerLabel(),
             'final' => $order->status->isFinal(),
             'paid' => $order->isPaid(),
+            'edit' => (int) $order->edits_max_id,
             'total' => $order->total_cents->format(),
             'items' => $order->items_count,
             'placed_at' => $order->created_at->timezone($timezone)->format('d/m \à\s H:i'),

@@ -4,15 +4,17 @@ namespace App\Modules\Orders;
 
 use App\Modules\Menu\InvalidChoice;
 use App\Modules\Menu\ItemChoice;
+use App\Modules\Menu\MenuHours;
 use App\Modules\Menu\Models\Combo;
 use App\Modules\Menu\Models\Product;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderItem;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
  * "Pedir de novo": monta o carrinho com os itens de um pedido antigo, conferidos contra o
- * cardápio de hoje (preço atual; item fora do cardápio, esgotado ou com opção que mudou fica
+ * cardápio de hoje (preço atual; item fora do cardápio ou do horário, esgotado ou com opção que mudou fica
  * de fora e é avisado). O pedido em si continua sendo conferido em PlaceOrder.
  */
 class Reorder
@@ -31,11 +33,13 @@ class Reorder
             ->keyBy('id');
         $combos = Combo::where('is_active', true)->with(Combo::RELATIONS)->whereKey($order->items->pluck('combo_id')->filter())->get()->keyBy('id');
 
+        // Com pedido agendado, o item fora do horário entra: o cliente marca a hora na sacola.
+        $now = OrderSchedule::enabled() ? null : MenuHours::now();
         $lines = [];
         $skipped = [];
 
         foreach ($order->items as $item) {
-            $line = $item->combo_id ? $this->comboLine($item, $combos->get($item->combo_id)) : $this->productLine($item, $products);
+            $line = $item->combo_id ? $this->comboLine($item, $combos->get($item->combo_id), $now) : $this->productLine($item, $products, $now);
 
             if ($line) {
                 $lines[] = $line;
@@ -47,9 +51,9 @@ class Reorder
         return ['lines' => $lines, 'skipped' => array_values(array_unique($skipped))];
     }
 
-    private function comboLine(OrderItem $item, ?Combo $combo): ?array
+    private function comboLine(OrderItem $item, ?Combo $combo, ?CarbonImmutable $now): ?array
     {
-        if (! $combo || ! $combo->isAvailable()) {
+        if (! $combo || ! $combo->isAvailable() || ($now && $combo->offHours($now))) {
             return null;
         }
 
@@ -60,7 +64,7 @@ class Reorder
     }
 
     /** @param  Collection<int, Product>  $products  por id */
-    private function productLine(OrderItem $item, Collection $products): ?array
+    private function productLine(OrderItem $item, Collection $products, ?CarbonImmutable $now): ?array
     {
         $product = $products->get($item->product_id);
 
@@ -72,6 +76,11 @@ class Reorder
         try {
             $choice = ItemChoice::make($product, $item->category_size_id, $item->flavors->skip(1)->pluck('product_id')->all(), $products);
         } catch (InvalidChoice) {
+            return null;
+        }
+
+        // Prato do almoço à noite: fica de fora agora, como o que esgotou.
+        if ($now && collect($choice->flavors)->contains(fn (array $flavor) => $flavor['product']->offHours($now) !== null)) {
             return null;
         }
 

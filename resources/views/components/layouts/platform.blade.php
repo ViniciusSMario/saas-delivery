@@ -24,7 +24,7 @@
             {{-- Menu: no celular vira uma linha rolável abaixo do topo --}}
             <nav class="mr-auto hidden gap-0.5 text-sm xl:flex">
                 @foreach ($menu as $route => [$label, $match])
-                    <a href="{{ route($route) }}" wire:navigate @class(['rounded-lg px-2.5 py-1.5 whitespace-nowrap font-medium transition', 'bg-white/10 text-white' => request()->routeIs(...$match), 'text-night-muted hover:text-white' => ! request()->routeIs(...$match)])>{{ $label }}</a>
+                    <a href="{{ route($route) }}" wire:navigate @if (request()->routeIs(...$match)) aria-current="page" @endif @class(['rounded-lg px-2.5 py-1.5 whitespace-nowrap font-medium transition', 'bg-white/10 text-white' => request()->routeIs(...$match), 'text-night-muted hover:text-white' => ! request()->routeIs(...$match)])>{{ $label }}</a>
                 @endforeach
             </nav>
 
@@ -47,9 +47,9 @@
                 </form>
             </div>
         </div>
-        <nav class="flex gap-1 overflow-x-auto border-t border-white/10 px-3 py-2 text-sm scrollbar-none xl:hidden">
+        <nav data-keep-scroll="admin" class="flex gap-1 overflow-x-auto border-t border-white/10 px-3 py-2 text-sm scrollbar-none xl:hidden">
             @foreach ($menu as $route => [$label, $match])
-                <a href="{{ route($route) }}" wire:navigate @class(['shrink-0 rounded-lg px-3 py-1.5 font-medium', 'bg-white/10 text-white' => request()->routeIs(...$match), 'text-night-muted' => ! request()->routeIs(...$match)])>{{ $label }}</a>
+                <a href="{{ route($route) }}" wire:navigate @if (request()->routeIs(...$match)) aria-current="page" @endif @class(['shrink-0 rounded-lg px-3 py-1.5 font-medium', 'bg-white/10 text-white' => request()->routeIs(...$match), 'text-night-muted' => ! request()->routeIs(...$match)])>{{ $label }}</a>
             @endforeach
         </nav>
     </header>

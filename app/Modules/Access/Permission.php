@@ -56,7 +56,7 @@ enum Permission: string
             self::CustomersManage => 'Gerenciar clientes',
             self::FinanceView => 'Ver financeiro',
             self::FinanceManage => 'Lançar contas a pagar e receber',
-            self::ReportsView => 'Ver relatórios e dashboard',
+            self::ReportsView => 'Ver relatórios e vendas do dia',
         };
     }
 

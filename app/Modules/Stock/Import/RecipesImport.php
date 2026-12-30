@@ -12,6 +12,7 @@ use App\Modules\Menu\Models\Product;
 use App\Modules\Stock\Models\Recipe;
 use App\Modules\Stock\Models\StockItem;
 use App\Modules\Stock\Models\Unit;
+use App\Support\Plural;
 use App\Support\Quantity;
 use Illuminate\Support\Collection;
 
@@ -190,7 +191,7 @@ class RecipesImport implements TabularImport
 
             $signature = fn ($lines) => collect($lines)->map(fn ($l) => $l['stock_item_id'].'|'.Quantity::parse((string) $l['quantity']).'|'.$l['unit_id'])->sort()->values()->all();
             $same = $signature($current->items->map->only(['stock_item_id', 'quantity', 'unit_id'])->all()) === $signature($data['lines']);
-            $changes = $same ? [] : ['ficha: '.$current->items->count().' → '.count($data['lines']).' insumo(s)'];
+            $changes = $same ? [] : ['ficha: '.$current->items->count().' → '.Plural::of(count($data['lines']), 'insumo', 'insumos')];
 
             $plan->add($owner['first'], $mode === 'skip' ? 'skip' : ($same ? 'same' : 'update'), $owner['label'], $detail, $changes, $data + ['recipe_id' => $current->id]);
         }

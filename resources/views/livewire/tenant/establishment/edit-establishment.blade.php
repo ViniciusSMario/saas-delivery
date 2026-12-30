@@ -20,7 +20,8 @@
     ];
 @endphp
 
-<form wire:submit="save" class="space-y-6">
+<div class="space-y-6">
+<form wire:submit="save" data-guard class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="page-title">Estabelecimento</h1>
         <button type="submit" class="btn-primary" wire:loading.attr="disabled"><x-icon name="check" class="size-4" /> Salvar alterações</button>
@@ -68,8 +69,9 @@
                 @endif
             </div>
             <div class="space-y-2">
-                <input wire:model="logo" type="file" accept="image/png,image/jpeg,image/webp" class="file-input">
-                <p class="hint">PNG, JPG ou WEBP, até 2 MB.</p>
+                <input wire:model="logo" type="file" data-photo="1024" accept="image/png,image/jpeg,image/webp" class="file-input">
+                <p class="hint">JPG, PNG ou WebP, de preferência quadrado.</p>
+                <div wire:loading wire:target="logo" class="hint">Enviando…</div>
                 @error('logo') <p class="field-error">{{ $message }}</p> @enderror
                 @if ($hasLogo)
                     <button type="button" wire:click="removeLogo" wire:confirm="Remover o logo?" class="btn-link text-accent-deep">Remover logo</button>
@@ -91,8 +93,9 @@
                     <span class="text-xs text-muted">Sem capa (o cardápio usa a cor da marca)</span>
                 @endif
             </div>
-            <input wire:model="cover" type="file" accept="image/png,image/jpeg,image/webp" class="file-input">
-            <p class="hint">PNG, JPG ou WEBP, até 4 MB. Ideal: 1200 × 400 px ou maior.</p>
+            <input wire:model="cover" type="file" data-photo="2000" accept="image/png,image/jpeg,image/webp" class="file-input">
+            <p class="hint">JPG, PNG ou WebP. Fica melhor uma foto deitada, com 1200 × 400 px ou mais.</p>
+            <div wire:loading wire:target="cover" class="hint">Enviando…</div>
             @error('cover') <p class="field-error">{{ $message }}</p> @enderror
             @if ($hasCover)
                 <button type="button" wire:click="removeCover" wire:confirm="Remover a foto de capa?" class="btn-link text-accent-deep">Remover capa</button>
@@ -126,3 +129,6 @@
         <button type="submit" class="btn-primary" wire:loading.attr="disabled"><x-icon name="check" class="size-4" /> Salvar alterações</button>
     </div>
 </form>
+
+<livewire:tenant.establishment.special-days />
+</div>

@@ -232,7 +232,7 @@ it('aceita o pedido pelo site nos dois formatos de endereço e mostra o acompanh
         $this->get($base.'/pedido/'.$order->public_token)
             ->assertOk()
             ->assertSee('#'.$order->number)
-            ->assertSee('Pedido recebido')
+            ->assertSee('Pedido enviado ao restaurante')
             ->assertSee('R$ 40,00')
             ->assertSee('Troco para R$ 50,00');
     }
@@ -277,17 +277,17 @@ it('volta para o checkout com o erro quando o pedido é recusado', function () {
         ->assertSessionHasErrors();
 });
 
-it('mostra o carrinho no cardápio só quando aceita pedidos', function () {
+it('mostra a sacola no cardápio só quando aceita pedidos', function () {
     orderMenu($this->a);
     $this->get(tenantUrl($this->a, '/cardapio'))
-        ->assertSee('Ver carrinho')
+        ->assertSee('Ver sacola')
         ->assertSee('picker(', false)
         // Os botões "Adicionar" (combos, folha do produto) ficam dentro do escopo Alpine do app.
         ->assertSee('x-data="menuApp()"', false)
         ->assertSee('window.menuCatalog', false);
 
     inTenant($this->a, fn () => OpeningHour::query()->update(['is_closed' => true]));
-    $this->get(tenantUrl($this->a, '/cardapio'))->assertDontSee('Ver carrinho')->assertSee('Estamos fechados agora');
+    $this->get(tenantUrl($this->a, '/cardapio'))->assertDontSee('Ver sacola')->assertSee('Estamos fechados agora');
 });
 
 it('segue o fluxo de status com as permissões de cada perfil', function () {

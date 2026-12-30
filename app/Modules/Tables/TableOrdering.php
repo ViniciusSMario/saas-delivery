@@ -74,11 +74,14 @@ class TableOrdering
         $command = $table->openCommand;
         $mode = self::mode();
 
+        $now = CarbonImmutable::now(Setting::read('timezone', 'America/Sao_Paulo'));
+        $schedule = $command ? null : OpeningSchedule::load();
+
         $reason = match (true) {
             $mode === 'off' => 'Os pedidos pelo celular estão desligados. Chame o garçom para pedir.',
             $command?->status === CommandStatus::Closing => 'A conta desta mesa já foi pedida. Para pedir mais, chame o garçom.',
             ! $command && $mode === 'open' => 'Para pedir pelo celular, peça ao garçom para abrir a mesa.',
-            ! $command && ! OpeningSchedule::load()->isOpenAt(CarbonImmutable::now(Setting::read('timezone', 'America/Sao_Paulo'))) => 'Estamos fechados agora.',
+            $schedule && ! $schedule->isOpenAt($now) => trim('Estamos fechados agora. '.$schedule->closedDetail($now)),
             default => null,
         };
 

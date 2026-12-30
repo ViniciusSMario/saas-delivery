@@ -108,6 +108,41 @@ class StockLedger
     }
 
     /**
+     * Pedido alterado depois da baixa: baixa o que entrou a mais. O que saiu do pedido já foi
+     * separado ou usado e vira perda, como no pedido cancelado; o que voltou para a prateleira se
+     * acerta na contagem.
+     *
+     * @param  array<int, string>  $before  requirements() de antes da alteração
+     */
+    public function orderEdited(Order $order, array $before, ?User $user = null): void
+    {
+        $order->unsetRelation('items');
+        $after = $this->requirements($order);
+        $ids = array_unique([...array_keys($before), ...array_keys($after)]);
+        sort($ids); // a mesma ordem da baixa: duas ao mesmo tempo não se travam
+        $added = [];
+        $reason = "Pedido #{$order->number} alterado";
+
+        foreach ($ids as $id) {
+            $delta = Quantity::sub($after[$id] ?? '0', $before[$id] ?? '0');
+
+            if (Quantity::isPositive($delta)) {
+                $this->apply(StockItem::findOrFail($id), Quantity::negate($delta), MovementType::Sale, $user, orderId: $order->id, reason: $reason);
+                $added[] = $id;
+            } elseif (Quantity::compare($delta, '0') < 0) {
+                // Sai da venda e entra como perda: o saldo não muda.
+                $item = StockItem::findOrFail($id);
+                $this->apply($item, Quantity::negate($delta), MovementType::Sale, $user, orderId: $order->id, reason: $reason);
+                $this->apply($item, $delta, MovementType::Loss, $user, orderId: $order->id, reason: "{$reason} após o preparo");
+            }
+        }
+
+        if ($added !== [] && Setting::read('stock_auto_sold_out', false)) {
+            $this->markSoldOut($added);
+        }
+    }
+
+    /**
      * Quanto de cada insumo o pedido consome, na unidade do insumo.
      *
      * @return array<int, string> stock_item_id => quantidade

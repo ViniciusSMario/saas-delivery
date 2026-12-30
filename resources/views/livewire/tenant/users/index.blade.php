@@ -45,7 +45,7 @@
                                 @endif
                             </div>
                         </td>
-                        <td class="text-muted">{{ $user->last_login_at?->timezone('America/Sao_Paulo')->format('d/m/Y H:i') ?? '—' }}</td>
+                        <td class="text-muted">{{ $user->last_login_at?->timezone($timezone)->format('d/m/Y H:i') ?? '—' }}</td>
                         <td class="text-right whitespace-nowrap">
                             @can('users.manage')
                                 @if (! $user->password && $user->is_active)

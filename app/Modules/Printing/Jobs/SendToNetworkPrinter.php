@@ -45,7 +45,7 @@ class SendToNetworkPrinter implements ShouldQueue
                 throw new RuntimeException("Impressora {$job->station->host}:{$job->station->port} não respondeu ({$error}).");
             }
 
-            fwrite($socket, EscPos::encode($job->lines, $job->station->copies));
+            fwrite($socket, EscPos::encode($job->lines, $job->station->copies, $job->station->columns));
             fclose($socket);
         } catch (Throwable $e) {
             $job->update(['status' => $this->attempts() >= $this->tries ? 'failed' : 'pending', 'error' => $e->getMessage()]);

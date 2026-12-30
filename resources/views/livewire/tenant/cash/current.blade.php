@@ -9,6 +9,8 @@
         @endcan
     </x-ui.page-header>
 
+    <livewire:tenant.cash.couriers />
+
     @if (! $session)
         {{-- Abertura --}}
         <form wire:submit="open" class="card max-w-xl overflow-hidden">
@@ -92,6 +94,25 @@
 
         {{-- Fechamento --}}
         <section class="card card-body">
+            @if ($stillOpen['commands'] || $stillOpen['orders'])
+                <div class="alert-warning mb-4">
+                    <x-icon name="alert" class="mt-0.5 size-4" />
+                    <div>
+                        <p class="font-semibold">Ainda falta receber antes de fechar:</p>
+                        <ul class="mt-1 space-y-0.5">
+                            @if ($stillOpen['commands'])<li><a href="{{ route('tables.map') }}" wire:navigate class="font-semibold underline">{{ \App\Support\Plural::of($stillOpen['commands'], 'conta de mesa aberta', 'contas de mesa abertas') }}</a></li>@endif
+                            @if ($stillOpen['orders'])<li><a href="{{ route('orders.board') }}" wire:navigate class="font-semibold underline">{{ \App\Support\Plural::of($stillOpen['orders'], 'pedido em andamento sem receber', 'pedidos em andamento sem receber') }}</a></li>@endif
+                        </ul>
+                        <p class="mt-1">{{ $stillOpen['other'] ? "Se você fechar agora, o que entrar depois vai para o caixa {$stillOpen['other']}." : 'Se você fechar agora, o que entrar depois não aparece em nenhum caixa até alguém abrir outro.' }}</p>
+                    </div>
+                </div>
+            @endif
+            @unless ($stillOpen['couriers']->isZero())
+                <div class="alert-warning mb-4">
+                    <x-icon name="truck" class="mt-0.5 size-4" />
+                    <p><strong>{{ $stillOpen['couriers']->format() }} do esperado ainda estão com os entregadores.</strong> <a href="#entregadores" class="font-semibold underline">Receba deles</a> antes de contar o dinheiro.</p>
+                </div>
+            @endunless
             @if (! $closing)
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-start gap-3">
@@ -120,7 +141,7 @@
                     @error('cash') <p class="field-error">{{ $message }}</p> @enderror
                     <div class="flex justify-end gap-2">
                         <button type="button" wire:click="$set('closing', false)" class="btn-secondary">Voltar</button>
-                        <button type="submit" class="btn-primary" wire:confirm="Fechar o caixa? Depois de fechado, ele não recebe mais lançamentos.">Confirmar fechamento</button>
+                        <button type="submit" class="btn-primary" wire:confirm="{{ ! $stillOpen['couriers']->isZero() ? 'Fechar o caixa com dinheiro ainda na mão dos entregadores? Esse valor vai aparecer como falta.' : ($stillOpen['commands'] || $stillOpen['orders'] ? 'Ainda há contas ou pedidos sem receber. Fechar o caixa mesmo assim?' : 'Fechar o caixa? Depois de fechado, ele não recebe mais lançamentos.') }}">Confirmar fechamento</button>
                     </div>
                 </form>
             @endif
@@ -128,7 +149,7 @@
 
         {{-- Movimentos --}}
         <section class="card overflow-hidden">
-            <div class="card-header"><h2 class="section-title">Movimentos</h2><span class="text-xs text-muted">{{ $movements->count() }} lançamento(s)</span></div>
+            <div class="card-header"><h2 class="section-title">Movimentos</h2><span class="text-xs text-muted">{{ \App\Support\Plural::of($movements->count(), 'lançamento', 'lançamentos') }}</span></div>
             <div class="overflow-x-auto">
                 <table class="table">
                     <thead><tr><th>Hora</th><th>Tipo</th><th>Forma</th><th>Origem</th><th class="text-right">Valor</th></tr></thead>
@@ -140,7 +161,7 @@
                                 <td>{{ $movement->method->name }}</td>
                                 <td class="text-muted">
                                     @if ($movement->order) Pedido #{{ $movement->order->number }}
-                                    @elseif ($movement->command) {{ $movement->command->displayName() }} (#{{ $movement->command->number }})
+                                    @elseif ($movement->command) {{ $movement->command->displayName() }} (#{{ $movement->command->number }}){{ $movement->reason ? ' · '.$movement->reason : '' }}
                                     @else {{ $movement->reason }} @endif
                                 </td>
                                 <td @class(['text-right font-semibold whitespace-nowrap tabular-nums', 'text-accent' => $movement->type->sign() < 0])>{{ $movement->type->sign() < 0 ? '- ' : '' }}{{ $movement->amount_cents->format() }}</td>

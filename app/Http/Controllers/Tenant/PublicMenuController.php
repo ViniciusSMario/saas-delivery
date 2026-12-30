@@ -6,6 +6,7 @@ use App\Modules\Delivery\DeliveryFees;
 use App\Modules\Establishment\AppIcon;
 use App\Modules\Establishment\Models\Establishment;
 use App\Modules\Establishment\Models\Setting;
+use App\Modules\Establishment\Models\SpecialHour;
 use App\Modules\Establishment\OpeningSchedule;
 use App\Modules\Menu\Models\Category;
 use App\Modules\Menu\Models\Combo;
@@ -15,6 +16,7 @@ use App\Modules\Orders\Enums\Fulfillment;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\PaymentMethod;
 use App\Modules\Orders\OrderEta;
+use App\Modules\Orders\OrderSchedule;
 use App\Modules\Orders\RushMode;
 use App\Modules\Promotions\CouponRules;
 use App\Modules\Promotions\Loyalty;
@@ -22,6 +24,7 @@ use App\Modules\Tables\Models\Command;
 use App\Modules\Tables\Models\DiningTable;
 use App\Modules\Tables\TableOrdering;
 use App\Support\Money;
+use App\Support\Photo;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -71,6 +74,8 @@ class PublicMenuController
             ->filter(fn (Category $category) => $category->products->isNotEmpty())
             // Os sabores dependem da categoria: já está carregada, não precisa buscar de novo por produto.
             ->each(fn (Category $category) => $category->products->each->setRelation('category', $category))
+            // À noite, a categoria do almoço vai para o fim.
+            ->sortBy(fn (Category $category) => $category->offHours($now) ? 1 : 0)
             ->values();
 
         $combos = Combo::where('is_active', true)->orderBy('position')->with(Combo::RELATIONS)->get()
@@ -83,6 +88,9 @@ class PublicMenuController
         $acceptsPickup = (bool) Setting::read('accepts_pickup', true);
         $products = $categories->flatMap->products;
         $popular = $this->popularProductIds();
+        $accepting = $isOpen && Setting::read('accepts_online_orders', true) && ! $pausedUntil && ($acceptsDelivery || $acceptsPickup);
+        // Dá para pedir marcando a hora, mesmo sem poder pedir para agora.
+        $scheduling = ! $table && (($acceptsDelivery && OrderSchedule::days(Fulfillment::Delivery)) || ($acceptsPickup && OrderSchedule::days(Fulfillment::Pickup)));
         $featured = $products->where('is_featured', true)->values();
 
         return view('public-menu.index', [
@@ -93,7 +101,9 @@ class PublicMenuController
             // Na mesa: conforme o pedido pelo QR code (modo e comanda aberta).
             'ordering' => $table
                 ? $tableState['ordering']
-                : $isOpen && Setting::read('accepts_online_orders', true) && ! $pausedUntil && ($acceptsDelivery || $acceptsPickup),
+                : $accepting || $scheduling,
+            'scheduling' => $scheduling,
+            'onlyScheduled' => $scheduling && ! $accepting,
             'table' => $table,
             'tableState' => $tableState,
             'tableUrl' => $table ? $base.'/mesa/'.$table->qr_token : null,
@@ -102,9 +112,15 @@ class PublicMenuController
             'loyaltyHeadline' => ! $table && app(Loyalty::class)->enabled() ? app(Loyalty::class)->headline() : null,
             'pausedUntil' => $isOpen && Setting::read('accepts_online_orders', true) ? $pausedUntil : null,
             'rushMinutes' => RushMode::extraMinutes(),
-            'catalog' => $this->catalog($categories, $base),
-            'todayLabel' => $schedule->todayLabel($now),
-            'week' => $schedule->week(),
+            'catalog' => $this->catalog($categories, $base, $now, $scheduling),
+            // O que não dá para pedir agora por causa do horário: id => "seg a sex, das 11:00 às 15:00".
+            'offHours' => $products->mapWithKeys(fn (Product $product) => [$product->id => $product->offHours($now)])->filter()->all(),
+            'combosOffHours' => $combos->mapWithKeys(fn (Combo $combo) => [$combo->id => $combo->offHours($now)])->filter()->all(),
+            'statusLabel' => $schedule->statusLabel($now),
+            'closedDetail' => $isOpen ? null : $schedule->closedDetail($now),
+            'week' => $schedule->week($now),
+            // Hoje já aparece na semana.
+            'specialDays' => SpecialHour::periods($now->startOfDay()->addDay(), $now->startOfDay()->addDays(45)),
             'today' => $now->dayOfWeek,
             'categories' => $categories,
             // Sem destaques escolhidos pelo restaurante, a vitrine mostra os mais pedidos.
@@ -115,6 +131,7 @@ class PublicMenuController
             'etaPickup' => OrderEta::now(Fulfillment::Pickup),
             'coupons' => app(CouponRules::class)->publicCoupons(),
             'timezone' => $timezone,
+            'now' => $now,
             'combos' => $combos,
             'deliveryFee' => app(DeliveryFees::class)->cheapest(),
             'zones' => DeliveryFees::byZone() ? app(DeliveryFees::class)->zones() : collect(),
@@ -129,7 +146,7 @@ class PublicMenuController
     /**
      * Conta da mesa para o cliente: pedidos (com itens e situação), taxa de serviço e total.
      *
-     * @return array{orders: Collection, subtotal: Money, service: Money, total: Money}
+     * @return array{orders: Collection, subtotal: Money, service: Money, total: Money, received: Money}
      */
     private function bill(Command $command): array
     {
@@ -137,7 +154,7 @@ class PublicMenuController
         $subtotal = Money::cents((int) $orders->sum(fn ($order) => $order->total_cents->cents));
         $service = Command::serviceFeeFor($subtotal, $command->service_fee_enabled);
 
-        return ['orders' => $orders, 'subtotal' => $subtotal, 'service' => $service, 'total' => $subtotal->add($service)];
+        return ['orders' => $orders, 'subtotal' => $subtotal, 'service' => $service, 'total' => $subtotal->add($service), 'received' => $command->received()];
     }
 
     /** Manifesto para "Adicionar à tela inicial": o cardápio abre como um app. */
@@ -191,24 +208,32 @@ class PublicMenuController
     }
 
     /** Dados que o app do cardápio (JS) usa: detalhe do produto, adicionais e busca. */
-    private function catalog(Collection $categories, string $base): array
+    private function catalog(Collection $categories, string $base, CarbonImmutable $now, bool $scheduling): array
     {
         return $categories->flatMap(fn (Category $category) => $category->products->map(fn (Product $product) => [
             'id' => $product->id,
             'name' => $product->name,
             'description' => $product->description,
             'category' => $category->name,
-            'price' => $product->price_cents->cents,
-            'available' => $product->canBeSold(),
+            'price' => $product->priceNow(moment: $now)->cents,
+            // Preço de antes, riscado (só com promoção valendo).
+            'was' => $product->promoPercentNow($now) ? $product->price_cents->cents : null,
+            'promo' => $product->promoPercentNow($now),
+            'promoWhen' => $product->promoPercentNow($now) ? $product->promoPrice()->when() : null,
+            // Fora do horário do item: só entra na sacola se der para marcar a hora.
+            'available' => $product->canBeSold() && ($scheduling || ! $product->offHours($now)),
+            'when' => $product->canBeSold() ? $product->offHours($now) : null,
             'categoryId' => $category->id,
             'sizes' => $product->sizeOptions()->map(fn ($row) => [
-                'id' => $row->category_size_id, 'name' => $row->size->name, 'price' => $row->price_cents->cents, 'maxFlavors' => $row->size->max_flavors,
+                'id' => $row->category_size_id, 'name' => $row->size->name, 'price' => $product->priceNow($row->price_cents, $now)->cents,
+                'was' => $product->promoPercentNow($now) ? $row->price_cents->cents : null, 'maxFlavors' => $row->size->max_flavors,
             ]),
             // Sem tamanho escolhido; com tamanhos, vale o limite de cada um.
             'maxFlavors' => $product->maxFlavors(null),
             'flavorRule' => $category->flavor_price_rule->value,
             'flavorRuleText' => $category->flavor_price_rule->customerText(),
-            'images' => $product->images->map(fn (ProductImage $image) => $base.'/imagens/'.$image->id)->values(),
+            'images' => $product->images->map(fn (ProductImage $image) => $image->url($base))->values(),
+            'thumb' => $product->images->first()?->url($base, small: true),
             'groups' => $product->addonGroups
                 ->filter(fn ($group) => $group->addons->isNotEmpty())
                 ->map(fn ($group) => [
@@ -226,26 +251,28 @@ class PublicMenuController
         ]))->keyBy('id')->all();
     }
 
-    public function productImage(ProductImage $image): Response
+    public function productImage(Request $request, ProductImage $image): Response
     {
         // Binding na conexão do tenant: id de outro estabelecimento não existe aqui.
         abort_unless($image->product()->active()->exists(), 404);
 
-        return $this->file($image->path);
+        return $this->file($request, $image->path);
     }
 
-    public function comboImage(Combo $combo): Response
+    public function comboImage(Request $request, Combo $combo): Response
     {
         abort_unless($combo->is_active && $combo->image_path, 404);
 
-        return $this->file($combo->image_path);
+        return $this->file($request, $combo->image_path);
     }
 
-    private function file(string $path): Response
+    /** ?p=1 pede a versão pequena; ?v= muda junto com a foto, então o celular pode guardá-la. */
+    private function file(Request $request, string $path): Response
     {
+        $path = Photo::pick($path, $request->boolean('p'));
         abort_unless(Storage::disk('tenant')->exists($path), 404);
 
-        return Storage::disk('tenant')->response($path, headers: ['Cache-Control' => 'public, max-age=3600']);
+        return Storage::disk('tenant')->response($path, headers: ['Cache-Control' => $request->has('v') ? 'public, max-age=2592000, immutable' : 'public, max-age=3600']);
     }
 
     /** Raiz do cardápio nesta URL (com ou sem o slug no caminho). */

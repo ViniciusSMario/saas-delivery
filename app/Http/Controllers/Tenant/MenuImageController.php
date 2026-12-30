@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Modules\Menu\Models\Combo;
 use App\Modules\Menu\Models\ProductImage;
+use App\Support\Photo;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -24,6 +25,7 @@ class MenuImageController
 
     private function file(string $path): Response
     {
+        $path = Photo::pick($path, request()->boolean('p'));
         abort_unless(Storage::disk('tenant')->exists($path), 404);
 
         return Storage::disk('tenant')->response($path, headers: ['Cache-Control' => 'private, max-age=300']);

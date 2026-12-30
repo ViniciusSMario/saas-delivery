@@ -61,7 +61,7 @@
         @endforeach
     </div>
 
-    <form wire:submit="save" id="dados-fiscais" class="card card-body scroll-mt-24">
+    <form wire:submit="save" data-guard id="dados-fiscais" class="card card-body scroll-mt-24">
         <h2 class="section-title">Dados fiscais da empresa</h2>
         <div class="mt-4 grid gap-4 sm:grid-cols-6">
             <div class="sm:col-span-6 lg:col-span-2">

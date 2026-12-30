@@ -55,7 +55,7 @@
             </div>
         </section>
 
-        <form wire:submit="save" class="card card-body h-fit space-y-4 xl:sticky xl:top-6">
+        <form wire:submit="save" data-guard class="card card-body h-fit space-y-4 xl:sticky xl:top-6">
             <h2 class="section-title">{{ $editingId ? 'Editar bairro' : 'Novo bairro' }}</h2>
             <div>
                 <label for="name" class="label">Bairro</label>

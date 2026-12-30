@@ -47,7 +47,7 @@
                     <span class="block text-sm leading-snug font-extrabold">{{ $product->name }}</span>
                 </span>
                 <span class="mt-2 flex w-full items-center justify-between">
-                    <span class="text-sm font-bold text-ink">@if ($product->isSized())<span class="block text-2xs font-normal text-muted">a partir de</span>@endif{{ $product->price_cents->format() }}@if ($product->addonGroups->isNotEmpty())<span class="font-normal text-muted"> +</span>@endif</span>
+                    <span class="text-sm font-bold text-ink">@if ($product->isSized())<span class="block text-2xs font-normal text-muted">a partir de</span>@endif<x-ui.price :product="$product" />@if ($product->addonGroups->isNotEmpty())<span class="font-normal text-muted"> +</span>@endif</span>
                     @include('livewire.tenant.partials.picker-add', ['qty' => $qty])
                 </span>
             </button>

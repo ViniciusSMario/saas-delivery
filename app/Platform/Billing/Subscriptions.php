@@ -7,6 +7,7 @@ use App\Platform\Models\Invoice;
 use App\Platform\Models\Plan;
 use App\Platform\Notifications\TenantNotice;
 use App\Platform\TenantOwners;
+use App\Support\Plural;
 use App\Support\TaxId;
 use App\Tenancy\Enums\TenantStatus;
 use App\Tenancy\Models\Tenant;
@@ -247,7 +248,7 @@ class Subscriptions
         foreach ($soon as $tenant) {
             if (! $tenant->events()->where('type', 'trial_reminder_sent')->exists()) {
                 $this->notify($tenant, 'Seu teste grátis está acabando', [
-                    "O teste grátis de {$tenant->name} termina em {$tenant->trialDaysLeft()} dia(s).",
+                    "O teste grátis de {$tenant->name} termina em ".Plural::of($tenant->trialDaysLeft(), 'dia', 'dias').'.',
                     'Escolha um plano para continuar usando sem interrupção. Leva um minuto, e o que você já cadastrou continua lá.',
                 ], 'Escolher plano', $this->tenantUrl($tenant, '/assinatura'), [
                     'Estabelecimento' => $tenant->name,

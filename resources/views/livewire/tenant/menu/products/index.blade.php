@@ -32,8 +32,16 @@
                 <option value="active">Ativos</option>
                 <option value="inactive">Inativos</option>
                 <option value="sold_out">Esgotados</option>
+                <option value="promo">Com promoção</option>
             </select>
         </div>
+
+        @if ($withoutCode)
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2.5 text-sm">
+                <span class="text-muted"><strong class="text-ink">{{ $withoutCode }}</strong> {{ $withoutCode === 1 ? 'produto está' : 'produtos estão' }} sem código do PDV.</span>
+                <button type="button" wire:click="previewNumbering" class="btn-secondary btn-sm bg-white">Numerar {{ $withoutCode === 1 ? 'o produto' : 'todos' }}</button>
+            </div>
+        @endif
 
         <div class="overflow-x-auto">
             <table class="table table-cards">
@@ -46,7 +54,7 @@
                             <td>
                                 <div class="flex items-center gap-3">
                                     @if ($product->cover)
-                                        <img src="{{ route('menu.images.show', $product->cover) }}" alt="" class="size-11 rounded-xl object-cover" loading="lazy">
+                                        <img src="{{ route('menu.images.show', ['image' => $product->cover, 'p' => 1]) }}" alt="" class="size-11 rounded-xl object-cover" loading="lazy">
                                     @else
                                         <div class="flex size-11 items-center justify-center rounded-full bg-primary-tint text-primary"><x-icon name="utensils" class="size-5" /></div>
                                     @endif
@@ -59,12 +67,14 @@
                                             @unless ($product->is_active)<span class="badge-gray">inativo</span>@endunless
                                             @unless ($product->is_available)<span class="badge-amber">esgotado</span>@endunless
                                             @if ($product->is_featured)<span class="badge-brand">destaque</span>@endif
+                                            @if ($promo = $product->promoPrice())<span @class(['badge-green' => $promo->isOn(), 'badge-gray' => ! $promo->isOn()])>{{ $promo->hasEnded() ? 'promoção encerrada' : 'promoção: '.$promo->label() }}</span>@endif
+                                            @if ($hours = $product->menuHours())<span class="badge-gray">{{ $hours->label() }}</span>@endif
                                         </p>
                                     </div>
                                 </div>
                             </td>
                             <td class="text-muted">{{ $product->category->name }}</td>
-                            <td class="text-right font-semibold whitespace-nowrap tabular-nums">@if ($product->isSized())<span class="block text-xs font-normal text-muted">a partir de</span>@endif{{ $product->price_cents->format() }}</td>
+                            <td class="text-right font-semibold whitespace-nowrap tabular-nums">@if ($product->isSized())<span class="block text-xs font-normal text-muted">a partir de</span>@endif<x-ui.price :product="$product" /></td>
                             <td class="text-right whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1">
                                     <button type="button" wire:click="toggleAvailability({{ $product->id }})" @class(['btn-sm', 'btn-ghost text-warning-ink hover:bg-primary-tint' => $product->is_available, 'btn-secondary' => ! $product->is_available])>
@@ -102,4 +112,36 @@
     </div>
 
     {{ $products->links() }}
+
+    @if ($numbering)
+        <div class="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-4 sm:items-center" wire:click.self="cancelNumbering" x-data @keydown.escape.window="$wire.cancelNumbering()">
+            <form wire:submit="saveNumbering" class="card flex max-h-full w-full max-w-lg flex-col gap-4 p-5" role="dialog" aria-modal="true" aria-label="Numerar produtos sem código">
+                <div>
+                    <h3 class="text-lg font-extrabold">Confira os códigos</h3>
+                    <p class="text-sm text-muted">Cada categoria segue a própria numeração. Quem já tem código não muda, e depois você pode trocar qualquer um no produto.</p>
+                </div>
+                @error('numbering') <p class="alert-warning"><x-icon name="alert" class="mt-0.5 size-4" /> <span>{{ $message }}</span></p> @enderror
+                <div class="min-h-0 flex-1 overflow-y-auto rounded-xl border border-line text-sm" tabindex="0" aria-label="Códigos novos">
+                    @foreach ($numberingGroups as $category => $rows)
+                        <section wire:key="numbering-{{ $rows->first()['product']->category_id }}">
+                            <h4 class="sticky top-0 border-b border-line bg-surface px-4 py-2 font-bold">{{ $category }}</h4>
+                            <ul class="divide-y divide-line">
+                                @foreach ($rows as $row)
+                                    <li class="flex items-baseline gap-3 px-4 py-2">
+                                        <span class="w-12 shrink-0 font-mono font-bold">{{ $row['code'] }}</span>
+                                        <span class="min-w-0 flex-1 break-words">{{ $row['product']->name }}</span>
+                                        @unless ($row['product']->is_active)<span class="badge-gray">inativo</span>@endunless
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </section>
+                    @endforeach
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" wire:click="cancelNumbering" class="btn-secondary">Cancelar</button>
+                    <button type="submit" class="btn-primary" wire:loading.attr="disabled"><x-icon name="check" class="size-4" /> Salvar {{ count($numbering) === 1 ? 'o código' : count($numbering).' códigos' }}</button>
+                </div>
+            </form>
+        </div>
+    @endif
 </div>

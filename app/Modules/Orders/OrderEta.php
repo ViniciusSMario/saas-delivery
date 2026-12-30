@@ -22,6 +22,9 @@ class OrderEta
 
     public const PICKUP_DEFAULT = 20;
 
+    /** Preparo de agendado quando o restaurante não mostra previsão. */
+    private const LEAD_DEFAULT = 30;
+
     /** Minutos configurados (null = o restaurante não mostra previsão). */
     public static function minutes(Fulfillment $fulfillment): ?int
     {
@@ -42,9 +45,19 @@ class OrderEta
         return $minutes ? $minutes + RushMode::extraMinutes() : null;
     }
 
+    /** Quanto antes do horário marcado o preparo de um pedido agendado precisa começar. */
+    public static function lead(Fulfillment $fulfillment, ?DeliveryZone $zone = null): int
+    {
+        return (int) ($zone?->eta_minutes ?: self::minutes($fulfillment) ?? self::LEAD_DEFAULT);
+    }
+
     /** Horário previsto para o pedido ficar pronto para retirada ou chegar ao cliente. */
     public static function for(Order $order): ?CarbonImmutable
     {
+        if ($order->scheduled_for) {
+            return CarbonImmutable::parse($order->scheduled_for);
+        }
+
         $minutes = self::minutes($order->fulfillment);
 
         if ($minutes && $order->fulfillment === Fulfillment::Delivery && $order->delivery_zone_id) {

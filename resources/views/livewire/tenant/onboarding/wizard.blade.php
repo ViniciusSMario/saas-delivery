@@ -109,9 +109,9 @@
                                 @endif
                             </div>
                             <div class="min-w-0 flex-1">
-                                <p class="label mb-1">Logo <span class="font-normal text-muted">(opcional, quadrado, até 2 MB)</span></p>
+                                <p class="label mb-1">Logo <span class="font-normal text-muted">(opcional, de preferência quadrado)</span></p>
                                 <label class="inline-flex cursor-pointer items-center gap-3">
-                                    <input wire:model="logo" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
+                                    <input wire:model="logo" type="file" data-photo="1024" accept="image/png,image/jpeg,image/webp" class="sr-only">
                                     <span class="btn-secondary btn-sm pointer-events-none"><x-icon name="store" class="size-4" /> {{ $hasLogo || $logo ? 'Trocar logo' : 'Escolher logo' }}</span>
                                     <span wire:loading wire:target="logo" class="text-xs text-muted">Enviando...</span>
                                 </label>

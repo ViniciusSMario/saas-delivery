@@ -74,7 +74,7 @@ it('mostra o histórico do cliente e permite apagar os dados pessoais (LGPD)', f
     activateTenant($tenant);
 
     Livewire::actingAs($gerente)->test(CustomerShow::class, ['customer' => $customer])
-        ->assertSee('2 pedido(s)', false)->assertSee('ticket médio R$ 45,00', false)
+        ->assertSee('2 pedidos', false)->assertSee('ticket médio R$ 45,00', false)
         ->set('notes', 'Alérgica a amendoim')->call('save')->assertHasNoErrors()
         ->call('anonymize')->assertRedirect(route('customers.index'));
 

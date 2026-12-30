@@ -2,10 +2,12 @@
 
 namespace App\Livewire\Tenant\Menu\Combos;
 
+use App\Livewire\Tenant\Concerns\EditsMenuHours;
 use App\Modules\Menu\Actions\SaveCombo;
 use App\Modules\Menu\Models\Combo;
 use App\Modules\Menu\Models\Product;
 use App\Support\Money;
+use App\Support\Photo;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -13,6 +15,7 @@ use Livewire\WithFileUploads;
 
 class Form extends Component
 {
+    use EditsMenuHours;
     use WithFileUploads;
 
     #[Locked]
@@ -42,6 +45,7 @@ class Form extends Component
             $this->price = $combo->price_cents->decimal();
             $this->is_active = $combo->is_active;
             $this->hasImage = (bool) $combo->image_path;
+            $this->fillMenuHours($combo->menuHours());
             $this->items = $combo->items->map(fn ($i) => ['product_id' => $i->product_id, 'size_id' => $i->category_size_id, 'quantity' => $i->quantity])->all();
         }
 
@@ -69,6 +73,11 @@ class Form extends Component
         $this->items = array_values($this->items);
     }
 
+    protected function messages(): array
+    {
+        return $this->menuHoursMessages();
+    }
+
     protected function rules(): array
     {
         return [
@@ -78,11 +87,12 @@ class Form extends Component
                 ? null
                 : $fail('Informe um preço válido, ex.: 59,90.')],
             'is_active' => ['boolean'],
-            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'image' => Photo::rules(),
             'items' => ['required', 'array', 'min:1', 'max:20'],
             'items.*.product_id' => ['required', Rule::exists('tenant.products', 'id')->whereNull('deleted_at')],
             'items.*.size_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:20'],
+            ...$this->menuHoursRules(),
         ];
     }
 
@@ -101,7 +111,7 @@ class Form extends Component
 
         $save->handle(
             $this->comboId ? Combo::findOrFail($this->comboId) : null,
-            ['name' => $this->name, 'description' => $this->description ?: null, 'price' => Money::parse($this->price), 'is_active' => $this->is_active],
+            ['name' => $this->name, 'description' => $this->description ?: null, 'price' => Money::parse($this->price), 'is_active' => $this->is_active, 'menu_hours' => $this->menuHoursData()],
             array_map(fn (array $row) => ['product_id' => (int) $row['product_id'], 'size_id' => ($row['size_id'] ?? null) ? (int) $row['size_id'] : null, 'quantity' => (int) $row['quantity']], $this->items),
             $this->image,
         );

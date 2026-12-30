@@ -1,4 +1,4 @@
-{{-- Pix do pedido, até o restaurante confirmar. Espera: $pix (PixAccount::charge) e $establishment. --}}
+{{-- Pix do pedido, até o restaurante confirmar. Espera: $order, $pix (PixAccount::charge) e $establishment. --}}
 <section class="card border-primary" aria-labelledby="pix-title"
          x-data="{
              copied: '',
@@ -13,6 +13,9 @@
             <h2 id="pix-title" class="text-xl font-black tracking-[-0.018em]">Pague com Pix</h2>
             <p class="text-2xl font-black tabular-nums">{{ $pix['amount'] }}</p>
         </div>
+        @if ($order->isPartlyPaid())
+            <p class="text-sm text-muted">É só a diferença do pedido alterado: {{ $order->amountPaid()->format() }} já foram pagos.</p>
+        @endif
 
         <div>
             <button type="button" class="btn-primary btn-lg w-full" @click="copy('code', @js($pix['code']))">

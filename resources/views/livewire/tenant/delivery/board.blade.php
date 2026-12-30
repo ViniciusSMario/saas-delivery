@@ -53,7 +53,7 @@
         <h2 class="section-title hidden items-center gap-2 lg:flex"><x-icon name="bag" class="size-5 text-success-ink" /> Prontos para sair ({{ $ready->count() }})</h2>
         @if ($ready->isEmpty())
             <div class="card">
-                <x-ui.empty icon="bag" title="Nenhum pedido pronto agora" :text="$preparing->isNotEmpty() ? $preparing->count().' entrega(s) em preparo na cozinha. O celular vibra quando ficar pronto.' : 'Os pedidos de entrega aparecem aqui quando a cozinha marca como pronto.'" />
+                <x-ui.empty icon="bag" title="Nenhum pedido pronto agora" :text="$preparing->isNotEmpty() ? \App\Support\Plural::of($preparing->count(), 'entrega', 'entregas').' em preparo na cozinha. O celular vibra quando ficar pronto.' : 'Os pedidos de entrega aparecem aqui quando a cozinha marca como pronto.'" />
             </div>
         @else
             <div class="grid gap-3 lg:grid-cols-2">
@@ -76,10 +76,26 @@
                 <span class="text-muted">{{ $myDay['fees']->format() }} em taxas de entrega</span>
             </p>
         </div>
+        @if ($myCash)
+            <div class="flex items-center gap-3 rounded-2xl border border-primary bg-primary-tint px-4 py-3">
+                <span class="flex size-10 items-center justify-center rounded-full bg-primary text-on-primary"><x-icon name="cash" class="size-5" /></span>
+                <p class="flex-1 text-sm">
+                    <span class="block font-semibold">{{ $myCash->format() }} em dinheiro com você</span>
+                    <span class="text-muted">Entregue no caixa quando voltar (já conta o troco que você levou).</span>
+                </p>
+            </div>
+        @endif
     @endif
 
     {{-- Gerência --}}
     @if ($manager)
+        @unless ($courierCash->isZero())
+            <a href="{{ route('cash.current') }}#entregadores" wire:navigate class="flex items-center gap-3 rounded-2xl border border-primary bg-primary-tint px-4 py-3">
+                <span class="flex size-10 items-center justify-center rounded-full bg-primary text-on-primary"><x-icon name="cash" class="size-5" /></span>
+                <span class="flex-1 text-sm"><span class="block font-semibold">{{ $courierCash->format() }} em dinheiro com os entregadores</span><span class="text-muted">Receba no Caixa quando eles voltarem.</span></span>
+                <x-icon name="chevron-right" class="size-5 text-muted" />
+            </a>
+        @endunless
         @if ($others->isNotEmpty())
             <section class="space-y-3">
                 <h2 class="section-title">Na rua com outros entregadores ({{ $others->count() }})</h2>

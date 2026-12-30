@@ -1,5 +1,6 @@
 @php
-    $productImage = fn ($image) => $base.'/imagens/'.$image->id;
+    $comboImage = fn ($combo) => $combo->image_path ? $base.'/combos/'.$combo->id.'/imagem?v='.\App\Support\Photo::version($combo->image_path).'&p=1' : null;
+    $logoUrl = $base.'/logo?v='.\App\Support\Photo::version($establishment->logo_path);
     // Na mesa (QR code), o carrinho fecha no pedido da mesa; no cardápio normal, no checkout de entrega/retirada.
     $checkoutUrl = $table ? $tableUrl.'/pedido' : $base.'/pedido';
     $name = $establishment->trade_name ?: tenant()->name;
@@ -12,8 +13,11 @@
         'price' => $combo->price_cents->cents,
         'items' => $combo->items->map(fn ($i) => $i->quantity.'× '.$i->label())->implode(' · '),
         'description' => $combo->description,
-        'image' => $combo->image_path ? $base.'/combos/'.$combo->id.'/imagem' : null,
+        'image' => $comboImage($combo),
+        'when' => $scheduling ? null : ($combosOffHours[$combo->id] ?? null),
     ])->values();
+    // Dá para vender e está no horário do item (ou dá para marcar a hora).
+    $sellable = fn ($product) => $product->canBeSold() && ($scheduling || ! isset($offHours[$product->id]));
 @endphp
 <x-layouts.public :title="'Cardápio · '.$name">
     <x-slot:head>
@@ -27,13 +31,13 @@
             <header class="relative">
                 <div @class(['relative overflow-hidden bg-primary pt-safe', 'h-52' => $establishment->cover_path, 'h-36' => ! $establishment->cover_path])>
                     @if ($establishment->cover_path)
-                        <img src="{{ $base }}/capa?v={{ substr(md5($establishment->cover_path), 0, 8) }}" alt="" class="absolute inset-0 size-full object-cover" fetchpriority="high">
+                        <img src="{{ $base }}/capa?v={{ \App\Support\Photo::version($establishment->cover_path) }}" alt="" class="absolute inset-0 size-full object-cover" fetchpriority="high">
                     @endif
                     <div class="relative flex justify-end gap-2 p-3">
                         <button type="button" @click="share()" class="flex size-11 items-center justify-center rounded-full bg-white text-ink transition duration-150 hover:bg-surface hover:bg-black/30" aria-label="Compartilhar cardápio">
                             <x-icon name="share" class="size-5" />
                         </button>
-                        <a href="#loja" class="flex size-11 items-center justify-center rounded-full bg-white text-ink transition duration-150 hover:bg-surface hover:bg-black/30" aria-label="Informações da loja">
+                        <a href="#loja" class="flex size-11 items-center justify-center rounded-full bg-white text-ink transition duration-150 hover:bg-surface hover:bg-black/30" aria-label="Informações do restaurante">
                             <x-icon name="info" class="size-5" />
                         </a>
                     </div>
@@ -43,7 +47,7 @@
                     <div class="card p-4">
                         <div class="flex items-start gap-3">
                             @if ($establishment->logo_path)
-                                <img src="{{ $base }}/logo" alt="Logo de {{ $name }}" class="-mt-10 size-20 shrink-0 rounded-2xl border-4 border-white bg-white object-contain">
+                                <img src="{{ $logoUrl }}" alt="Logo de {{ $name }}" class="-mt-10 size-20 shrink-0 rounded-2xl border-4 border-white bg-white object-contain">
                             @else
                                 <span class="-mt-10 flex size-20 shrink-0 items-center justify-center rounded-2xl border-4 border-white bg-ink text-3xl font-black text-primary">{{ mb_strtoupper(mb_substr($name, 0, 1)) }}</span>
                             @endif
@@ -54,7 +58,7 @@
                                         <span @class(['size-1.5 rounded-full', 'bg-success-strong animate-pulse' => $isOpen, 'bg-muted' => ! $isOpen])></span>
                                         {{ $isOpen ? 'Aberto agora' : 'Fechado agora' }}
                                     </span>
-                                    <span class="text-muted">{{ $todayLabel }}</span>
+                                    <span class="text-muted">{{ $statusLabel }}</span>
                                 </p>
                             </div>
                         </div>
@@ -69,7 +73,7 @@
                         <div class="mt-3 flex flex-wrap gap-2 text-xs font-medium text-ink">
                             @if ($table)
                                 <span class="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 font-bold text-on-primary">
-                                    <x-icon name="table" class="size-4" /> Mesa {{ $table->name }}
+                                    <x-icon name="table" class="size-4" /> {{ $table->label() }}
                                 </span>
                             @else
                             @if ($acceptsDelivery)
@@ -140,11 +144,16 @@
                         @if ($ordering)
                             <div class="mt-3 flex items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-line">
                                 <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-tint text-ink"><x-icon name="qr" class="size-5" /></span>
-                                <p class="min-w-0 text-sm leading-snug"><strong class="block">Peça por aqui</strong> <span class="text-muted">Seu pedido vai direto para a cozinha e entra na conta da mesa {{ $table->name }}.</span></p>
+                                <p class="min-w-0 text-sm leading-snug"><strong class="block">Peça por aqui</strong> <span class="text-muted">Seu pedido vai direto para a cozinha e entra na conta da mesa {{ $table->shortName() }}.</span></p>
                             </div>
                         @else
                             <div class="alert-warning mt-3"><x-icon name="info" class="mt-0.5 size-4" /> <span>{{ $tableState['reason'] }}</span></div>
                         @endif
+                    @elseif ($onlyScheduled)
+                        <div class="alert-warning mt-3">
+                            <x-icon name="clock" class="mt-0.5 size-4" />
+                            <span>{{ $isOpen ? 'Estamos com muitos pedidos e pausamos os pedidos para agora.' : trim('Estamos fechados agora. '.$closedDetail) }} <strong>Você já pode pedir e marcar o horário.</strong></span>
+                        </div>
                     @elseif ($pausedUntil && ! $ordering)
                         {{-- Hora do sufoco: pausa curta, com o horário em que os pedidos voltam. --}}
                         <div class="alert-warning mt-3">
@@ -154,7 +163,7 @@
                     @elseif (! $ordering)
                         <div class="alert-warning mt-3">
                             <x-icon name="clock" class="mt-0.5 size-4" />
-                            <span>{{ $isOpen ? 'Pedidos online indisponíveis no momento.' : 'Estamos fechados agora. Você pode ver o cardápio; os pedidos voltam no próximo horário de funcionamento.' }}</span>
+                            <span>{{ $isOpen ? 'Pedidos online indisponíveis no momento.' : trim('Estamos fechados agora. '.$closedDetail).' Enquanto isso, você pode ver o cardápio.' }}</span>
                         </div>
                     @elseif ($rushMinutes)
                         <div class="alert-warning mt-3">
@@ -183,7 +192,7 @@
                         @if ($ordering)
                             {{-- Carrinho sempre à mão, com a quantidade de itens. --}}
                             <a href="{{ $checkoutUrl }}" class="relative flex size-12 shrink-0 items-center justify-center rounded-full bg-surface text-ink transition duration-150 hover:bg-surface-2 active:scale-95"
-                               :class="$store.cart.count > 0 && 'bg-primary hover:bg-primary-light'" :aria-label="'Carrinho, ' + $store.cart.count + ' itens'">
+                               :class="$store.cart.count > 0 && 'bg-primary hover:bg-primary-light'" :aria-label="'{{ $table ? 'Pedido' : 'Sacola' }}, ' + ($store.cart.count === 1 ? '1 item' : $store.cart.count + ' itens')">
                                 <x-icon name="bag" class="size-5" />
                                 <span x-cloak x-show="$store.cart.count > 0" x-text="$store.cart.count"
                                       class="absolute -top-1.5 -right-1.5 flex min-w-5 items-center justify-center rounded-full bg-accent px-1 text-2xs font-extrabold text-white ring-2 ring-white"></span>
@@ -229,30 +238,36 @@
                                         class="relative w-[78%] max-w-80 shrink-0 snap-start overflow-hidden rounded-2xl border border-line bg-white text-left transition active:scale-[0.98]">
                                     <div class="relative">
                                         @if ($product->images->first())
-                                            <img src="{{ $productImage($product->images->first()) }}" alt="" loading="lazy" @class(['aspect-[16/10] w-full object-cover', 'grayscale' => ! $product->canBeSold()])>
+                                            <img src="{{ $product->images->first()->url($base, small: true) }}" alt="" loading="lazy" @class(['aspect-[16/10] w-full object-cover', 'grayscale' => ! $sellable($product)])>
                                         @else
                                             <div class="flex h-24 w-full items-center justify-center bg-surface text-muted">
                                                 <x-icon name="utensils" class="size-8" />
                                             </div>
                                         @endif
-                                        @if (in_array($product->id, $popular, true))
+                                        @if ($percent = $product->promoPercentNow($now))
+                                            <span class="badge-green absolute top-2 left-2">−{{ $percent }}%</span>
+                                        @elseif (in_array($product->id, $popular, true))
                                             <span class="flag absolute top-2 left-2"><x-icon name="flame" class="size-3.5" /> Mais pedido</span>
                                         @endif
-                                        <span x-cloak x-show="$store.cart.qty({{ $product->id }})" x-text="$store.cart.qty({{ $product->id }}) + ' no carrinho'"
+                                        <span x-cloak x-show="$store.cart.qty({{ $product->id }})" x-text="$store.cart.qty({{ $product->id }}) + ' {{ $table ? 'no pedido' : 'na sacola' }}'"
                                               class="badge-brand absolute top-2 right-2"></span>
                                     </div>
                                     <div class="flex items-end gap-3 p-4">
                                         <div class="min-w-0 flex-1">
                                             <p class="truncate text-lg font-extrabold tracking-[-0.015em]">{{ $product->name }}</p>
                                             @if ($product->description)<p class="mt-0.5 truncate text-sm text-muted">{{ $product->description }}</p>@endif
-                                            <p class="mt-1.5 font-bold tabular-nums">@if ($product->isSized())<span class="font-normal text-muted">A partir de</span> @endif{{ $product->price_cents->format() }}</p>
+                                            <p class="mt-1.5 font-bold tabular-nums">@if ($product->isSized())<span class="font-normal text-muted">A partir de</span> @endif<x-ui.price :product="$product" :now="$now" /></p>
+                                            @include('public-menu.partials.promo-line')
                                         </div>
-                                        @if ($ordering && $product->canBeSold())
+                                        @if ($ordering && $sellable($product))
                                             <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary"><x-icon name="plus" class="size-5" stroke="2.4" /></span>
                                         @elseif (! $product->canBeSold())
                                             <span class="badge-gray shrink-0">Esgotado</span>
                                         @endif
                                     </div>
+                                    @if ($product->canBeSold() && ($when = $offHours[$product->id] ?? null))
+                                        <p class="-mt-2 flex items-center gap-1.5 px-4 pb-4 text-xs font-semibold text-muted"><x-icon name="clock" class="size-3.5" /> Só {{ $when }}</p>
+                                    @endif
                                 </button>
                             @endforeach
                         </div>
@@ -267,7 +282,7 @@
                             @foreach ($combos as $combo)
                                 <article class="card flex gap-3 overflow-hidden p-3">
                                     @if ($combo->image_path)
-                                        <img src="{{ $base }}/combos/{{ $combo->id }}/imagem" alt="" loading="lazy" class="size-24 shrink-0 rounded-xl object-cover">
+                                        <img src="{{ $comboImage($combo) }}" alt="" loading="lazy" class="size-24 shrink-0 rounded-xl object-cover">
                                     @endif
                                     <div class="min-w-0 flex-1">
                                         <div class="flex items-start justify-between gap-2">
@@ -281,8 +296,11 @@
                                             <p class="mt-1 line-clamp-2 text-sm text-muted">{{ $combo->description }}</p>
                                         @endif
                                         <div class="mt-2 flex items-center justify-between gap-2">
-                                            <p class="font-bold">{{ $combo->price_cents->format() }}</p>
-                                            @if ($ordering)
+                                            @php($when = $combosOffHours[$combo->id] ?? null)
+                                            <p class="font-bold">{{ $combo->price_cents->format() }}@if ($when && $scheduling)<span class="block text-xs font-semibold text-muted">Só {{ $when }}</span>@endif</p>
+                                            @if ($when && ! $scheduling)
+                                                <span class="flex items-center gap-1 text-xs font-semibold text-muted"><x-icon name="clock" class="size-3.5" /> Só {{ $when }}</span>
+                                            @elseif ($ordering)
                                                 <button type="button" class="btn-primary btn-sm"
                                                         @click="$store.cart.add({ type: 'combo', id: {{ $combo->id }}, name: @js($combo->name), unit: {{ $combo->price_cents->cents }}, addons: [], quantity: 1, notes: '' })">
                                                     <x-icon name="plus" class="size-4" /> Adicionar
@@ -299,7 +317,11 @@
                 {{-- Categorias e produtos --}}
                 @foreach ($categories as $category)
                     <section id="categoria-{{ $category->id }}" data-menu-section class="scroll-mt-20">
+                        @php($categoryOff = $category->offHours($now))
                         <h2 class="section-title">{{ $category->name }}</h2>
+                        @if ($hours = $category->menuHours())
+                            <p class="mt-0.5 flex items-center gap-1.5 text-sm font-semibold text-muted"><x-icon name="clock" class="size-4" /> {{ $categoryOff ? 'Só '.$hours->label() : \Illuminate\Support\Str::ucfirst($hours->label()) }}</p>
+                        @endif
                         @if ($category->description)
                             <p class="text-sm text-muted">{{ $category->description }}</p>
                         @endif
@@ -308,7 +330,7 @@
                             @foreach ($category->products as $product)
                                 <button type="button" @click="$dispatch('open-product', {{ $product->id }})"
                                         class="flex w-full gap-3 p-4 text-left transition hover:bg-surface active:bg-surface">
-                                    <div @class(['min-w-0 flex-1', 'dim' => ! $product->canBeSold()])>
+                                    <div @class(['min-w-0 flex-1', 'dim' => ! $sellable($product)])>
                                         @if (in_array($product->id, $popular, true))
                                             <span class="flag mb-1.5"><x-icon name="flame" class="size-3.5" /> Mais pedido</span>
                                         @endif
@@ -319,19 +341,25 @@
                                         <p class="mt-2 flex flex-wrap items-center gap-2 text-sm">
                                             <span class="font-bold text-ink">
                                                 @if ($product->isSized() || $product->addonGroups->contains(fn ($g) => $g->isRequired()))<span class="font-normal text-muted">A partir de</span>@endif
-                                                {{ $product->price_cents->format() }}
+                                                <x-ui.price :product="$product" :now="$now" />
                                             </span>
+                                            @if ($percent = $product->promoPercentNow($now))<span class="badge-green">−{{ $percent }}%</span>@endif
                                             @unless ($product->canBeSold())
                                                 <span class="badge-gray">Esgotado</span>
                                             @endunless
-                                            <span x-cloak x-show="$store.cart.qty({{ $product->id }})" x-text="$store.cart.qty({{ $product->id }}) + ' no carrinho'" class="badge-brand"></span>
+                                            {{-- Categoria inteira fora do horário: já está dito no título dela. --}}
+                                            @if ($product->canBeSold() && ! $categoryOff && ($when = $offHours[$product->id] ?? null))
+                                                <span class="flex items-center gap-1 text-xs font-semibold text-muted"><x-icon name="clock" class="size-3.5" /> Só {{ $when }}</span>
+                                            @endif
+                                            <span x-cloak x-show="$store.cart.qty({{ $product->id }})" x-text="$store.cart.qty({{ $product->id }}) + ' {{ $table ? 'no pedido' : 'na sacola' }}'" class="badge-brand"></span>
                                         </p>
+                                        @include('public-menu.partials.promo-line')
                                     </div>
                                     <div class="relative shrink-0">
                                         @if ($product->images->first())
-                                            <img src="{{ $productImage($product->images->first()) }}" alt="" loading="lazy" @class(['size-28 rounded-xl object-cover', 'grayscale' => ! $product->canBeSold()])>
+                                            <img src="{{ $product->images->first()->url($base, small: true) }}" alt="" loading="lazy" @class(['size-28 rounded-xl object-cover', 'grayscale' => ! $sellable($product)])>
                                         @endif
-                                        @if ($ordering && $product->canBeSold())
+                                        @if ($ordering && $sellable($product))
                                             <span @class([
                                                 'flex size-9 items-center justify-center rounded-full bg-primary text-on-primary ring-2 ring-white',
                                                 'absolute -right-1 -bottom-1' => $product->images->isNotEmpty(),
@@ -453,11 +481,11 @@
         <div x-show="tab === 'loja'" x-cloak class="space-y-4 px-4 pt-6">
             <div class="flex items-center gap-3">
                 @if ($establishment->logo_path)
-                    <img src="{{ $base }}/logo" alt="" class="size-14 rounded-xl border border-line bg-white object-contain">
+                    <img src="{{ $logoUrl }}" alt="" class="size-14 rounded-xl border border-line bg-white object-contain">
                 @endif
                 <div class="min-w-0">
                     <h1 class="truncate page-title">{{ $name }}</h1>
-                    <p class="text-sm {{ $isOpen ? 'text-success-ink' : 'text-muted' }}">{{ $isOpen ? 'Aberto agora' : 'Fechado agora' }} · {{ $todayLabel }}</p>
+                    <p class="text-sm {{ $isOpen ? 'text-success-ink' : 'text-muted' }}">{{ $isOpen ? 'Aberto agora' : 'Fechado agora' }} · {{ $statusLabel }}</p>
                 </div>
             </div>
 
@@ -491,9 +519,18 @@
                     @foreach ($week as $day)
                         <div @class(['flex justify-between px-5 py-2.5', 'bg-primary-tint font-semibold text-ink' => $day['weekday'] === $today])>
                             <dt>{{ $day['label'] }} @if ($day['weekday'] === $today)<span class="badge-brand ml-1">Hoje</span>@endif</dt>
-                            <dd @class(['text-muted' => $day['hours'] === 'Fechado'])>{{ $day['hours'] }}</dd>
+                            <dd @class(['text-muted' => $day['hours'] === 'Fechado'])>{{ $day['hours'] }}{{ $day['note'] ? ' · '.$day['note'] : '' }}</dd>
                         </div>
                     @endforeach
+                    @if ($specialDays->isNotEmpty())
+                        <div class="px-5 pt-4 pb-1 font-semibold">Próximas datas diferentes</div>
+                        @foreach ($specialDays as $period)
+                            <div class="flex justify-between gap-3 px-5 py-2.5">
+                                <dt>{{ $period['label'] }}@if ($period['note'])<span class="text-muted"> · {{ $period['note'] }}</span>@endif</dt>
+                                <dd @class(['shrink-0', 'text-muted' => $period['hours'] === 'Fechado'])>{{ $period['hours'] }}</dd>
+                            </div>
+                        @endforeach
+                    @endif
                 </dl>
             </section>
 
@@ -571,7 +608,7 @@
                         <span class="absolute -top-1.5 -right-2 flex min-w-5 items-center justify-center rounded-full bg-accent px-1 text-2xs font-extrabold text-white" x-text="$store.cart.count"></span>
                     </span>
                     <span class="flex-1 leading-tight">
-                        <span class="block font-extrabold">Ver carrinho</span>
+                        <span class="block font-extrabold">{{ $table ? 'Ver pedido' : 'Ver sacola' }}</span>
                         <span class="block text-xs text-on-primary" x-text="$store.cart.count === 1 ? '1 item' : $store.cart.count + ' itens'"></span>
                     </span>
                     <span class="text-lg font-black tabular-nums" x-text="money($store.cart.subtotal)"></span>
@@ -627,8 +664,10 @@
                                     <p class="stat-label" x-text="product.category"></p>
                                     <h3 class="mt-1 text-2xl font-black tracking-[-0.018em]" x-text="product.name"></h3>
                                     <p class="mt-2 text-sm whitespace-pre-line text-muted" x-show="product.description" x-text="product.description"></p>
-                                    <p class="mt-3 text-lg font-extrabold tabular-nums"><span class="text-sm font-normal text-muted" x-show="product.sizes.length && ! size">A partir de </span><span x-text="money(unit)"></span></p>
-                                    <p x-show="! product.available" class="alert-warning mt-3">Esgotado no momento.</p>
+                                    <p class="mt-3 text-lg font-extrabold tabular-nums"><span class="text-sm font-normal text-muted" x-show="product.sizes.length && ! size">A partir de </span><s class="mr-1.5 text-base font-normal text-muted" x-show="unitWas" x-text="money(unitWas || 0)"></s><span x-text="money(unit)"></span> <span class="badge-green align-middle" x-show="product.promo" x-text="'−' + product.promo + '%'"></span></p>
+                                    <p class="mt-1 text-sm font-semibold text-success-ink" x-show="product.promoWhen" x-text="'Promoção ' + product.promoWhen"></p>
+                                    <p x-show="! product.available && ! product.when" class="alert-warning mt-3">Esgotado no momento.</p>
+                                    <p x-show="product.when" class="alert-warning mt-3"><x-icon name="clock" class="mt-0.5 size-4" /><span x-text="product.available ? 'Este item sai ' + product.when + '. Marque a hora na sacola.' : 'Só dá para pedir ' + product.when + '.'"></span></p>
                                     <p x-show="product.available && ! ordering" class="mt-3 text-sm text-muted">Pedidos online indisponíveis agora.</p>
                                 </div>
 
@@ -645,6 +684,7 @@
                                                             @click="pickSize(option.id)" :disabled="! canOrder" :aria-pressed="sizeId === option.id">
                                                         <span class="min-w-0">
                                                             <span class="block font-medium" x-text="option.name"></span>
+                                                            <s class="text-muted" x-show="option.was" x-text="money(option.was || 0)"></s>
                                                             <span class="block text-muted" x-text="money(option.price) + (option.maxFlavors > 1 ? ' · até ' + option.maxFlavors + ' sabores' : '')"></span>
                                                         </span>
                                                         <span x-show="canOrder" class="flex size-6 shrink-0 items-center justify-center rounded-full border-[1.5px] transition duration-150"

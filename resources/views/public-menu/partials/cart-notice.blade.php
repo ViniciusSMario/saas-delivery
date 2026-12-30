@@ -6,6 +6,6 @@
         @unless ($told)
             <p x-show="$store.cart.changed">O preço mudou desde que você escolheu. Confira o novo total antes de enviar.</p>
         @endunless
-        <p x-show="$store.cart.blocked">Tem item que não dá para pedir agora. Tire o item para enviar o pedido.</p>
+        <p x-show="$store.cart.blocked">{{ ($scheduling ?? false) ? 'Tem item que não sai nesse horário. Marque outra hora ou tire o item.' : 'Tem item que não dá para pedir agora. Tire o item para enviar o pedido.' }}</p>
     </div>
 </div>

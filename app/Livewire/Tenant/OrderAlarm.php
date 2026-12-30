@@ -2,16 +2,22 @@
 
 namespace App\Livewire\Tenant;
 
+use App\Livewire\Tenant\Concerns\Toasts;
 use App\Modules\Access\Models\AuditLog;
 use App\Modules\Access\Models\User;
+use App\Modules\Establishment\OpeningSchedule;
 use App\Modules\Orders\Actions\ChangeOrderStatus;
+use App\Modules\Orders\Actions\ScheduledOrders;
 use App\Modules\Orders\Enums\OrderSource;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\PixAccount;
+use App\Modules\Printing\Models\PrintJob;
 use App\Modules\Tables\CommandStatus;
 use App\Modules\Tables\Models\Command;
+use App\Support\Plural;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -25,12 +31,15 @@ use Livewire\Component;
  *
  * - Pedido do cardápio online e pedido lançado na mesa → quem atende pedidos ("Aceitar").
  * - Conta pedida → quem recebe no caixa ("Receber").
+ * - Cupom parado na impressora → quem atende pedidos ("Abrir"). Sem som: o pedido já tocou.
  *
  * Quem fez a ação não é avisado dela. No painel de pedidos os pedidos saem do cartão (já
  * estão na coluna Recebido), mas o som continua.
  */
 class OrderAlarm extends Component
 {
+    use Toasts;
+
     public const SHOWN = 4;
 
     /** Pedido de mesa: há casas que só usam a impressão e nunca aceitam no painel; não toca para sempre. */
@@ -41,27 +50,42 @@ class OrderAlarm extends Component
 
     public bool $onBoard = false;
 
+    /** Na própria estação de impressão os cupons parados já estão na tela. */
+    public bool $onPrinting = false;
+
+    /** @var list<int> pedidos que o cliente cancelou há pouco e que esta tela já contou */
+    public array $toldCancelled = [];
+
     /** Recebendo uma conta ou vendendo no balcão: só a pílula, para não cobrir o pagamento. */
     public bool $compact = false;
 
-    /** Na comanda, até o tablet, os botões de lançar ficam presos embaixo: o aviso sobe. */
+    /** Na comanda e ao alterar um pedido, até o tablet, os botões ficam presos embaixo: o aviso sobe. */
     public bool $raised = false;
 
     public function mount(): void
     {
         $this->onBoard = request()->routeIs('orders.board');
-        $this->raised = request()->routeIs('tables.command');
+        $this->onPrinting = request()->routeIs('printing.*');
+        // Cancelado bem na hora da troca de tela ainda é novidade; antes disso, a outra tela já contou.
+        $this->toldCancelled = $this->cancelledByCustomer()->where('cancelled_at', '<', now()->subSeconds(15))->modelKeys();
+        $this->raised = request()->routeIs('tables.command', 'orders.edit');
         $this->compact = $this->raised || request()->routeIs('orders.counter', 'orders.show');
     }
 
-    /** Aceitar = iniciar o preparo. Se outra pessoa aceitou antes, o cartão só atualiza. */
-    public function accept(int $orderId, ChangeOrderStatus $change): void
+    /** Aceitar = iniciar o preparo (ou confirmar o horário, se é para depois). Se outra pessoa aceitou antes, o cartão só atualiza. */
+    public function accept(int $orderId, ChangeOrderStatus $change, ScheduledOrders $scheduled): void
     {
         $this->authorize('orders.manage');
 
         $order = $this->waiting()->find($orderId);
 
         if (! $order) {
+            return;
+        }
+
+        if ($order->isForLater()) {
+            $scheduled->confirm($order, $this->user());
+
             return;
         }
 
@@ -76,7 +100,8 @@ class OrderAlarm extends Component
     private function waiting(): Builder
     {
         return Order::query()->where('status', OrderStatus::Received->value)->where(fn (Builder $q) => $q
-            ->where('source', OrderSource::Online->value)
+            // O agendado chama duas vezes: para confirmar o horário e na hora de preparar.
+            ->where(fn (Builder $q) => $q->where('source', OrderSource::Online->value)->where(fn (Builder $q) => $q->due()->orWhereNull('schedule_confirmed_at')))
             ->orWhere(fn (Builder $q) => $q
                 ->where('source', OrderSource::Table->value)
                 ->where('created_at', '>=', now()->subMinutes(self::TABLE_ORDER_MINUTES))
@@ -125,6 +150,28 @@ class OrderAlarm extends Component
             ->values();
     }
 
+    private function cancelledByCustomer(): EloquentCollection
+    {
+        return Order::where('source', OrderSource::Online->value)
+            ->where('status', OrderStatus::Cancelled->value)
+            ->where('cancel_reason', Order::CANCELLED_BY_CUSTOMER)
+            ->where('cancelled_at', '>=', now()->subMinutes(2))
+            ->orderBy('id')
+            ->get(['id', 'number', 'cancelled_at']);
+    }
+
+    /** O pedido some do cartão quando o cliente desiste: diz por quê, para ninguém começar a preparar. */
+    private function tellCancelled(): void
+    {
+        $cancelled = $this->cancelledByCustomer();
+
+        foreach ($cancelled->except($this->toldCancelled) as $order) {
+            $this->toast("O cliente cancelou o pedido #{$order->number}. Não precisa preparar.", 'warning');
+        }
+
+        $this->toldCancelled = $cancelled->modelKeys();
+    }
+
     private function user(): User
     {
         return Auth::guard('web')->user();
@@ -142,11 +189,24 @@ class OrderAlarm extends Component
     public function render()
     {
         $user = $this->user();
-        $waiting = $user->can('orders.manage') ? $this->waiting()->oldest()->get(['id', 'source']) : collect();
+
+        if ($user->can('orders.manage')) {
+            app(ScheduledOrders::class)->releaseDue();
+        }
+
+        $waiting = $user->can('orders.manage') ? $this->waiting()->oldest()->get(['id', 'source', 'status', 'scheduled_for', 'schedule_released_at']) : collect();
+        // Agendado que chega com a casa fechada aparece no cartão, mas não toca a noite toda.
+        $quiet = $waiting->contains(fn (Order $order) => $order->isForLater()) && ! OpeningSchedule::isOpenNow();
         $bills = $user->can('cash.operate') ? $this->bills() : collect();
+        $stuck = $user->can('orders.manage') && ! $this->onPrinting ? PrintJob::stuck() : collect();
+
+        if ($user->can('orders.manage')) {
+            $this->tellCancelled();
+        }
 
         $this->dispatch('order-alarm',
-            online: $waiting->where('source', OrderSource::Online)->pluck('id')->values()->all(),
+            // Outra chave na hora de preparar: quem silenciou a chegada do agendado ouve de novo.
+            online: $waiting->where('source', OrderSource::Online)->reject(fn (Order $order) => $quiet && $order->isForLater())->map(fn (Order $order) => $order->schedule_released_at ? $order->id.'-preparar' : $order->id)->values()->all(),
             table: $waiting->where('source', OrderSource::Table)->pluck('id')->values()->all(),
             bill: $bills->pluck('key')->all(),
         );
@@ -162,12 +222,15 @@ class OrderAlarm extends Component
             'count' => $count,
             'bills' => $bills->take(self::SHOWN),
             'billCount' => $billCount,
+            'stuck' => $stuck,
             'title' => match (true) {
+                ! $billCount && ! $count => 'Pedido sem imprimir',
                 ! $billCount => $count === 1 ? 'Pedido novo esperando aceite' : "{$count} pedidos novos esperando aceite",
                 ! $count => $billCount === 1 ? $bills[0]['command']->displayName().' pediu a conta' : "{$billCount} mesas pediram a conta",
                 default => self::summary($count, $billCount).' esperando',
             },
             'pill' => match (true) {
+                ! $billCount && ! $count => Plural::of((int) $stuck->sum('count'), 'cupom sem imprimir', 'cupons sem imprimir'),
                 ! $billCount => self::summary($count, 0).' esperando aceite',
                 ! $count => $billCount === 1 ? '1 conta pedida' : "{$billCount} contas pedidas",
                 default => self::summary($count, $billCount).' esperando',

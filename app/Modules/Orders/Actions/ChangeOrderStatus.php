@@ -9,6 +9,7 @@ use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Enums\PaymentStatus;
 use App\Modules\Orders\Events\OrderPaid;
 use App\Modules\Orders\Events\OrderStatusChanged;
+use App\Modules\Orders\Events\ScheduledOrderReleased;
 use App\Modules\Orders\Models\Order;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -32,7 +33,9 @@ class ChangeOrderStatus
     {
         $reason = trim((string) $reason) ?: null;
 
-        DB::connection('tenant')->transaction(function () use ($order, $to, $actor, $reason, $guard, $attributes) {
+        $early = false;
+
+        $from = DB::connection('tenant')->transaction(function () use ($order, $to, $actor, $reason, $guard, $attributes, &$early) {
             // Trava a linha: dois atendentes clicando ao mesmo tempo não pulam etapas.
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
             $from = $locked->status;
@@ -49,6 +52,12 @@ class ChangeOrderStatus
 
             if ($to === OrderStatus::Cancelled && ! $reason) {
                 throw ValidationException::withMessages(['reason' => 'Informe o motivo do cancelamento.']);
+            }
+
+            // Agendado que a equipe resolveu começar antes da hora.
+            if ($early = $locked->isForLater() && $to !== OrderStatus::Cancelled) {
+                $locked->schedule_released_at = now();
+                $locked->schedule_confirmed_at ??= now();
             }
 
             $locked->fill($attributes);
@@ -68,11 +77,27 @@ class ChangeOrderStatus
             $locked->history()->create(['from_status' => $from, 'to_status' => $to, 'user_id' => $actor?->id, 'note' => $reason]);
 
             $order->setRawAttributes($locked->getAttributes(), true);
+
+            return $from;
         });
 
-        event(new OrderStatusChanged($order));
+        if ($early) {
+            event(new ScheduledOrderReleased($order, early: true));
+        }
+
+        event(new OrderStatusChanged($order, $from));
 
         return $order;
+    }
+
+    /** O cliente desiste na página do pedido. Só enquanto o restaurante não aceitou, conferido com a linha travada. */
+    public function cancelByCustomer(Order $order): Order
+    {
+        return $this->handle($order, OrderStatus::Cancelled, reason: Order::CANCELLED_BY_CUSTOMER, guard: function (Order $locked) {
+            if ($problem = $locked->customerCancelProblem()) {
+                throw ValidationException::withMessages(['status' => $problem]);
+            }
+        });
     }
 
     /**

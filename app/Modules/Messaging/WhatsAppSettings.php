@@ -17,9 +17,9 @@ use Throwable;
 class WhatsAppSettings
 {
     public const PROVIDERS = [
-        'manual' => 'Manual (botão “Avisar no WhatsApp”)',
+        'manual' => 'Botão no pedido',
         'evolution' => 'Evolution API',
-        'cloud' => 'WhatsApp Cloud API (Meta, oficial)',
+        'cloud' => 'WhatsApp oficial (Meta)',
     ];
 
     /** evento => [rótulo, ligado por padrão, texto padrão] */

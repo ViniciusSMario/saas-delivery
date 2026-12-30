@@ -6,7 +6,7 @@
 @php
     $user = auth()->user();
     $establishment = \App\Modules\Establishment\Models\Establishment::current();
-    $detail = request()->routeIs('tables.command');
+    $detail = request()->routeIs('tables.command', 'orders.edit');
 @endphp
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -80,5 +80,6 @@
     @unless ($detail)
         <livewire:tenant.field-nav />
     @endunless
+    <x-ui.offline>Sem internet. Espere a conexão voltar para salvar ou lançar.</x-ui.offline>
 </body>
 </html>

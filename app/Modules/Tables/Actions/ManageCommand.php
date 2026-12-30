@@ -6,6 +6,7 @@ use App\Modules\Access\Audit;
 use App\Modules\Access\Models\User;
 use App\Modules\Access\Permission;
 use App\Modules\Cash\CashLedger;
+use App\Modules\Cash\Models\CashMovement;
 use App\Modules\Cash\MovementType;
 use App\Modules\Establishment\Models\Setting;
 use App\Modules\Fiscal\CheckoutCpf;
@@ -16,9 +17,10 @@ use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Events\OrderStatusChanged;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\PaymentMethod;
-use App\Modules\Tables\Models\Command;
+use App\Modules\Tables\BillSplit;
 use App\Modules\Tables\CommandStatus;
 use App\Modules\Tables\Events\BillRequested;
+use App\Modules\Tables\Models\Command;
 use App\Modules\Tables\Models\DiningTable;
 use App\Support\Money;
 use Illuminate\Database\QueryException;
@@ -62,7 +64,7 @@ class ManageCommand
             ]);
         } catch (QueryException $e) {
             if ($e->getCode() === '23505') {
-                throw ValidationException::withMessages(['table' => "A mesa {$table?->name} já tem uma comanda aberta."]);
+                throw ValidationException::withMessages(['table' => 'A mesa '.$table?->shortName().' já tem uma comanda aberta.']);
             }
 
             throw $e;
@@ -117,12 +119,12 @@ class ManageCommand
         $this->assertOpen($command);
 
         if (! $to->is_active || $to->openCommand()->exists()) {
-            throw ValidationException::withMessages(['table' => "A mesa {$to->name} não está livre."]);
+            throw ValidationException::withMessages(['table' => "A mesa {$to->shortName()} não está livre."]);
         }
 
         $from = $command->displayName();
         $command->update(['table_id' => $to->id]);
-        Audit::record('command.transferred', $command, ['de' => $from, 'para' => 'Mesa '.$to->name], $actor);
+        Audit::record('command.transferred', $command, ['de' => $from, 'para' => $to->label()], $actor);
     }
 
     /** Junta outra comanda nesta: os pedidos dela passam para cá e ela é encerrada. */
@@ -138,6 +140,8 @@ class ManageCommand
             $this->assertOpen($s);
 
             Order::where('command_id', $s->id)->update(['command_id' => $t->id]);
+            // O que a outra comanda já pagou vem junto.
+            CashMovement::where('command_id', $s->id)->update(['command_id' => $t->id]);
             $t->update(['people' => min(99, $t->people + $s->people)]);
             $s->update(['status' => CommandStatus::Cancelled, 'cancel_reason' => "Juntada à comanda #{$t->number}", 'closed_at' => now()]);
 
@@ -155,6 +159,10 @@ class ManageCommand
 
         if ($command->orders()->where('status', '!=', OrderStatus::Cancelled->value)->exists()) {
             throw ValidationException::withMessages(['command' => 'Cancele os itens lançados antes de cancelar a comanda.']);
+        }
+
+        if (! $command->received()->isZero()) {
+            throw ValidationException::withMessages(['command' => 'Esta comanda já tem pagamento recebido. Estorne antes de cancelar.']);
         }
 
         $command->update(['status' => CommandStatus::Cancelled, 'cancel_reason' => trim($reason), 'closed_at' => now()]);
@@ -178,6 +186,87 @@ class ManageCommand
             'discount' => $discount,
             'total' => $subtotal->add($fee)->subtract($discount),
         ];
+    }
+
+    /** Guarda (ou, com null, desfaz) a divisão da conta. */
+    public function split(Command $command, ?BillSplit $split): void
+    {
+        DB::connection('tenant')->transaction(function () use ($command, $split) {
+            $locked = Command::lockForUpdate()->findOrFail($command->id);
+            $this->assertOpen($locked);
+            $locked->update(['split' => $split?->toArray()]);
+        });
+    }
+
+    /**
+     * Recebe uma parte e deixa a comanda aberta (quem vai embora antes paga a sua).
+     *
+     * @param  ?int  $person  pessoa da conta dividida que está pagando
+     */
+    public function receivePart(Command $command, User $actor, string $method, Money $amount, bool $serviceFee, ?Money $discount = null, ?int $person = null): CashMovement
+    {
+        $session = $this->ledger->requireSession($actor);
+
+        return DB::connection('tenant')->transaction(function () use ($command, $actor, $method, $amount, $serviceFee, $discount, $person, $session) {
+            $locked = Command::lockForUpdate()->findOrFail($command->id);
+            $this->assertOpen($locked);
+            $split = $locked->billSplit();
+            $payment = PaymentMethod::active()->where('code', $method)->first();
+
+            if (! $payment || $amount->cents <= 0) {
+                throw ValidationException::withMessages(['payments' => 'Confira a forma de pagamento e o valor.']);
+            }
+
+            if ($person && $split?->hasPaid($person)) {
+                throw ValidationException::withMessages(['payments' => "{$split->label($person)} já pagou."]);
+            }
+
+            $due = $this->due($this->totals($locked, $serviceFee, $discount)['total'], $locked->received());
+
+            if ($amount->greaterThan($due)) {
+                throw ValidationException::withMessages(['payments' => "Só faltam {$due->format()} nesta conta."]);
+            }
+
+            $who = $person ? $split?->label($person) : null;
+            $receipt = $this->ledger->move($session, MovementType::Sale, $payment, $amount, $actor, ['command_id' => $locked->id], $who);
+
+            if ($person && $split) {
+                $locked->update(['split' => $split->withPaid($person, $receipt->id)->toArray()]);
+            }
+
+            Audit::record('command.part_received', $locked, array_filter(['conta' => $locked->displayName(), 'valor' => $amount->format(), 'forma' => $payment->name, 'quem' => $who]), $actor);
+
+            return $receipt;
+        });
+    }
+
+    /** Desfaz um recebimento parcial: o dinheiro volta para o cliente. */
+    public function refundPart(Command $command, int $receiptId, User $actor): void
+    {
+        DB::connection('tenant')->transaction(function () use ($command, $receiptId, $actor) {
+            $locked = Command::lockForUpdate()->findOrFail($command->id);
+            $this->assertOpen($locked);
+            $receipt = $locked->receipts()->with(['session', 'method'])->find($receiptId)
+                ?? throw ValidationException::withMessages(['payments' => 'Este recebimento já foi estornado.']);
+
+            $this->ledger->refundCommandPart($receipt, $actor);
+
+            if ($split = $locked->billSplit()) {
+                $locked->update(['split' => $split->withoutPaid($receipt->id)->toArray()]);
+            }
+
+            Audit::record('command.part_refunded', $locked, ['conta' => $locked->displayName(), 'valor' => $receipt->amount_cents->format(), 'forma' => $receipt->method->name], $actor);
+        });
+    }
+
+    /** Quanto falta receber. Recebeu mais que o total (tiraram um item ou a taxa depois): precisa estornar. */
+    private function due(Money $total, Money $received): Money
+    {
+        if ($received->greaterThan($total)) {
+            throw ValidationException::withMessages(['payments' => "Já foram recebidos {$received->format()}, mais que o total da conta ({$total->format()}). Estorne um recebimento."]);
+        }
+
+        return $total->subtract($received);
     }
 
     /**
@@ -216,7 +305,7 @@ class ManageCommand
                 throw ValidationException::withMessages(['discount' => 'Desconto inválido.']);
             }
 
-            [$lines, $change] = $this->splitPayments($payments, $totals['total']);
+            [$lines, $change] = $this->splitPayments($payments, $this->due($totals['total'], $locked->received()));
 
             foreach ($lines as [$method, $amount]) {
                 $this->ledger->move($session, MovementType::Sale, $method, $amount, $actor, ['command_id' => $locked->id]);

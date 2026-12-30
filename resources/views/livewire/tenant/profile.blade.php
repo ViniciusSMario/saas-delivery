@@ -3,7 +3,7 @@
 
     @include('partials.app-device-card')
 
-    <form wire:submit="saveName" class="card card-body space-y-4">
+    <form wire:submit="saveName" data-guard class="card card-body space-y-4">
         <h2 class="section-title">Dados</h2>
         <div class="grid gap-4 sm:grid-cols-2">
             <div>

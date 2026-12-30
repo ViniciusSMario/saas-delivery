@@ -2,14 +2,19 @@
 
 namespace App\Modules\Menu\Models;
 
+use App\Modules\Menu\Concerns\HasMenuHours;
 use App\Support\Casts\MoneyCast;
 use App\Support\Money;
 use App\Tenancy\TenantModel;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Combo extends TenantModel
 {
+    use HasMenuHours {
+        offHours as private ownOffHours;
+    }
     use SoftDeletes;
 
     protected $fillable = ['name', 'description', 'price_cents', 'image_path', 'is_active', 'position'];
@@ -22,7 +27,7 @@ class Combo extends TenantModel
     }
 
     /** Relações que a composição, o preço avulso e a disponibilidade usam. */
-    public const RELATIONS = ['items.product.sizes', 'items.size'];
+    public const RELATIONS = ['items.product.sizes', 'items.product.category', 'items.size'];
 
     public function items(): HasMany
     {
@@ -65,6 +70,13 @@ class Combo extends TenantModel
         $diff = $this->regularPrice()->subtract($this->price_cents);
 
         return $diff->cents > 0 ? $diff : Money::zero();
+    }
+
+    /** O combo segue o próprio horário e o dos produtos dele: o prato do almoço não sai à noite. */
+    public function offHours(CarbonImmutable $moment): ?string
+    {
+        return $this->ownOffHours($moment)
+            ?? $this->items->map(fn (ComboItem $item) => $item->product?->offHours($moment))->filter()->first();
     }
 
     /** Disponível só se todos os produtos do combo estão ativos e não esgotados. */

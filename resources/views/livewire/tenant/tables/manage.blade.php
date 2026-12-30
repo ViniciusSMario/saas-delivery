@@ -8,7 +8,7 @@
     </div>
 
     <div class="grid gap-6 lg:grid-cols-2">
-        <form wire:submit="save" class="card card-body space-y-3">
+        <form wire:submit="save" data-guard class="card card-body space-y-3">
             <h2 class="section-title">{{ $editingId ? 'Editar mesa' : 'Nova mesa' }}</h2>
             <div class="grid grid-cols-3 gap-3">
                 <div>

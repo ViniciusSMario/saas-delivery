@@ -63,3 +63,9 @@ de `min-w-0`, senão estica a página no celular.
 
 Baseado em [awesome-ios-design-md](https://github.com/meliwat/awesome-ios-design-md), licença MIT,
 Copyright (c) 2026 Muhammed Eliwat. Nomes e marcas pertencem aos seus donos.
+
+## Menu lateral
+
+- Recolhido (`data-collapsed` no `[data-sidebar]`, cookie `menu_recolhido`), mostra só os ícones. Item novo no menu precisa de `data-tip` com o nome e do texto dentro de um `<span>` com `lg:group-data-collapsed/menu:sr-only`.
+- A largura está em `--menu` (`app.css`): o que fica preso ao lado do menu usa `lg:left-(--menu)`, nunca um número fixo.
+- Lista que não pode voltar ao topo ao trocar de tela leva `data-keep-scroll="nome"`, e o item da tela atual, `aria-current="page"`.

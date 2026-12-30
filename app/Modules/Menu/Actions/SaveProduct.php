@@ -7,9 +7,9 @@ use App\Modules\Menu\Models\Product;
 use App\Modules\Menu\Models\ProductImage;
 use App\Modules\Menu\SizePrices;
 use App\Support\Money;
+use App\Support\Photo;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class SaveProduct
@@ -22,7 +22,7 @@ class SaveProduct
 
     /**
      * @param  array{category_id: int, code?: string|null, name: string, description?: string|null, price: Money,
-     *               is_active?: bool, is_available?: bool, is_featured?: bool, sizes?: array<int, Money|null>}  $data
+     *               is_active?: bool, is_available?: bool, is_featured?: bool, menu_hours?: array|null, promo?: array|null, sizes?: array<int, Money|null>}  $data
      *                                                                                                               sizes: category_size_id => preço; sem a chave, os preços por tamanho ficam como estão
      * @param  list<int>  $addonGroupIds  na ordem em que aparecem para o cliente
      * @param  list<UploadedFile>  $newImages
@@ -65,6 +65,7 @@ class SaveProduct
                     'is_active' => $data['is_active'] ?? true,
                     'is_available' => $data['is_available'] ?? true,
                     'is_featured' => $data['is_featured'] ?? false,
+                    ...array_intersect_key($data, ['menu_hours' => true, 'promo' => true]),
                 ])->save();
 
                 $product->addonGroups()->sync(collect($addonGroupIds)
@@ -76,7 +77,7 @@ class SaveProduct
 
                 foreach ($newImages as $file) {
                     // Caminho gerado aqui, dentro do disco do tenant.
-                    $stored[] = $path = $file->store("products/{$product->id}", 'tenant');
+                    $stored[] = $path = Photo::store($file, "products/{$product->id}", small: true);
                     $product->images()->create(['path' => $path, 'position' => ++$position]);
                 }
 
@@ -100,7 +101,7 @@ class SaveProduct
             });
         } catch (\Throwable $e) {
             // Se a transação falhou, as fotos gravadas no disco não ficam órfãs.
-            Storage::disk('tenant')->delete($stored);
+            Photo::delete($stored);
 
             throw $e;
         }
@@ -110,7 +111,7 @@ class SaveProduct
 
     public function removeImage(ProductImage $image): void
     {
-        Storage::disk('tenant')->delete($image->path);
+        Photo::delete($image->path);
         $image->delete();
         Audit::record('product.updated', $image->product, ['foto_removida' => $image->id]);
     }

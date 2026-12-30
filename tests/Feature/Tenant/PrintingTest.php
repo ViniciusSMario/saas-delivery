@@ -33,7 +33,7 @@ function kitchenSetup(array $menu): array
 
 function ticketText(PrintJob $job): string
 {
-    return collect($job->lines)->pluck('text')->implode("\n");
+    return collect($job->lines)->map(fn (array $line) => rtrim($line['text'].' '.($line['right'] ?? '')))->implode("\n");
 }
 
 it('separa os itens do pedido por setor e manda o pedido completo para a expedição', function () {
@@ -151,8 +151,11 @@ it('configura setores, categorias e teste de impressão', function () {
     $bar = PrintStation::where('name', 'Bar')->sole();
     expect($kitchen->is_default)->toBeTrue()->and($bar->is_default)->toBeFalse();
 
+    // Fora da rede do restaurante, a opção nem aparece.
+    Livewire::test(Settings::class)->assertDontSee('Impressora de rede')->assertSee('Sai pela estação de impressão');
+
     config(['printing.network_enabled' => true]);
-    Livewire::test(Settings::class)->set('name', 'Rede')->set('mode', 'network')->set('host', 'redis')->set('port', 6379)->call('save')->assertHasErrors('port');
+    Livewire::test(Settings::class)->assertSee('Impressora de rede')->set('name', 'Rede')->set('mode', 'network')->set('host', 'redis')->set('port', 6379)->call('save')->assertHasErrors('port');
 
     Livewire::test(Settings::class)
         ->set("routing.{$this->menu['category']->id}", (string) $bar->id)

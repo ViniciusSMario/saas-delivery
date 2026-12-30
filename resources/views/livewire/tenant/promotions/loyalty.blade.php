@@ -10,7 +10,7 @@
     </div>
 
     <div class="grid gap-6 xl:grid-cols-[26rem_1fr]">
-        <form wire:submit="save" class="card card-body space-y-5">
+        <form wire:submit="save" data-guard class="card card-body space-y-5">
             <label class="flex items-start gap-3 rounded-xl border-[1.5px] p-3 {{ $enabled ? 'border-primary bg-primary-tint ring-1 ring-primary' : 'border-line' }}">
                 <input type="checkbox" wire:model.live="enabled" class="checkbox mt-0.5">
                 <span><strong>Programa ligado</strong>

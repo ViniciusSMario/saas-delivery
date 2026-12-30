@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * Cadastro feito pelo próprio restaurante: cria o estabelecimento com o dono (senha
@@ -55,6 +56,10 @@ class SelfSignup
             );
         } catch (InvalidTenantData $e) {
             throw ValidationException::withMessages(['slug' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            report($e);
+
+            throw ValidationException::withMessages(['signup' => 'Não conseguimos criar sua conta agora, e o problema é do nosso lado. Seus dados continuam aqui: digite a senha e tente de novo em alguns minutos.']);
         }
 
         $this->subscriptions->startTrial($tenant, $plan, mb_strtolower(trim($data['email'])));
@@ -62,7 +67,8 @@ class SelfSignup
         // Prova do aceite: quem, quando (data do evento), de onde e qual versão do texto.
         $tenant->recordEvent('self_signup', ['plan' => $plan->slug, 'ip' => $ip, 'terms' => config('platform.legal.version')], $data['email']);
 
-        static::sendVerification($tenant, welcome: true);
+        // Conta criada: e-mail fora do ar não pode virar erro (o painel tem o "Reenviar").
+        rescue(fn () => static::sendVerification($tenant, welcome: true));
 
         return $tenant;
     }

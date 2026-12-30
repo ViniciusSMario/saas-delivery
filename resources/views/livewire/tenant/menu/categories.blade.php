@@ -4,7 +4,7 @@
         <p class="mt-1 text-sm text-muted">A ordem aqui é a ordem do cardápio. Categoria inativa some do cardápio público.</p>
     </div>
 
-    <form wire:submit="save" class="card card-body grid gap-4 sm:grid-cols-[1fr_1.5fr_auto] sm:items-end">
+    <form wire:submit="save" class="card card-body grid gap-4 sm:grid-cols-[1fr_1.5fr] sm:items-start">
         <div>
             <label for="name" class="label">{{ $editingId ? 'Editar categoria' : 'Nova categoria' }}</label>
             <input wire:model="name" id="name" type="text" class="input" placeholder="Ex.: Pizzas" required>
@@ -15,7 +15,8 @@
             <input wire:model="description" id="description" type="text" class="input" placeholder="Ex.: Massa de fermentação natural">
             @error('description') <p class="field-error">{{ $message }}</p> @enderror
         </div>
-        <div class="flex gap-2">
+        <div>@include('livewire.tenant.menu.partials.menu-hours')</div>
+        <div class="flex gap-2 sm:justify-end">
             <button type="submit" class="btn-primary">{{ $editingId ? 'Salvar' : 'Adicionar' }}</button>
             @if ($editingId)
                 <button type="button" wire:click="cancel" class="btn-secondary">Cancelar</button>
@@ -45,6 +46,7 @@
                                 @endunless
                             </p>
                             <p class="text-xs text-muted">{{ $category->description }}</p>
+                            @if ($hours = $category->menuHours())<p class="mt-0.5 flex items-center gap-1 text-xs text-muted"><x-icon name="clock" class="size-3.5" /> {{ \Illuminate\Support\Str::ucfirst($hours->label()) }}</p>@endif
                         </td>
                         <td>
                             <a href="{{ route('menu.products.index', ['categoria' => $category->id]) }}" class="btn-link" wire:navigate>{{ $category->products_count }}</a>

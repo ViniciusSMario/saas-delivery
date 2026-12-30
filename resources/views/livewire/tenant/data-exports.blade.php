@@ -22,7 +22,7 @@
                 <tbody>
                     @forelse ($exports as $export)
                         <tr wire:key="exp-{{ $export->id }}">
-                            <td class="whitespace-nowrap">{{ $export->created_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }}</td>
+                            <td class="whitespace-nowrap">{{ $export->created_at->timezone($timezone)->format('d/m/Y H:i') }}</td>
                             <td>{{ $export->requester?->name ?? '—' }}</td>
                             <td>
                                 @if ($export->status === 'pending') <span class="badge-amber">Gerando</span>

@@ -3,7 +3,6 @@
 namespace App\Modules\Fiscal;
 
 use App\Modules\Cash\Models\CashMovement;
-use App\Modules\Cash\MovementType;
 use App\Modules\Delivery\DeliveryCity;
 use App\Modules\Establishment\Models\Establishment;
 use App\Modules\Fiscal\Models\FiscalProfile;
@@ -72,7 +71,7 @@ class InvoicePreview
         $this->items($draft, $orders);
         $this->serviceFee($draft, $command->service_fee_cents);
         $this->apportion($draft, $discount, Money::zero());
-        $this->payments($draft, $command->payments()->where('type', MovementType::Sale->value)->with('method')->get(), $command->total_cents);
+        $this->payments($draft, $command->receipts()->with('method')->get(), $command->total_cents);
 
         return $this->check($draft);
     }

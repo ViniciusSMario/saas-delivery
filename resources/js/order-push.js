@@ -7,9 +7,10 @@ import { currentSubscription, pushSupported, send, store, subscribeDevice, worke
 const registration = pushSupported ? worker() : Promise.resolve(null);
 
 document.addEventListener('alpine:init', () => {
-    window.Alpine.data('orderTracking', ({ url, statusUrl, token, orderId, status, paid, final }) => ({
+    window.Alpine.data('orderTracking', ({ url, statusUrl, token, orderId, status, paid, edit, final }) => ({
         status,
         paid,
+        edit,
         pushSupported,
         permission: pushSupported ? Notification.permission : 'unsupported',
         subscribed: false,
@@ -43,7 +44,7 @@ document.addEventListener('alpine:init', () => {
             const check = async () => {
                 try {
                     const data = await (await fetch(statusUrl, { headers: { Accept: 'application/json' } })).json();
-                    if (data.status !== this.status || data.paid !== this.paid) location.reload();
+                    if (data.status !== this.status || data.paid !== this.paid || data.edit !== this.edit) location.reload();
                 } catch (e) { /* sem internet: tenta de novo */ }
             };
             setInterval(check, 10000);
@@ -117,6 +118,42 @@ document.addEventListener('alpine:init', () => {
             } finally {
                 this.busy = false;
             }
+        },
+    }));
+
+    // Pedido que ninguém aceitou ainda: avisa que está demorando e deixa o cliente desistir.
+    window.Alpine.data('waitingOrder', ({ url, lateIn }) => ({
+        late: lateIn <= 0,
+        asking: false,
+        busy: false,
+        error: '',
+
+        init() {
+            if (! this.late) setTimeout(() => { this.late = true; }, lateIn * 1000);
+        },
+
+        async cancel() {
+            this.busy = true;
+            this.error = '';
+
+            try {
+                const response = await send(`${url}/cancelar`, 'POST', {});
+
+                if (response.ok) {
+                    location.replace(url);
+                    return;
+                }
+
+                const data = await response.json().catch(() => ({}));
+                this.error = data.message || 'Não deu para cancelar agora. Tente de novo.';
+                this.asking = false;
+                // O restaurante aceitou nesse meio-tempo: mostra a situação de agora.
+                if (response.status === 422) setTimeout(() => location.replace(url), 5000);
+            } catch (e) {
+                this.error = 'Sem internet. O pedido continua valendo; tente de novo quando a conexão voltar.';
+            }
+
+            this.busy = false;
         },
     }));
 });

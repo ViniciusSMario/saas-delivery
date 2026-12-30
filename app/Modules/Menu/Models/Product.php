@@ -3,9 +3,12 @@
 namespace App\Modules\Menu\Models;
 
 use App\Modules\Fiscal\Models\FiscalProfile;
+use App\Modules\Menu\Concerns\HasMenuHours;
+use App\Modules\Menu\PromoPrice;
 use App\Support\Casts\MoneyCast;
 use App\Support\Money;
 use App\Tenancy\TenantModel;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -19,10 +22,13 @@ use Illuminate\Support\Collection;
  */
 class Product extends TenantModel
 {
+    use HasMenuHours {
+        offHours as private ownOffHours;
+    }
     use SoftDeletes;
 
     protected $fillable = [
-        'category_id', 'code', 'name', 'description', 'price_cents',
+        'category_id', 'code', 'name', 'description', 'price_cents', 'promo',
         'is_active', 'is_available', 'is_featured', 'position',
     ];
 
@@ -32,6 +38,7 @@ class Product extends TenantModel
     {
         return [
             'price_cents' => MoneyCast::class,
+            'promo' => 'array',
             'is_active' => 'boolean',
             'is_available' => 'boolean',
             'is_featured' => 'boolean',
@@ -42,6 +49,32 @@ class Product extends TenantModel
     public function getPriceAttribute(): Money
     {
         return $this->price_cents;
+    }
+
+    public function promoPrice(): ?PromoPrice
+    {
+        return PromoPrice::fromArray($this->promo);
+    }
+
+    /**
+     * Preço cobrado agora, com a promoção se ela estiver valendo.
+     *
+     * @param  ?Money  $regular  preço normal do tamanho; sem ele, o do produto
+     */
+    public function priceNow(?Money $regular = null, ?CarbonImmutable $moment = null): Money
+    {
+        $regular ??= $this->price_cents;
+        $promo = $this->promoPrice();
+
+        return $promo?->isOn($moment) ? $promo->apply($regular) : $regular;
+    }
+
+    /** Está em promoção agora? Devolve o desconto em % (arredondado, no mínimo 1). */
+    public function promoPercentNow(?CarbonImmutable $moment = null): ?int
+    {
+        $price = $this->priceNow(moment: $moment);
+
+        return $this->price_cents->greaterThan($price) ? max(1, (int) round(100 - $price->cents * 100 / $this->price_cents->cents)) : null;
     }
 
     public function category(): BelongsTo
@@ -117,6 +150,12 @@ class Product extends TenantModel
     public function canBeSold(): bool
     {
         return $this->is_active && $this->is_available && (! $this->isSized() || $this->sizeOptions()->isNotEmpty());
+    }
+
+    /** Fora do horário da categoria ou do próprio produto? Devolve quando dá para pedir. */
+    public function offHours(CarbonImmutable $moment): ?string
+    {
+        return $this->category?->offHours($moment) ?? $this->ownOffHours($moment);
     }
 
     /** O mesmo que canBeSold(), na consulta. */

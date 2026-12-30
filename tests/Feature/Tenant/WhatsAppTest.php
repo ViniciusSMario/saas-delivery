@@ -210,8 +210,9 @@ it('a tela de avisos mostra o push como principal e o WhatsApp como opcional', f
 
     Livewire::test(Settings::class)
         ->assertSee('Notificação no celular')->assertSee('(opcional)')->assertDontSee('Evolution API')
-        ->set('enabled', true)->assertSee('Evolution API')->assertDontSee('Mandar só para quem não ativou')
-        ->set('provider', 'evolution')->assertSee('Mandar só para quem não ativou')
+        ->set('enabled', true)->assertSee('Botão no pedido')->assertSee('Envio automático (avançado)')
+        ->assertDontSee('Chave de acesso')->assertDontSee('Mandar só para quem não ativou')
+        ->set('provider', 'evolution')->assertSee('Chave de acesso')->assertSee('Mandar só para quem não ativou')
         ->set('evolutionUrl', 'https://evo.example.com')->set('evolutionInstance', 'loja')->set('onlyWithoutPush', false)
         ->call('save')->assertHasNoErrors();
     expect(WhatsAppSettings::onlyWithoutPush())->toBeFalse();

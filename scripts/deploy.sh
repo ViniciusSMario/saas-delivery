@@ -73,6 +73,8 @@ for i in $(seq 1 30); do
     if $COMPOSE exec -T web wget -qO- http://127.0.0.1:8081/saude > /dev/null 2>&1; then
         echo "OK: aplicação no ar."
         docker image prune -f > /dev/null
+        # Com o sistema já no ar: fotos antigas pesadas ficam leves (as novas já entram assim).
+        $COMPOSE exec -T app php artisan tenants:photos || echo "AVISO: tenants:photos falhou; o sistema segue no ar." >&2
         exit 0
     fi
     sleep 2

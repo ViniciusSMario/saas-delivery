@@ -92,6 +92,7 @@ class CashLedger
             'amount_cents' => $amount,
             'order_id' => $refs['order_id'] ?? null,
             'command_id' => $refs['command_id'] ?? null,
+            'refund_of_id' => $refs['refund_of_id'] ?? null,
             'user_id' => $user?->id,
             'reason' => $reason,
         ]);
@@ -196,6 +197,16 @@ class CashLedger
         }
     }
 
+    /** Devolve ao cliente parte do que ele já pagou (pedido alterado para menos). */
+    public function refundPart(OrderPayment $payment, Money $amount, User $user, string $reason): void
+    {
+        if ($session = $this->sessionToCorrect($payment, $user, mustRecord: true)) {
+            $this->move($session, MovementType::Refund, $payment->method, $amount, $user, ['order_id' => $payment->order_id], $reason);
+        }
+
+        $payment->update(['amount_cents' => $payment->amount_cents->subtract($amount), 'change_for_cents' => null]);
+    }
+
     /** Troca a forma de um pagamento; o que já entrou no caixa sai de uma forma e entra na outra. */
     public function changePaymentMethod(OrderPayment $payment, PaymentMethod $method, User $user): void
     {
@@ -213,6 +224,14 @@ class CashLedger
             'cash_session_id' => $session->id ?? $payment->cash_session_id,
         ]);
         $payment->setRelation('method', $method);
+    }
+
+    /** Devolve um recebimento parcial da mesa: sai do caixa em que entrou ou, se já fechou, do de quem devolve. */
+    public function refundCommandPart(CashMovement $sale, User $user): CashMovement
+    {
+        $session = $sale->session->isOpen() ? $sale->session : $this->requireSession($user);
+
+        return $this->move($session, MovementType::Refund, $sale->method, $sale->amount_cents, $user, ['command_id' => $sale->command_id, 'refund_of_id' => $sale->id], $sale->reason);
     }
 
     /** Caixa onde corrigir um pagamento: o mesmo em que ele entrou ou, se já fechou, o aberto agora. Null: nada a lançar. */

@@ -30,10 +30,10 @@
         <span class="text-muted">•</span>
         <span>{{ ucfirst($now->locale('pt_BR')->isoFormat('dddd, D [de] MMMM')) }}</span>
         <span class="text-muted">•</span>
-        @if (! $today || $today->is_closed)
-            <span class="badge-gray">Fechado hoje</span>
+        @if (! $shift)
+            <span class="badge-gray">Fechado hoje{{ $specialDay?->note ? ': '.$specialDay->note : '' }}</span>
         @else
-            <span class="badge-green">{{ substr($today->opens_at, 0, 5) }} às {{ substr($today->closes_at, 0, 5) }}</span>
+            <span class="badge-green">{{ $shift[0] }} às {{ $shift[1] }}{{ $specialDay ? ' (hoje é diferente)' : '' }}</span>
         @endif
     </p>
 
@@ -118,13 +118,13 @@
                     @isset($openOrders)
                         <a href="{{ route('orders.board') }}" wire:navigate class="flex items-center gap-3 rounded-xl bg-surface px-3 py-2 transition duration-150 hover:bg-surface-2">
                             <x-icon name="flame" class="size-5 text-ink" />
-                            <span class="text-sm"><strong class="text-lg font-black tabular-nums">{{ $openOrders }}</strong> pedido(s) em andamento</span>
+                            <span class="text-sm"><strong class="text-lg font-black tabular-nums">{{ $openOrders }}</strong> {{ $openOrders === 1 ? 'pedido' : 'pedidos' }} em andamento</span>
                         </a>
                     @endisset
                     @isset($openTables)
                         <a href="{{ route('tables.map') }}" wire:navigate class="flex items-center gap-3 rounded-xl bg-surface px-3 py-2 hover:bg-surface">
                             <x-icon name="table" class="size-5 text-ink" />
-                            <span class="text-sm"><strong class="text-lg font-black tabular-nums">{{ $openTables }}</strong> mesa(s) ocupada(s)</span>
+                            <span class="text-sm"><strong class="text-lg font-black tabular-nums">{{ $openTables }}</strong> {{ $openTables === 1 ? 'mesa ocupada' : 'mesas ocupadas' }}</span>
                         </a>
                     @endisset
                 </div>

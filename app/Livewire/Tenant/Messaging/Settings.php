@@ -88,7 +88,7 @@ class Settings extends Component
     protected function validationAttributes(): array
     {
         return [
-            'evolutionUrl' => 'endereço da Evolution API', 'evolutionInstance' => 'instância', 'cloudPhoneId' => 'ID do número',
+            'evolutionUrl' => 'endereço do servidor', 'evolutionInstance' => 'nome da instância', 'cloudPhoneId' => 'ID do número',
             'cloudTemplate' => 'nome do modelo', 'cloudLanguage' => 'idioma', 'templates.*' => 'texto do aviso',
         ];
     }
@@ -142,7 +142,7 @@ class Settings extends Component
         }
 
         if ($this->provider === 'manual' || $this->provider !== WhatsAppSettings::provider()) {
-            $this->addError('testPhone', 'Salve um provedor de envio automático antes de testar.');
+            $this->addError('testPhone', 'Salve o envio automático antes de testar.');
 
             return;
         }
@@ -162,6 +162,7 @@ class Settings extends Component
         return view('livewire.tenant.messaging.settings', [
             'hasEvolutionKey' => ($c['evolution_key'] ?? '') !== '',
             'hasCloudToken' => ($c['cloud_token'] ?? '') !== '',
+            'timezone' => Setting::read('timezone', 'America/Sao_Paulo'),
             'recent' => WhatsAppMessage::with('order')->latest('id')->limit(15)->get(),
         ]);
     }

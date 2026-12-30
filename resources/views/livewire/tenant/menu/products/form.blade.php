@@ -1,4 +1,4 @@
-<form wire:submit="save" class="space-y-6">
+<form wire:submit="save" data-guard class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <a href="{{ route('menu.products.index') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Produtos</a>
@@ -15,8 +15,13 @@
         </div>
         <div class="sm:col-span-2">
             <label for="code" class="label">Código (PDV)</label>
-            <input wire:model="code" id="code" type="text" class="input font-mono" placeholder="Ex.: 101">
+            <input wire:model="code" id="code" type="text" class="input font-mono">
             @error('code') <p class="field-error">{{ $message }}</p> @enderror
+            @if ($nextCode)
+                <button type="button" wire:click="suggestCode" data-changes-form class="mt-1.5 text-xs font-semibold text-ink underline underline-offset-2 hover:no-underline">Usar o próximo livre: {{ $nextCode }}</button>
+            @elseif ($codeIsSuggested)
+                <p class="hint">Próximo código livre. Pode trocar.</p>
+            @endif
         </div>
         <div class="sm:col-span-3">
             <label for="category_id" class="label">Categoria</label>
@@ -63,21 +68,23 @@
             <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model="is_available" class="checkbox"> Disponível (desmarque se esgotar)</label>
             <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model="is_featured" class="checkbox"> Destaque</label>
         </div>
+        <div class="sm:col-span-6">@include('livewire.tenant.menu.partials.promo-price', ['bySize' => $bySize && $sizes->isNotEmpty()])</div>
+        <div class="sm:col-span-6">@include('livewire.tenant.menu.partials.menu-hours')</div>
     </section>
 
     <section class="card card-body">
         <h2 class="section-title">Fotos</h2>
-        <p class="hint">Até {{ $maxImages }} fotos (JPG, PNG ou WEBP, até 4 MB cada). A primeira é a capa.</p>
+        <p class="hint">Até {{ $maxImages }} fotos (JPG, PNG ou WebP). Pode mandar direto do celular: nós reduzimos o tamanho. A primeira é a capa.</p>
 
         <div class="mt-4 flex flex-wrap gap-3">
             @foreach ($images as $image)
                 <div wire:key="img-{{ $image->id }}" class="relative w-28">
-                    <img src="{{ route('menu.images.show', $image) }}" alt="" class="aspect-square w-full rounded-lg border border-line object-cover">
+                    <img src="{{ route('menu.images.show', ['image' => $image, 'p' => 1]) }}" alt="" class="aspect-square w-full rounded-lg border border-line object-cover">
                     <div class="mt-1 flex justify-between text-xs">
                         @if ($loop->first)
                             <span class="font-medium text-accent">Capa</span>
                         @else
-                            <button type="button" wire:click="makeCover({{ $image->id }})" class="btn-link text-xs">Usar como capa</button>
+                            <button type="button" wire:click="makeCover({{ $image->id }})" class="btn-link text-xs whitespace-nowrap">Virar capa</button>
                         @endif
                         <button type="button" wire:click="removeImage({{ $image->id }})" wire:confirm="Remover esta foto?" class="text-accent-deep hover:underline">Remover</button>
                     </div>
@@ -97,7 +104,7 @@
         </div>
 
         @if ($images->count() + count($newImages) < $maxImages)
-            <input wire:model="newImages" type="file" multiple accept="image/jpeg,image/png,image/webp" class="mt-4 file-input">
+            <input wire:model="newImages" type="file" data-photo="1600" multiple accept="image/jpeg,image/png,image/webp" class="mt-4 file-input">
         @endif
         <div wire:loading wire:target="newImages" class="hint">Enviando…</div>
         @error('newImages') <p class="field-error">{{ $message }}</p> @enderror

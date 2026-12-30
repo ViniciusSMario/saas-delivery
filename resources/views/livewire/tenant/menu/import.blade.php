@@ -74,7 +74,7 @@
                         <span class="btn-secondary btn-sm pointer-events-none shrink-0"><x-icon name="download" class="size-4 rotate-180" /> Escolher .zip</span>
                         <span class="min-w-0 truncate text-sm {{ $photos ? 'font-medium text-ink' : 'text-muted' }}">{{ $photos?->getClientOriginalName() ?? 'Nenhum arquivo' }}</span>
                     </label>
-                    <p class="hint">Cada foto com o nome indicado na coluna Foto (ou o código, ou o nome do produto). JPG, PNG ou WebP, até 4 MB cada.</p>
+                    <p class="hint">Cada foto com o nome indicado na coluna Foto (ou o código, ou o nome do produto). JPG, PNG ou WebP, até 15 MB cada.</p>
                     <div wire:loading wire:target="photos" class="hint">Enviando as fotos...</div>
                     @error('photos') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
@@ -152,7 +152,7 @@
                                 @endif
                                 @foreach ($preview['groups'] as $group)
                                     <p class="mt-1"><span class="{{ $group['action'] === 'create' ? 'badge-green' : 'badge-info' }}">{{ $group['action'] === 'create' ? 'Novo' : 'Atualiza' }}</span>
-                                        <strong>{{ $group['name'] }}</strong> · {{ $group['rule'] }} · {{ $plural($group['options'], 'opção', 'opções') }}{{ $group['action'] === 'update' && $group['new_options'] ? ' ('.$group['new_options'].' nova(s))' : '' }}</p>
+                                        <strong>{{ $group['name'] }}</strong> · {{ $group['rule'] }} · {{ $plural($group['options'], 'opção', 'opções') }}{{ $group['action'] === 'update' && $group['new_options'] ? ' ('.$plural($group['new_options'], 'nova', 'novas').')' : '' }}</p>
                                 @endforeach
                             </div>
                         @endif

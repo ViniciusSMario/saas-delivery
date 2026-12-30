@@ -2,13 +2,17 @@
 
 namespace App\Livewire\Tenant\Menu\Products;
 
+use App\Livewire\Tenant\Concerns\EditsMenuHours;
+use App\Livewire\Tenant\Concerns\EditsPromoPrice;
 use App\Modules\Menu\Actions\SaveProduct;
 use App\Modules\Menu\Models\AddonGroup;
 use App\Modules\Menu\Models\Category;
 use App\Modules\Menu\Models\CategorySize;
 use App\Modules\Menu\Models\Product;
 use App\Modules\Menu\Models\ProductImage;
+use App\Modules\Menu\NextProductCode;
 use App\Support\Money;
+use App\Support\Photo;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
@@ -17,6 +21,7 @@ use Livewire\WithFileUploads;
 
 class Form extends Component
 {
+    use EditsMenuHours, EditsPromoPrice;
     use WithFileUploads;
 
     #[Locked]
@@ -25,6 +30,10 @@ class Form extends Component
     public ?int $category_id = null;
 
     public string $code = '';
+
+    /** Código que o sistema sugeriu; se a pessoa digitar outro, vale o dela. */
+    #[Locked]
+    public string $suggestedCode = '';
 
     public string $name = '';
 
@@ -62,13 +71,27 @@ class Form extends Component
             $this->is_active = $product->is_active;
             $this->is_available = $product->is_available;
             $this->is_featured = $product->is_featured;
+            $this->fillMenuHours($product->menuHours());
+            $this->fillPromoPrice($product->promoPrice());
             $this->bySize = $product->isSized();
             $this->sizePrices = $product->sizes->mapWithKeys(fn ($row) => [$row->category_size_id => $row->price_cents->decimal()])->all();
             $this->addonGroupIds = $product->addonGroups()->pluck('addon_groups.id')->all();
         } else {
             $this->category_id = (int) request()->query('categoria') ?: Category::ordered()->value('id');
             $this->bySize = $this->sizes()->isNotEmpty();
+            $this->suggestCode();
         }
+    }
+
+    public function suggestCode(): void
+    {
+        $this->code = $this->suggestedCode = NextProductCode::for($this->category_id);
+        $this->resetErrorBag('code');
+    }
+
+    private function usesSuggestedCode(): bool
+    {
+        return $this->suggestedCode !== '' && $this->code === $this->suggestedCode;
     }
 
     /** Cada categoria tem os próprios tamanhos: o que foi digitado para a outra não vale. */
@@ -76,6 +99,10 @@ class Form extends Component
     {
         $this->bySize = $this->sizes()->isNotEmpty();
         $this->sizePrices = array_intersect_key($this->sizePrices, $this->sizes()->keyBy('id')->all());
+
+        if ($this->usesSuggestedCode()) {
+            $this->suggestCode();
+        }
     }
 
     /** @return Collection<int, CategorySize> */
@@ -92,12 +119,17 @@ class Form extends Component
             ->mapWithKeys(fn (CategorySize $size) => [$size->id => Money::parse($this->sizePrices[$size->id])])->all() : [];
     }
 
+    protected function soldBySize(): bool
+    {
+        return $this->bySize && $this->sizes()->isNotEmpty();
+    }
+
     protected function rules(): array
     {
         $money = fn ($attr, $value, $fail) => trim((string) $value) === '' || (Money::isValid($value) && Money::parse($value)->cents >= 0)
             ? null
             : $fail('Informe um preço válido, ex.: 39,90.');
-        $bySize = $this->bySize && $this->sizes()->isNotEmpty();
+        $bySize = $this->soldBySize();
 
         return [
             'category_id' => ['required', Rule::exists('tenant.categories', 'id')],
@@ -115,8 +147,15 @@ class Form extends Component
             'addonGroupIds' => ['array'],
             'addonGroupIds.*' => ['integer', Rule::exists('tenant.addon_groups', 'id')],
             'newImages' => ['array', 'max:'.SaveProduct::MAX_IMAGES],
-            'newImages.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'newImages.*' => Photo::rules(),
+            ...$this->menuHoursRules(),
+            ...$this->promoPriceRules(),
         ];
+    }
+
+    protected function messages(): array
+    {
+        return $this->menuHoursMessages() + $this->promoPriceMessages();
     }
 
     protected function validationAttributes(): array
@@ -168,6 +207,14 @@ class Form extends Component
         $this->validate();
 
         $sizes = $this->chosenSizePrices();
+        $status = 'Produto salvo.';
+
+        // Outra pessoa pode ter usado o número sugerido enquanto este formulário estava aberto.
+        if ($this->usesSuggestedCode() && NextProductCode::isTaken($this->code)) {
+            $taken = $this->code;
+            $this->suggestCode();
+            $status = "Produto salvo com o código {$this->code}: o {$taken} acabou de ser usado em outro produto.";
+        }
 
         $save->handle(
             $this->productId ? Product::findOrFail($this->productId) : null,
@@ -181,12 +228,14 @@ class Form extends Component
                 'is_active' => $this->is_active,
                 'is_available' => $this->is_available,
                 'is_featured' => $this->is_featured,
+                'menu_hours' => $this->menuHoursData(),
+                'promo' => $this->promoPriceData(),
             ],
             array_map('intval', $this->addonGroupIds),
             $this->newImages,
         );
 
-        session()->flash('status', 'Produto salvo.');
+        session()->flash('status', $status);
         $this->redirectRoute('menu.products.index', navigate: true);
     }
 
@@ -197,6 +246,8 @@ class Form extends Component
         return view('livewire.tenant.menu.products.form', [
             'categories' => Category::ordered()->get(),
             'sizes' => $this->sizes(),
+            'codeIsSuggested' => $this->usesSuggestedCode(),
+            'nextCode' => trim($this->code) === '' ? NextProductCode::for($this->category_id) : null,
             'images' => $this->productId ? ProductImage::where('product_id', $this->productId)->orderBy('position')->orderBy('id')->get() : collect(),
             'selectedGroups' => collect($this->addonGroupIds)->map(fn ($id) => $groups->firstWhere('id', $id))->filter()->values(),
             'availableGroups' => $groups->whereNotIn('id', $this->addonGroupIds)->values(),

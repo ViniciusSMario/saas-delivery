@@ -9,13 +9,13 @@
     $called = session('table_call');
 @endphp
 <div>
-    <h1 class="page-title">Mesa {{ $table->name }}</h1>
+    <h1 class="page-title">{{ $table->label() }}</h1>
     <p class="mt-1 text-sm text-muted">Pedidos desta mesa. O pagamento é com o garçom ou no caixa.</p>
 </div>
 
 @if ($tableSent)
     {{-- Pedido enviado: limpa o carrinho da mesa. --}}
-    <div class="alert-success" x-data x-init="$store.cart.clear(); history.replaceState(null, '', location.pathname + location.hash)">
+    <div class="alert-success" x-data x-init="$store.cart.clear(); $store.cart.forgetDraft(); history.replaceState(null, '', location.pathname + location.hash)">
         <x-icon name="check" class="mt-0.5 size-4" />
         <span>Pedido #{{ $tableSent }} enviado para a cozinha! Quando ficar pronto, o garçom leva até a mesa.</span>
     </div>
@@ -71,6 +71,10 @@
                 <div class="flex justify-between text-muted"><span>Serviço ({{ \App\Modules\Tables\Models\Command::serviceFeePercent() }}%)</span><span>{{ $tableBill['service']->format() }}</span></div>
             @endunless
             <div class="flex justify-between text-base font-bold"><span>Total</span><span>{{ $tableBill['total']->format() }}</span></div>
+            @if (! $tableBill['received']->isZero())
+                <div class="flex justify-between text-success-ink"><span>Já pago</span><span>- {{ $tableBill['received']->format() }}</span></div>
+                <div class="flex justify-between text-base font-bold"><span>Falta pagar</span><span>{{ \App\Support\Money::cents(max(0, $tableBill['total']->cents - $tableBill['received']->cents))->format() }}</span></div>
+            @endif
         </div>
     </section>
     <button type="button" x-data @click="location.reload()" class="btn-link mx-auto flex w-fit items-center gap-1"><x-icon name="refresh" class="size-4" /> Atualizar</button>

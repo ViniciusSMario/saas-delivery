@@ -20,6 +20,8 @@
         {{ $slot }}
     </div>
 
+    <x-ui.offline>Sem internet. O que você escolheu continua guardado.</x-ui.offline>
+
     {{-- Só para ter o Alpine (vem junto do Livewire). As páginas públicas não fazem
          requisições Livewire: funcionam também em meusistema.com/cardapio/{slug}. --}}
     @livewireScripts

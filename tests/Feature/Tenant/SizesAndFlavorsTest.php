@@ -287,9 +287,9 @@ it('o cliente vê os tamanhos no cardápio e pede meio a meio pelo site', functi
     $catalog = collect($page->viewData('catalog'))->keyBy('id');
 
     expect($catalog[$p['calabresa']->id]['sizes']->all())->toBe([
-        ['id' => $p['broto']->id, 'name' => 'Broto', 'price' => 3000, 'maxFlavors' => 1],
-        ['id' => $p['grande']->id, 'name' => 'Grande', 'price' => 5000, 'maxFlavors' => 2],
-    ])->and($catalog[$p['calabresa']->id])->toMatchArray(['price' => 3000, 'maxFlavors' => 1, 'flavorRule' => 'highest', 'available' => true])
+        ['id' => $p['broto']->id, 'name' => 'Broto', 'price' => 3000, 'was' => null, 'maxFlavors' => 1],
+        ['id' => $p['grande']->id, 'name' => 'Grande', 'price' => 5000, 'was' => null, 'maxFlavors' => 2],
+    ])->and($catalog[$p['calabresa']->id])->toMatchArray(['price' => 3000, 'was' => null, 'maxFlavors' => 1, 'flavorRule' => 'highest', 'available' => true])
         ->and($catalog[$p['calzone']->id]['sizes']->all())->toBe([]);
 
     $form = fn (array $line) => [

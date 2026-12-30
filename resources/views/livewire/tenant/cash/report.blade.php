@@ -5,7 +5,7 @@
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <a href="{{ route('cash.current') }}" class="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink" wire:navigate><x-icon name="chevron-left" class="size-4" /> Caixa</a>
-        <button type="button" onclick="window.print()" class="btn-secondary"><x-icon name="printer" class="size-4" /> Imprimir</button>
+        <button type="button" wire:click="printSession" class="btn-secondary"><x-icon name="printer" class="size-4" /> Imprimir</button>
     </div>
 
     <section class="card card-body">

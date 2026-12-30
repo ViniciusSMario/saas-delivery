@@ -10,7 +10,7 @@
     </div>
 
     <div class="grid gap-6 lg:grid-cols-3">
-        <form wire:submit="save" class="card card-body space-y-3">
+        <form wire:submit="save" data-guard class="card card-body space-y-3">
             <h2 class="section-title">Dados</h2>
             <div>
                 <label for="name" class="label">Nome</label>

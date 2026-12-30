@@ -9,7 +9,7 @@ use Illuminate\Validation\ValidationException;
 
 class SaveCategory
 {
-    /** @param  array{name: string, description?: string|null, is_active?: bool}  $data */
+    /** @param  array{name: string, description?: string|null, is_active?: bool, menu_hours?: array|null}  $data */
     public function handle(?Category $category, array $data): Category
     {
         $isNew = $category === null;

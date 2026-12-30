@@ -27,7 +27,7 @@
                                 <button type="button" wire:key="size-{{ $row->category_size_id }}" wire:click="pickSize({{ $row->category_size_id }})" aria-pressed="{{ $pickSizeId === $row->category_size_id ? 'true' : 'false' }}" class="{{ $choiceButton($pickSizeId === $row->category_size_id) }}">
                                     <span>
                                         <span class="block font-medium">{{ $row->size->name }}</span>
-                                        <span class="block text-xs text-muted">{{ $row->price_cents->format() }}</span>
+                                        <span class="block text-xs text-muted"><x-ui.price :product="$picking" :regular="$row->price_cents" /></span>
                                     </span>
                                     @if ($pickSizeId === $row->category_size_id)<x-icon name="check" class="size-4 text-ink" stroke="3" />@endif
                                 </button>
@@ -53,7 +53,7 @@
                                         class="{{ $choiceButton($on) }}">
                                     <span>
                                         <span class="block font-medium">{{ $flavor->name }}</span>
-                                        <span class="block text-xs text-muted">{{ ($flavor->sizes->firstWhere('category_size_id', $pickSizeId) ?? $flavor)->price_cents->format() }}</span>
+                                        <span class="block text-xs text-muted"><x-ui.price :product="$flavor" :regular="($flavor->sizes->firstWhere('category_size_id', $pickSizeId) ?? $flavor)->price_cents" /></span>
                                     </span>
                                     @if ($on)<x-icon name="check" class="size-4 text-ink" stroke="3" />@endif
                                 </button>

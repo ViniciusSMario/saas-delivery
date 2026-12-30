@@ -21,20 +21,13 @@
                         <td>{{ $log->user?->name ?? 'Sistema' }}</td>
                         <td>
                             {{ $log->actionLabel() }}
-                            @if ($log->subject_type)
-                                <span class="text-xs text-muted">· {{ $log->subject_type }} #{{ $log->subject_id }}</span>
-                            @endif
+                            @isset ($subjects[$log->id])
+                                <span class="text-muted">· {{ $subjects[$log->id] }}</span>
+                            @endisset
                         </td>
                         <td class="max-w-md">
-                            @foreach ($log->changes ?? [] as $field => $change)
-                                <p class="truncate text-xs text-muted">
-                                    <span class="font-medium">{{ $field }}:</span>
-                                    @if (is_array($change) && array_key_exists('para', $change))
-                                        {{ json_encode($change['de'], JSON_UNESCAPED_UNICODE) }} → {{ json_encode($change['para'], JSON_UNESCAPED_UNICODE) }}
-                                    @else
-                                        {{ is_scalar($change) ? $change : json_encode($change, JSON_UNESCAPED_UNICODE) }}
-                                    @endif
-                                </p>
+                            @foreach (\App\Modules\Access\AuditText::lines($log) as [$field, $text])
+                                <p class="line-clamp-3 text-xs text-muted"><span class="font-medium">{{ $field }}:</span> {{ $text }}</p>
                             @endforeach
                         </td>
                     </tr>

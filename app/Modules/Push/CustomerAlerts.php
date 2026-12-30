@@ -7,7 +7,9 @@ use App\Modules\Establishment\Models\Setting;
 use App\Modules\Orders\Enums\Fulfillment;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\OrderEdit;
 use App\Modules\Orders\OrderEta;
+use App\Modules\Orders\OrderSchedule;
 use App\Modules\Orders\PixAccount;
 use App\Modules\Promotions\Models\LoyaltyReward;
 use App\Modules\Push\Jobs\SendOrderPush;
@@ -38,6 +40,34 @@ class CustomerAlerts
         }
     }
 
+    /** Ninguém aceitou depois de alguns minutos: melhor o cliente saber e poder falar com o restaurante. */
+    public function orderWaiting(Order $order): void
+    {
+        if (! StaffAlerts::isLate($order) || ! OrderPushSubscription::where('order_id', $order->id)->exists()) {
+            return;
+        }
+
+        SendOrderPush::dispatch($order->id, [
+            'title' => "Pedido #{$order->number}: esperando o restaurante",
+            'body' => (Establishment::current()->trade_name ?: tenant()->name).' ainda não aceitou. Toque para falar com ele ou cancelar.',
+            'tag' => "acompanhar-{$order->id}",
+        ]);
+    }
+
+    /** O restaurante garantiu o horário marcado. */
+    public function scheduleConfirmed(Order $order): void
+    {
+        if (! OrderPushSubscription::where('order_id', $order->id)->exists()) {
+            return;
+        }
+
+        SendOrderPush::dispatch($order->id, [
+            'title' => "Pedido #{$order->number} confirmado",
+            'body' => (Establishment::current()->trade_name ?: tenant()->name).' vai preparar para '.OrderSchedule::dateLabel($order->scheduled_for).'.',
+            'tag' => "acompanhar-{$order->id}",
+        ]);
+    }
+
     /** O restaurante conferiu o Pix no banco. O cliente costuma estar no app do banco ou no WhatsApp nessa hora. */
     public function pixConfirmed(Order $order): void
     {
@@ -50,6 +80,20 @@ class CustomerAlerts
         SendOrderPush::dispatch($order->id, [
             'title' => "Pix do pedido #{$order->number} confirmado",
             'body' => (Establishment::current()->trade_name ?: tenant()->name)." recebeu {$payment->amount_cents->format()}.",
+            'tag' => "acompanhar-{$order->id}",
+        ]);
+    }
+
+    /** A equipe incluiu ou tirou itens (o cliente ligou, ou faltou um produto): o que mudou e o total novo. */
+    public function orderEdited(Order $order, OrderEdit $edit): void
+    {
+        if (! OrderPushSubscription::where('order_id', $order->id)->exists()) {
+            return;
+        }
+
+        SendOrderPush::dispatch($order->id, [
+            'title' => "Pedido #{$order->number} alterado",
+            'body' => Str::limit($edit->summary(), 140).". Novo total: {$order->total_cents->format()}.",
             'tag' => "acompanhar-{$order->id}",
         ]);
     }
@@ -77,7 +121,8 @@ class CustomerAlerts
             OrderStatus::Completed => $this->rewardMessage($order) ?? ($pickup
                 ? ["Pedido #{$number} retirado", "Obrigado por pedir em {$name}!"]
                 : ["Pedido #{$number} entregue", "Bom apetite! Obrigado por pedir em {$name}."]),
-            OrderStatus::Cancelled => ["Pedido #{$number} cancelado", $order->cancel_reason ? "Motivo: {$order->cancel_reason}" : "Dúvidas? Fale com {$name}."],
+            // Quem cancelou foi ele mesmo, na página: não precisa de aviso.
+            OrderStatus::Cancelled => $order->cancelledByCustomer() ? null : ["Pedido #{$number} cancelado", $order->cancel_reason ? "Motivo: {$order->cancel_reason}" : "Dúvidas? Fale com {$name}."],
             default => null,
         };
     }

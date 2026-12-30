@@ -115,7 +115,7 @@
                     <p class="text-muted">{{ collect([$address['street'], $address['number'], $address['complement'], $address['district'], collect([$address['city'], $address['state']])->filter()->implode('/')])->filter()->implode(', ') }}</p>
                     <p class="text-muted">Código do município: {{ $address['city_code'] ?? 'não informado' }}</p>
                 @endif
-                <p class="text-muted">{{ $draft->isDelivery ? 'Entrega em domicílio (indPres 4)' : 'Venda presencial (indPres 1)' }}</p>
+                <p class="text-muted">{{ $draft->isDelivery ? 'Entrega em domicílio' : 'Venda presencial' }}</p>
             </div>
         </div>
 

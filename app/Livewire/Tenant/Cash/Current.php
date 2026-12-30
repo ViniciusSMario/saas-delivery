@@ -4,12 +4,19 @@ namespace App\Livewire\Tenant\Cash;
 
 use App\Modules\Access\Models\User;
 use App\Modules\Cash\CashLedger;
+use App\Modules\Cash\CourierCash;
 use App\Modules\Cash\Models\CashRegister;
+use App\Modules\Cash\Models\CashSession;
 use App\Modules\Cash\MovementType;
+use App\Modules\Orders\Enums\PaymentStatus;
+use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\PaymentMethod;
+use App\Modules\Tables\CommandStatus;
+use App\Modules\Tables\Models\Command;
 use App\Support\Money;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -107,12 +114,39 @@ class Current extends Component
         return Auth::guard('web')->user();
     }
 
+    /**
+     * O que ainda falta receber na casa: depois de fechar, não entra neste caixa.
+     *
+     * @return array{commands: int, orders: int, couriers: Money, other: ?string}
+     *     couriers: já contado como esperado neste caixa, mas ainda com os entregadores; other: outro caixa aberto, que receberia
+     */
+    private function stillOpen(CashSession $session): array
+    {
+        return [
+            'commands' => Command::whereIn('status', [CommandStatus::Open->value, CommandStatus::Closing->value])->count(),
+            'orders' => Order::open()->whereNull('command_id')->whereHas('payments', fn ($q) => $q->where('status', PaymentStatus::Pending->value)->where('amount_cents', '>', 0))->count(),
+            'couriers' => CourierCash::sum(
+                app(CourierCash::class)->pending()->flatMap(fn (array $row) => $row['orders'])
+                    ->filter(fn (Order $order) => CourierCash::payments($order)->contains('cash_session_id', $session->id)),
+                CourierCash::total(...),
+            ),
+            'other' => CashSession::open()->whereKeyNot($session->id)->with('register')->latest('opened_at')->first()?->register->name,
+        ];
+    }
+
+    /** Acerto feito no quadro dos entregadores: o aviso do fechamento muda. */
+    #[On('courier-settled')]
+    public function courierSettled(): void
+    {
+    }
+
     public function render()
     {
         $session = app(CashLedger::class)->currentFor($this->user());
 
         return view('livewire.tenant.cash.current', [
             'session' => $session?->load('register'),
+            'stillOpen' => $session ? $this->stillOpen($session) : null,
             'registers' => CashRegister::where('is_active', true)->with(['sessions' => fn ($q) => $q->where('status', 'open')->with('operator')])->orderBy('name')->get(),
             'expected' => $session?->expectedByMethod() ?? [],
             'totals' => $session?->totalsByType() ?? [],

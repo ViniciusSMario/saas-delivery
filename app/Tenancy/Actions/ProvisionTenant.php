@@ -10,6 +10,7 @@ use App\Tenancy\TenantContext;
 use App\Tenancy\TenantMigrator;
 use Closure;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -69,7 +70,9 @@ class ProvisionTenant
             }
         } catch (Throwable $e) {
             $this->schemas->drop($tenant->schema_name);
-            $tenant->update(['status' => TenantStatus::Failed]);
+            // Libera o endereço: quem tentar de novo não pode ouvir que o nome dele "já está em uso".
+            $tenant->domains()->delete();
+            $tenant->update(['status' => TenantStatus::Failed, 'slug' => mb_substr($slug, 0, 26).'-falhou-'.Str::lower(Str::random(6))]);
             $tenant->recordEvent('provisioning_failed', ['error' => $e->getMessage()]);
 
             throw $e;

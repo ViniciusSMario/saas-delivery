@@ -3,7 +3,7 @@
         <a href="{{ route('printing.station') }}" class="btn-secondary" wire:navigate><x-icon name="printer" class="size-4" /> Abrir estação de impressão</a>
     </x-ui.page-header>
 
-    <div class="grid gap-6 xl:grid-cols-[1fr_24rem]">
+    <div class="grid gap-6 *:min-w-0 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <div class="space-y-6">
             {{-- Setores --}}
             <section class="card overflow-hidden">
@@ -20,14 +20,14 @@
                                             @if ($station->is_default)<span class="badge-brand">padrão</span>@endif
                                             @if ($station->prints_full_order)<span class="badge-info">pedido completo</span>@endif
                                             @unless ($station->is_active)<span class="badge-gray">inativo</span>@endunless
-                                            <span class="badge-gray">{{ $station->categories_count }} categoria(s)</span>
+                                            <span class="badge-gray">{{ \App\Support\Plural::of($station->categories_count, 'categoria', 'categorias') }}</span>
                                         </p>
                                     </td>
                                     <td class="text-muted">
                                         {{ $station->isNetwork() ? 'Rede · '.$station->host.':'.$station->port : 'Estação no navegador' }}
                                         @if ($station->pending_count)<span class="badge-amber ml-1">{{ $station->pending_count }} na fila</span>@endif
                                     </td>
-                                    <td class="whitespace-nowrap text-muted">{{ $station->columns === 32 ? '58 mm' : '80 mm' }}{{ $station->copies > 1 ? ' · '.$station->copies.' vias' : '' }}</td>
+                                    <td class="whitespace-nowrap text-muted">{{ \App\Modules\Printing\Paper::OPTIONS[$station->columns] ?? '80 mm' }}{{ $station->copies > 1 ? ' · '.$station->copies.' vias' : '' }}</td>
                                     <td class="text-right whitespace-nowrap">
                                         <button type="button" wire:click="test({{ $station->id }})" class="btn-ghost btn-sm"><x-icon name="printer" class="size-4" /> Testar</button>
                                         <button type="button" wire:click="edit({{ $station->id }})" class="btn-icon btn-ghost size-8" title="Editar"><x-icon name="edit" class="size-4" /></button>
@@ -40,6 +40,23 @@
                         </tbody>
                     </table>
                 </div>
+            </section>
+
+            {{-- Botões "Imprimir" --}}
+            <section class="card card-body">
+                <div class="space-y-4">
+                    <div>
+                        <h2 class="section-title">Papel dos comprovantes</h2>
+                        <p class="mt-1 text-sm text-muted">Usado pelos botões “Imprimir” do pedido, da conta da mesa e do caixa, em qualquer aparelho. Maquininhas e impressoras portáteis costumam usar 58 mm.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <select wire:model.live="receiptColumns" class="input w-auto" aria-label="Papel dos comprovantes">
+                            @foreach (\App\Modules\Printing\Paper::OPTIONS as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
+                        </select>
+                        <button type="button" wire:click="testReceipt" class="btn-secondary"><x-icon name="printer" class="size-4" /> Imprimir teste</button>
+                    </div>
+                </div>
+                @error('receiptColumns') <p class="field-error">{{ $message }}</p> @enderror
             </section>
 
             {{-- Categorias → setores --}}
@@ -85,27 +102,28 @@
         </div>
 
         {{-- Formulário --}}
-        <form wire:submit="save" class="card card-body h-fit space-y-4 xl:sticky xl:top-6">
+        <form wire:submit="save" data-guard class="card card-body h-fit space-y-4 xl:sticky xl:top-6">
             <h2 class="section-title">{{ $editingId ? 'Editar setor' : 'Novo setor' }}</h2>
             <div>
                 <label for="name" class="label">Nome</label>
                 <input wire:model="name" id="name" type="text" class="input" placeholder="Ex.: Cozinha, Bar, Expedição">
                 @error('name') <p class="field-error">{{ $message }}</p> @enderror
             </div>
-            <div>
-                <label class="label">Como imprime</label>
-                <div class="grid gap-2">
-                    <label @class(['flex cursor-pointer items-start gap-3 rounded-xl border-[1.5px] p-3', 'border-primary bg-primary-tint ring-1 ring-primary' => $mode === 'browser', 'border-line' => $mode !== 'browser'])>
-                        <input type="radio" wire:model.live="mode" value="browser" class="mt-1 size-4 shrink-0 accent-ink">
-                        <span><span class="block text-sm font-semibold">Estação no navegador</span><span class="text-xs text-muted">Um computador com a impressora deixa a “estação de impressão” aberta. Funciona com qualquer impressora.</span></span>
-                    </label>
-                    <label @class(['flex items-start gap-3 rounded-xl border-[1.5px] p-3', 'cursor-pointer' => $networkEnabled, 'bg-surface' => ! $networkEnabled, 'border-primary bg-primary-tint ring-1 ring-primary' => $mode === 'network', 'border-line' => $mode !== 'network'])>
-                        <input type="radio" wire:model.live="mode" value="network" class="mt-1 size-4 shrink-0 accent-ink" @disabled(! $networkEnabled)>
-                        <span><span class="block text-sm font-semibold">Impressora de rede (IP)</span><span class="text-xs text-muted">{{ $networkEnabled ? 'Envia direto para a impressora térmica na porta 9100.' : 'Disponível só com o sistema instalado na rede do restaurante.' }}</span></span>
-                    </label>
+            {{-- Impressora de rede só aparece onde o servidor alcança a rede do restaurante. --}}
+            @if ($networkEnabled || $mode === 'network')
+                <div>
+                    <label class="label">Como imprime</label>
+                    <div class="grid gap-2">
+                        <x-ui.choice wire:model.live="mode" value="browser" :selected="$mode === 'browser'" label="Estação no navegador"
+                            hint="Um computador com a impressora deixa a “estação de impressão” aberta. Funciona com qualquer impressora." />
+                        <x-ui.choice wire:model.live="mode" value="network" :selected="$mode === 'network'" label="Impressora de rede (IP)"
+                            :hint="$networkEnabled ? 'O sistema envia direto para a impressora térmica, sem computador no meio.' : 'Não funciona neste servidor: troque para a estação no navegador.'" />
+                    </div>
+                    @error('mode') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
-                @error('mode') <p class="field-error">{{ $message }}</p> @enderror
-            </div>
+            @else
+                <p class="hint">Sai pela estação de impressão: o computador da impressora fica com ela aberta. Funciona com qualquer impressora.</p>
+            @endif
             @if ($mode === 'network')
                 <div class="grid grid-cols-[1fr_6rem] gap-2">
                     <div>
@@ -124,9 +142,7 @@
                 <div>
                     <label for="columns" class="label">Papel</label>
                     <select wire:model="columns" id="columns" class="input">
-                        <option value="48">80 mm</option>
-                        <option value="42">80 mm (fonte maior)</option>
-                        <option value="32">58 mm</option>
+                        @foreach (\App\Modules\Printing\Paper::OPTIONS as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
                     </select>
                 </div>
                 <div>

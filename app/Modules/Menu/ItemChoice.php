@@ -5,6 +5,7 @@ namespace App\Modules\Menu;
 use App\Modules\Menu\Models\CategorySize;
 use App\Modules\Menu\Models\Product;
 use App\Support\Money;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
@@ -33,10 +34,11 @@ final class ItemChoice
     /**
      * @param  list<int>  $otherIds  sabores além do próprio produto
      * @param  Collection<int, Product>  $products  onde achar os outros sabores, por id
+     * @param  ?CarbonImmutable  $at  quando vale o preço (promoção com horário); null = agora
      *
      * @throws InvalidChoice
      */
-    public static function make(Product $product, ?int $sizeId, array $otherIds, Collection $products): self
+    public static function make(Product $product, ?int $sizeId, array $otherIds, Collection $products, ?CarbonImmutable $at = null): self
     {
         $size = self::size($product, $sizeId);
         $max = $product->maxFlavors($size);
@@ -47,7 +49,7 @@ final class ItemChoice
                 : "{$product->name}: escolha até {$max} sabores.");
         }
 
-        $flavors = [['product' => $product, 'price' => self::priceOf($product, $size)]];
+        $flavors = [['product' => $product, 'price' => self::priceOf($product, $size, $at)]];
 
         foreach ($otherIds as $id) {
             $other = $products->get($id);
@@ -64,7 +66,7 @@ final class ItemChoice
                 throw new InvalidChoice("{$other->name} está esgotado no momento.");
             }
 
-            $price = self::priceOf($other, $size)
+            $price = self::priceOf($other, $size, $at)
                 ?? throw new InvalidChoice("{$other->name} não é vendido ".($size ? "no tamanho {$size->name}." : 'junto com este item.'));
             $flavors[] = ['product' => $other, 'price' => $price];
         }
@@ -137,13 +139,15 @@ final class ItemChoice
         return $sizeId ? throw new InvalidChoice("{$product->name}: o tamanho escolhido não está mais disponível.") : null;
     }
 
-    /** Preço do item inteiro neste sabor; null se ele não é vendido assim. */
-    private static function priceOf(Product $product, ?CategorySize $size): ?Money
+    /** Preço do item inteiro neste sabor, já com a promoção que estiver valendo; null se ele não é vendido assim. */
+    private static function priceOf(Product $product, ?CategorySize $size, ?CarbonImmutable $at): ?Money
     {
         if (! $size) {
-            return $product->isSized() ? null : $product->price_cents;
+            return $product->isSized() ? null : $product->priceNow(moment: $at);
         }
 
-        return $product->sizes->firstWhere('category_size_id', $size->id)?->price_cents;
+        $regular = $product->sizes->firstWhere('category_size_id', $size->id)?->price_cents;
+
+        return $regular ? $product->priceNow($regular, $at) : null;
     }
 }

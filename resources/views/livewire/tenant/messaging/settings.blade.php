@@ -21,7 +21,7 @@
         </ul>
     </section>
 
-    <form wire:submit="save" class="space-y-6">
+    <form wire:submit="save" data-guard class="space-y-6">
         <section class="card card-body space-y-5">
             <label class="flex items-center justify-between gap-4">
                 <span>
@@ -32,79 +32,79 @@
             </label>
 
             @if ($enabled)
-            <div>
+            <div class="space-y-4">
                 <p class="label">Como enviar</p>
-                <div class="grid gap-3 lg:grid-cols-3">
-                    @foreach (WhatsAppSettings::PROVIDERS as $value => $label)
-                        <label @class(['flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4', 'border-primary bg-primary-tint ring-1 ring-primary' => $provider === $value, 'border-line' => $provider !== $value])>
-                            <input type="radio" wire:model.live="provider" value="{{ $value }}" class="mt-1 size-4 shrink-0 accent-ink">
-                            <span>
-                                <span class="block text-sm font-semibold">{{ $label }}</span>
-                                <span class="text-xs text-muted">
-                                    @switch($value)
-                                        @case('manual') Grátis. No pedido aparece o botão com a mensagem pronta; a equipe só toca em enviar. @break
-                                        @case('evolution') Automático e sem custo por mensagem, com o seu número conectado por QR code. Precisa de um servidor da Evolution API. Não é oficial: o WhatsApp pode bloquear o número. @break
-                                        @default Automático e oficial. A Meta cobra pelas mensagens e exige conta Meta Business e um modelo aprovado. @break
-                                    @endswitch
+                <x-ui.choice wire:model.live="provider" value="manual" :selected="$provider === 'manual'" label="Botão no pedido"
+                    hint="Grátis. No pedido aparece “Avisar no WhatsApp” com a mensagem pronta: a equipe toca e envia." />
+
+                {{-- Exige conta em outro serviço e dados técnicos: fica fechado para não assustar quem só quer o botão. --}}
+                <details wire:ignore.self class="rounded-2xl border border-line" @if ($provider !== 'manual') open @endif>
+                    <summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm font-semibold">
+                        Envio automático (avançado) <x-icon name="chevron-down" class="size-4 shrink-0" />
+                    </summary>
+                    <div class="space-y-5 border-t border-line p-4">
+                        <p class="text-sm text-muted">O sistema manda a mensagem sozinho, sem ninguém tocar em nada. Precisa de uma conta em outro serviço e de dados técnicos dela: se você não tem quem configure, fique com o botão no pedido.</p>
+                        <div class="grid gap-3 lg:grid-cols-2">
+                            <x-ui.choice wire:model.live="provider" value="evolution" :selected="$provider === 'evolution'" label="Evolution API"
+                                hint="Sem custo por mensagem, com o seu número conectado por QR code. Precisa de um servidor próprio e não é oficial: o WhatsApp pode bloquear o número." />
+                            <x-ui.choice wire:model.live="provider" value="cloud" :selected="$provider === 'cloud'" label="WhatsApp oficial (Meta)"
+                                hint="A Meta cobra pelas mensagens e exige conta Meta Business e um modelo aprovado." />
+                        </div>
+                        @if ($provider === 'evolution')
+                            <div class="grid gap-4 sm:grid-cols-3">
+                                <div class="sm:col-span-3">
+                                    <label for="evolutionUrl" class="label">Endereço do servidor</label>
+                                    <input wire:model="evolutionUrl" id="evolutionUrl" type="url" class="input" placeholder="https://evolution.seudominio.com.br">
+                                    @error('evolutionUrl') <p class="field-error">{{ $message }}</p> @enderror
+                                </div>
+                                <div>
+                                    <label for="evolutionInstance" class="label">Nome da instância</label>
+                                    <input wire:model="evolutionInstance" id="evolutionInstance" type="text" class="input" placeholder="pizzaria">
+                                    @error('evolutionInstance') <p class="field-error">{{ $message }}</p> @enderror
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <label for="evolutionKey" class="label">Chave de acesso</label>
+                                    <input wire:model="evolutionKey" id="evolutionKey" type="password" class="input" autocomplete="off" placeholder="{{ $hasEvolutionKey ? '•••••••• (salva; deixe em branco para manter)' : '' }}">
+                                </div>
+                            </div>
+                        @elseif ($provider === 'cloud')
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <div>
+                                    <label for="cloudPhoneId" class="label">ID do número de telefone</label>
+                                    <input wire:model="cloudPhoneId" id="cloudPhoneId" type="text" class="input" placeholder="123456789012345">
+                                    @error('cloudPhoneId') <p class="field-error">{{ $message }}</p> @enderror
+                                </div>
+                                <div>
+                                    <label for="cloudToken" class="label">Token de acesso</label>
+                                    <input wire:model="cloudToken" id="cloudToken" type="password" class="input" autocomplete="off" placeholder="{{ $hasCloudToken ? '•••••••• (salvo; deixe em branco para manter)' : '' }}">
+                                </div>
+                                <div>
+                                    <label for="cloudTemplate" class="label">Nome do modelo aprovado</label>
+                                    <input wire:model="cloudTemplate" id="cloudTemplate" type="text" class="input" placeholder="atualizacao_pedido">
+                                    <p class="hint">Modelo com uma variável no corpo, ex.: “Atualização do seu pedido: @{{1}}”.</p>
+                                    @error('cloudTemplate') <p class="field-error">{{ $message }}</p> @enderror
+                                </div>
+                                <div>
+                                    <label for="cloudLanguage" class="label">Idioma do modelo</label>
+                                    <input wire:model="cloudLanguage" id="cloudLanguage" type="text" class="input" placeholder="pt_BR">
+                                    @error('cloudLanguage') <p class="field-error">{{ $message }}</p> @enderror
+                                </div>
+                            </div>
+                        @endif
+
+                        @if ($provider !== 'manual')
+                            <label class="flex items-start gap-3 border-t border-line pt-5">
+                                <input type="checkbox" wire:model="onlyWithoutPush" class="checkbox mt-0.5">
+                                <span>
+                                    <span class="block text-sm font-semibold">Mandar só para quem não ativou as notificações</span>
+                                    <span class="text-xs text-muted">Quem já é avisado pelo celular não recebe a mesma coisa por mensagem. O “Pedido recebido” sai para todos, porque vem antes de o cliente ativar.</span>
                                 </span>
-                            </span>
-                        </label>
-                    @endforeach
-                </div>
+                            </label>
+                        @endif
+                    </div>
+                </details>
                 @error('provider') <p class="field-error">{{ $message }}</p> @enderror
             </div>
-
-            @if ($provider === 'evolution')
-                <div class="grid gap-4 sm:grid-cols-3">
-                    <div class="sm:col-span-3">
-                        <label for="evolutionUrl" class="label">Endereço da Evolution API</label>
-                        <input wire:model="evolutionUrl" id="evolutionUrl" type="url" class="input" placeholder="https://evolution.seudominio.com.br">
-                        @error('evolutionUrl') <p class="field-error">{{ $message }}</p> @enderror
-                    </div>
-                    <div>
-                        <label for="evolutionInstance" class="label">Instância</label>
-                        <input wire:model="evolutionInstance" id="evolutionInstance" type="text" class="input" placeholder="pizzaria">
-                        @error('evolutionInstance') <p class="field-error">{{ $message }}</p> @enderror
-                    </div>
-                    <div class="sm:col-span-2">
-                        <label for="evolutionKey" class="label">Chave (apikey)</label>
-                        <input wire:model="evolutionKey" id="evolutionKey" type="password" class="input" autocomplete="off" placeholder="{{ $hasEvolutionKey ? '•••••••• (salva; deixe em branco para manter)' : '' }}">
-                    </div>
-                </div>
-            @elseif ($provider === 'cloud')
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <div>
-                        <label for="cloudPhoneId" class="label">ID do número de telefone</label>
-                        <input wire:model="cloudPhoneId" id="cloudPhoneId" type="text" class="input" placeholder="123456789012345">
-                        @error('cloudPhoneId') <p class="field-error">{{ $message }}</p> @enderror
-                    </div>
-                    <div>
-                        <label for="cloudToken" class="label">Token de acesso</label>
-                        <input wire:model="cloudToken" id="cloudToken" type="password" class="input" autocomplete="off" placeholder="{{ $hasCloudToken ? '•••••••• (salvo; deixe em branco para manter)' : '' }}">
-                    </div>
-                    <div>
-                        <label for="cloudTemplate" class="label">Nome do modelo aprovado</label>
-                        <input wire:model="cloudTemplate" id="cloudTemplate" type="text" class="input" placeholder="atualizacao_pedido">
-                        <p class="hint">Modelo com uma variável no corpo, ex.: “Atualização do seu pedido: @{{1}}”.</p>
-                        @error('cloudTemplate') <p class="field-error">{{ $message }}</p> @enderror
-                    </div>
-                    <div>
-                        <label for="cloudLanguage" class="label">Idioma do modelo</label>
-                        <input wire:model="cloudLanguage" id="cloudLanguage" type="text" class="input" placeholder="pt_BR">
-                        @error('cloudLanguage') <p class="field-error">{{ $message }}</p> @enderror
-                    </div>
-                </div>
-            @endif
-
-            @if ($provider !== 'manual')
-                <label class="flex items-start gap-3 border-t border-line pt-5">
-                    <input type="checkbox" wire:model="onlyWithoutPush" class="checkbox mt-0.5">
-                    <span>
-                        <span class="block text-sm font-semibold">Mandar só para quem não ativou as notificações</span>
-                        <span class="text-xs text-muted">Quem já é avisado pelo celular não recebe a mesma coisa por mensagem. O “Pedido recebido” sai para todos, porque vem antes de o cliente ativar.</span>
-                    </span>
-                </label>
-            @endif
             @endif
             <div class="flex justify-end border-t border-line pt-5">
                 <button type="submit" class="btn-primary"><x-icon name="check" class="size-4" /> Salvar</button>
@@ -162,7 +162,7 @@
                 <tbody>
                     @forelse ($recent as $message)
                         <tr>
-                            <td class="whitespace-nowrap text-muted">{{ $message->created_at->timezone('America/Sao_Paulo')->format('d/m H:i') }}</td>
+                            <td class="whitespace-nowrap text-muted">{{ $message->created_at->timezone($timezone)->format('d/m H:i') }}</td>
                             <td>{{ $message->order ? '#'.$message->order->number : '—' }}</td>
                             <td>{{ WhatsAppSettings::EVENTS[$message->event][0] ?? 'Teste' }}</td>
                             <td class="text-muted">{{ Customer::formatPhone($message->phone) }}</td>

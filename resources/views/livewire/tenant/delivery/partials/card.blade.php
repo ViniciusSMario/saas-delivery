@@ -1,7 +1,7 @@
 {{-- Cartão de entrega (botões grandes, para usar com uma mão). Espera: $order, $mode (ready | mine | other), $city, $manager, $couriers. --}}
 @php
-    $payment = $order->payments->first();
-    $toCollect = $payment && $payment->status === \App\Modules\Orders\Enums\PaymentStatus::Pending;
+    $payment = $order->duePayment();
+    $toCollect = $payment !== null;
     $mapUrl = 'https://www.google.com/maps/search/?api=1&query='.urlencode(\App\Livewire\Tenant\Delivery\Board::mapAddress($order, $city));
     $digits = preg_replace('/\D/', '', (string) $order->customer_phone);
     $since = $mode === 'ready' ? $order->updated_at : $order->dispatched_at;
@@ -31,8 +31,11 @@
             <div class="rounded-xl border-[1.5px] border-primary bg-primary-tint px-3 py-2.5">
                 <p class="flex items-baseline justify-between gap-2">
                     <span class="text-sm font-semibold text-ink">Cobrar · {{ $payment->method?->name }}</span>
-                    <span class="text-xl font-black whitespace-nowrap text-ink tabular-nums">{{ $order->total_cents->format() }}</span>
+                    <span class="text-xl font-black whitespace-nowrap text-ink tabular-nums">{{ $payment->amount_cents->format() }}</span>
                 </p>
+                @if ($order->isPartlyPaid())
+                    <p class="mt-0.5 text-sm text-ink">É só a diferença: {{ $order->amountPaid()->format() }} já foram pagos.</p>
+                @endif
                 @if ($pixAhead && $order->pendingPix())
                     <p class="mt-0.5 text-sm text-ink">O cliente pode já ter pago pelo celular. Confira com a loja antes de cobrar.</p>
                 @endif
@@ -45,7 +48,7 @@
         @endif
 
         <div class="flex flex-wrap items-center gap-2 text-sm text-muted">
-            <span>{{ $order->items->sum('quantity') }} item(ns)</span>
+            <span>{{ \App\Support\Plural::of((int) $order->items->sum('quantity'), 'item', 'itens') }}</span>
             @if ($order->customerGetsPush())<span class="badge-gray normal-case" title="O cliente recebe os avisos no celular"><x-icon name="bell" class="size-3.5" /> com avisos</span>@endif
             @if ($mode === 'other' && $order->courier)<span class="badge-gray normal-case">{{ $order->courier->name }}</span>@endif
         </div>
@@ -82,7 +85,7 @@
             @endcan
         @elseif ($mode === 'mine')
             <button type="button" wire:click="complete({{ $order->id }})" wire:loading.attr="disabled"
-                    wire:confirm="Confirmar a entrega do pedido #{{ $order->number }}{{ $toCollect ? ' e que você recebeu '.$order->total_cents->format() : '' }}?"
+                    wire:confirm="Confirmar a entrega do pedido #{{ $order->number }}{{ $toCollect ? ' e que você recebeu '.$payment->amount_cents->format() : '' }}?"
                     class="btn-success btn-xl">
                 <x-icon name="check" class="size-6" stroke="2.4" /> {{ $toCollect ? 'Entregue e recebi' : 'Entregue' }}
             </button>

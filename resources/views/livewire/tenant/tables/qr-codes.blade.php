@@ -36,12 +36,12 @@
         @foreach ($tables as $table)
             <article wire:key="qr-{{ $table->id }}" class="card flex flex-col items-center gap-3 p-6 text-center break-inside-avoid print:border-2 print:border-faint print:shadow-none">
                 <p class="text-sm font-semibold text-muted">{{ $name }}</p>
-                <p class="text-4xl font-extrabold tracking-[-0.018em]">Mesa {{ $table->name }}</p>
+                <p class="text-4xl font-extrabold tracking-[-0.018em]">{{ $table->label() }}</p>
                 <div class="size-48 [&_svg]:size-full">{!! $codes[$table->id]['svg'] !!}</div>
                 <p class="text-sm font-medium text-ink">Aponte a câmera para ver o cardápio e pedir</p>
                 <div class="flex w-full items-center gap-2 border-t border-line pt-3 print:hidden">
                     <a href="{{ $codes[$table->id]['url'] }}" target="_blank" class="btn-link min-w-0 flex-1 truncate text-left text-xs">{{ $codes[$table->id]['url'] }}</a>
-                    <button type="button" wire:click="renew({{ $table->id }})" wire:confirm="Gerar um QR novo para a mesa {{ $table->name }}? O QR impresso hoje para de funcionar." class="btn-ghost btn-sm shrink-0" title="Gerar QR novo">
+                    <button type="button" wire:click="renew({{ $table->id }})" wire:confirm="Gerar um QR novo para a mesa {{ $table->shortName() }}? O QR impresso hoje para de funcionar." class="btn-ghost btn-sm shrink-0" title="Gerar QR novo">
                         <x-icon name="refresh" class="size-4" /> Novo QR
                     </button>
                 </div>

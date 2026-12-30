@@ -30,7 +30,7 @@
                 <x-icon :name="$called->call_reason === 'bill' ? 'file' : 'hand'" class="size-5" />
             </span>
             <span class="min-w-0 flex-1">
-                <span class="block font-bold">Mesa {{ $called->name }} · {{ \App\Modules\Tables\TableOrdering::CALL_REASONS[$called->call_reason] ?? 'Chamando' }}</span>
+                <span class="block font-bold">{{ $called->label() }} · {{ \App\Modules\Tables\TableOrdering::CALL_REASONS[$called->call_reason] ?? 'Chamando' }}</span>
                 <span class="block text-xs text-white">Pelo celular, {{ $called->called_at->locale('pt_BR')->diffForHumans() }}</span>
             </span>
             <button type="button" wire:click="answer({{ $called->id }})" class="btn btn-sm shrink-0 bg-white text-ink hover:bg-surface">Atendi</button>
@@ -81,7 +81,7 @@
                                'bg-primary text-on-primary hover:bg-primary-light' => ! $isClosing,
                            ])>
                             <span class="flex w-full items-start justify-between gap-1">
-                                <span class="line-clamp-2 min-w-0 text-lg leading-none font-black tracking-[-0.018em] sm:text-xl">{{ $table->name }}</span>
+                                <span class="line-clamp-2 min-w-0 text-lg leading-none font-black tracking-[-0.018em] sm:text-xl">{{ $table->shortName() }}</span>
                                 @if ($table->pendingCall())<x-icon name="bell" class="absolute right-2.5 bottom-2.5 size-5 shrink-0 animate-pulse sm:static" />@elseif ($isClosing)<x-icon name="file" class="absolute right-2.5 bottom-2.5 size-5 shrink-0 sm:static" />@endif
                             </span>
                             <span class="w-full min-w-0">
@@ -96,7 +96,7 @@
                         <button type="button" wire:click="startOpen({{ $table->id }})" wire:key="t-{{ $table->id }}"
                                 class="group flex aspect-square flex-col justify-between rounded-2xl border-[1.5px] border-dashed border-faint bg-white p-2.5 text-left transition active:scale-[0.97] active:border-primary sm:aspect-[4/3] sm:p-4 sm:hover:border-primary">
                             <span class="flex w-full items-start justify-between">
-                                <span class="line-clamp-2 min-w-0 text-lg leading-none font-black tracking-[-0.018em] text-muted sm:text-xl">{{ $table->name }}</span>
+                                <span class="line-clamp-2 min-w-0 text-lg leading-none font-black tracking-[-0.018em] text-muted sm:text-xl">{{ $table->shortName() }}</span>
                                 @if ($table->pendingCall())
                                     <x-icon name="bell" class="size-5 animate-pulse text-warning" />
                                 @else
@@ -141,10 +141,10 @@
                 <div class="mx-auto h-1.5 w-10 rounded-full bg-surface-2 sm:hidden"></div>
                 <div class="flex items-center gap-3">
                     <span class="flex size-12 items-center justify-center rounded-full bg-primary text-xl font-extrabold text-on-primary">
-                        @if ($opening && mb_strlen($opening->name) <= 3) {{ $opening->name }} @else <x-icon :name="$opening ? 'table' : 'orders'" class="size-6" /> @endif
+                        @if ($opening && mb_strlen($opening->shortName()) <= 3) {{ $opening->shortName() }} @else <x-icon :name="$opening ? 'table' : 'orders'" class="size-6" /> @endif
                     </span>
                     <div>
-                        <h3 class="text-xl font-black tracking-[-0.018em]">{{ $openingLoose ? 'Comanda avulsa' : 'Abrir mesa '.$opening?->name }}</h3>
+                        <h3 class="text-xl font-black tracking-[-0.018em]">{{ $openingLoose ? 'Comanda avulsa' : 'Abrir mesa '.$opening?->shortName() }}</h3>
                         @if ($opening)<p class="text-sm text-muted">{{ $opening->seats }} lugares</p>@endif
                     </div>
                 </div>

@@ -24,7 +24,7 @@
                 </p>
                 <p class="text-sm text-muted">
                     @switch($data['status'])
-                        @case('trialing') Teste grátis: faltam <strong>{{ $data['trial_days_left'] }} dia(s)</strong> (até {{ $data['trial_ends_at'] }}). @break
+                        @case('trialing') Teste grátis: {{ $data['trial_days_left'] === 1 ? 'falta' : 'faltam' }} <strong>{{ \App\Support\Plural::of((int) $data['trial_days_left'], 'dia', 'dias') }}</strong> (até {{ $data['trial_ends_at'] }}). @break
                         @case('active') {{ $current['price'] ?? '' }}/mês · próximo vencimento {{ $data['period_ends_at'] }}. @break
                         @case('past_due')
                             {{ $data['pay_url'] ? 'Há uma fatura em aberto.' : 'O teste grátis terminou.' }} {{ $data['pay_url'] ? 'Pague' : 'Escolha um plano' }} até <strong>{{ $data['pay_deadline'] ?? '—' }}</strong> para evitar a suspensão do acesso.

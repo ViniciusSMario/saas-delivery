@@ -2,11 +2,14 @@
 
 namespace App\Livewire\Tenant\Orders;
 
+use App\Livewire\Tenant\Concerns\PrintsReceipts;
 use App\Livewire\Tenant\Concerns\Toasts;
 use App\Modules\Establishment\Models\Setting;
 use App\Modules\Messaging\WhatsAppSettings;
 use App\Modules\Orders\Actions\ChangeOrderStatus;
 use App\Modules\Orders\Actions\ChangePaymentMethod;
+use App\Modules\Orders\Actions\EditOrder;
+use App\Modules\Orders\Actions\ScheduledOrders;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Enums\PaymentStatus;
 use App\Modules\Orders\Models\Order;
@@ -21,10 +24,14 @@ use Livewire\Component;
 
 class Show extends Component
 {
-    use Toasts;
+    use PrintsReceipts, Toasts;
 
     #[Locked]
     public int $orderId;
+
+    /** O que falta fazer depois de alterar o pedido (devolver ou receber um valor). */
+    #[Locked]
+    public ?string $notice = null;
 
     public string $cancelReason = '';
 
@@ -42,8 +49,17 @@ class Show extends Component
     public function mount(Order $order): void
     {
         $this->orderId = $order->id;
+        $this->notice = session('order_notice');
     }
 
+    /** Botão "Imprimir": o pedido inteiro, na bobina deste aparelho. */
+    public function printOrder(OrderTickets $tickets): void
+    {
+        $this->authorize('orders.view');
+        $this->printReceipt($tickets->customerCopy($this->order()));
+    }
+
+    /** Cada setor recebe de novo a parte dele. */
     public function reprint(OrderTickets $tickets): void
     {
         $this->authorize('orders.view');
@@ -55,7 +71,7 @@ class Show extends Component
 
     private function order(): Order
     {
-        return Order::with(['items.addons', 'payments.method', 'history.user', 'createdBy'])->findOrFail($this->orderId);
+        return Order::with(['items.addons', 'payments.method', 'history.user', 'createdBy', 'edits.user'])->findOrFail($this->orderId);
     }
 
     public function advance(ChangeOrderStatus $change): void
@@ -66,6 +82,12 @@ class Show extends Component
         if ($next = $order->status->next($order->fulfillment)) {
             $this->attempt(fn () => $change->handle($order, $next, Auth::guard('web')->user()));
         }
+    }
+
+    public function confirmSchedule(ScheduledOrders $scheduled): void
+    {
+        $this->authorize('orders.manage');
+        $scheduled->confirm($this->order(), Auth::guard('web')->user());
     }
 
     public function cancel(ChangeOrderStatus $change): void
@@ -163,6 +185,7 @@ class Show extends Component
             'whatsapp' => WhatsAppSettings::enabled(),
             'whatsappSends' => WhatsAppSettings::automatic(),
             'pix' => PixAccount::current() ? $order->pendingPix() : null,
+            'canEdit' => EditOrder::problem($order) === null,
             'canCancel' => ! $order->status->isFinal() || $order->completedCanBeCorrected(),
             'changeable' => ChangePaymentMethod::allowed($order)
                 ? $order->payments->filter(fn (OrderPayment $p) => $p->status !== PaymentStatus::Refunded && $this->mayChange($p))->pluck('id')->all()

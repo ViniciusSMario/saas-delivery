@@ -109,7 +109,7 @@
                 <h2 class="section-title">Pedidos por hora</h2>
                 <div class="mt-4 flex h-48 items-end gap-1">
                     @foreach ($hours as $hour => $count)
-                        <div class="flex min-w-0 flex-1 flex-col items-center gap-1" title="{{ $hour }}h: {{ $count }} pedido(s)">
+                        <div class="flex min-w-0 flex-1 flex-col items-center gap-1" title="{{ $hour }}h: {{ \App\Support\Plural::of($count, 'pedido', 'pedidos') }}">
                             <span class="text-2xs text-muted">{{ $count ?: '' }}</span>
                             <div class="w-full rounded-t-sm bg-primary" style="height: {{ round($count / $max * 140) }}px"></div>
                             <span @class(['text-2xs text-muted', 'max-sm:invisible' => $hour % 3])>{{ $hour }}</span>
@@ -153,7 +153,7 @@
                                 <th class="pr-1 text-left font-semibold text-muted">{{ $label }}</th>
                                 @for ($h = $firstHour; $h <= $lastHour; $h++)
                                     @php($n = $heatmap[$dow][$h])
-                                    <td title="{{ $label }} {{ $h }}h: {{ $n }} pedido(s)" @class(['h-7 rounded-md text-center font-semibold', 'bg-surface text-faint' => ! $n, 'text-ink' => $n])
+                                    <td title="{{ $label }} {{ $h }}h: {{ \App\Support\Plural::of($n, 'pedido', 'pedidos') }}" @class(['h-7 rounded-md text-center font-semibold', 'bg-surface text-faint' => ! $n, 'text-ink' => $n])
                                         @if ($n) style="background-color: color-mix(in oklab, var(--color-primary) {{ 15 + round($n / $heatMax * 85) }}%, white)" @endif>{{ $n ?: '' }}</td>
                                 @endfor
                             </tr>
@@ -200,7 +200,7 @@
                 <p class="hint">Barra mais alta = cozinha mais lenta naquele horário.</p>
                 <div class="mt-4 flex h-40 items-end gap-1">
                     @foreach ($prepByHour as $hour => $row)
-                        <div class="flex min-w-0 flex-1 flex-col items-center gap-1" title="{{ $hour }}h: {{ $row['count'] }} pedido(s) · preparo {{ $duration($row['prep']) }}">
+                        <div class="flex min-w-0 flex-1 flex-col items-center gap-1" title="{{ $hour }}h: {{ \App\Support\Plural::of($row['count'], 'pedido', 'pedidos') }} · preparo {{ $duration($row['prep']) }}">
                             <div @class(['w-full rounded-t', 'bg-accent' => $row['prep'] / $prepMax > 0.75, 'bg-primary' => $row['prep'] / $prepMax <= 0.75])
                                  style="height: {{ $row['prep'] ? round($row['prep'] / $prepMax * 130) : 0 }}px"></div>
                             <span @class(['text-2xs text-muted', 'max-sm:invisible' => $hour % 3])>{{ $hour }}</span>

@@ -16,11 +16,11 @@
                             {{ $group->name }}
                             @unless ($group->is_active)<span class="badge ml-1 bg-surface-2 text-muted">inativo</span>@endunless
                         </h2>
-                        <p class="text-xs text-muted">{{ $group->rule() }}{{ $group->isRequired() ? ' · obrigatório' : '' }} · usado em {{ $group->products_count }} produto(s)</p>
+                        <p class="text-xs text-muted">{{ $group->rule() }}{{ $group->isRequired() ? ' · obrigatório' : '' }} · usado em {{ \App\Support\Plural::of($group->products_count, 'produto', 'produtos') }}</p>
                     </div>
                     <div class="whitespace-nowrap">
                         <a href="{{ route('menu.addon-groups.edit', $group) }}" class="btn-link" wire:navigate>Editar</a>
-                        <button type="button" wire:click="delete({{ $group->id }})" wire:confirm="Excluir o grupo {{ $group->name }}? Ele sai de {{ $group->products_count }} produto(s)." class="btn-link ml-3 text-accent-deep">Excluir</button>
+                        <button type="button" wire:click="delete({{ $group->id }})" wire:confirm="Excluir o grupo {{ $group->name }}? Ele sai de {{ \App\Support\Plural::of($group->products_count, 'produto', 'produtos') }}." class="btn-link ml-3 text-accent-deep">Excluir</button>
                     </div>
                 </div>
                 <ul class="mt-3 space-y-1 text-sm">
