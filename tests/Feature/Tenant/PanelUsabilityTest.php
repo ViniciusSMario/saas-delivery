@@ -148,3 +148,9 @@ it('as tabelas principais viram cartões no celular', function () {
         $this->get(tenantUrl($this->tenant, $path))->assertOk()->assertSee('table table-cards', false);
     }
 });
+
+it('a busca rápida continua escondida se o JavaScript do painel não carregar', function () {
+    // "open" também existe no navegador (window.open): o Alpine usaria esse e a janela apareceria sozinha.
+    expect(file_get_contents(resource_path('views/partials/command-palette.blade.php')))->toContain('x-show="shown"')->not->toMatch('/[:x-][\w-]+="open\b/')
+        ->and(file_get_contents(resource_path('js/palette.js')))->not->toContain('this.open');
+});

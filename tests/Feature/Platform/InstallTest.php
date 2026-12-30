@@ -52,7 +52,7 @@ class FakeServer
                 "ss -tnpH"*) echo '0 0 203.0.113.10:2222 198.51.100.7:50000 users:(("sshd",pid=9,fd=4))' ;;
                 "df "*) printf 'Filesystem 1048576-blocks Used Available Capacity Mounted\n/dev/sda1 50000 1 %s 1%% /\n' "$FAKE_DISK" ;;
                 "sshd -T") printf 'port 2222\nport 22\n' ;;
-                "openssl rand -base64 32") echo "c2VncmVkby1kZS10ZXN0ZS1jb20tMzItYnl0ZXMhISE=" ;;
+                "openssl rand -base64 32") printf 'segredo-de-teste-com-32-bytes!!!' | base64 ;;
                 "openssl rand -hex "*) echo "hex$RANDOM$RANDOM" ;;
                 "git clone "*) cp -a "$FAKE_REPO/." "${!#}/" ;;
                 "docker volume inspect "*) [ "$FAKE_VOLUME" = 1 ] ;;
@@ -111,7 +111,7 @@ it('instala do zero: configura, gera os segredos, sobe e cria o acesso', functio
     expect($result->exitCode())->toBe(0, $result->output().$result->errorOutput())
         ->and($env)->toMatchArray([
             'APP_ENV' => 'production',
-            'APP_KEY' => 'base64:c2VncmVkby1kZS10ZXN0ZS1jb20tMzItYnl0ZXMhISE=',
+            'APP_KEY' => 'base64:'.base64_encode('segredo-de-teste-com-32-bytes!!!'),
             'APP_URL' => 'https://exemplo.com.br',
             'TENANCY_CENTRAL_DOMAINS' => 'exemplo.com.br,www.exemplo.com.br',
             'TENANCY_PLATFORM_DOMAIN' => 'admin.exemplo.com.br',

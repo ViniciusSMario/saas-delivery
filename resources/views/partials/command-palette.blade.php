@@ -20,13 +20,13 @@
     $paletteData = ['pages' => $palettePages, 'actions' => $paletteActions, 'icons' => $paletteIcons, 'url' => $paletteUrl];
 @endphp
 <div x-data="commandPalette" @open-palette.window="show()" @keydown.escape.window="hide()" class="print:hidden"
-     :data-hotkeys-modal="open ? '' : null">
+     :data-hotkeys-modal="shown ? '' : null">
     <script type="application/json" x-ref="data">{!! json_encode($paletteData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!}</script>
 
-    <div x-show="open" x-cloak class="fixed inset-0 z-[90] flex items-start justify-center p-3 pt-[8vh] sm:p-6 sm:pt-[12vh]" role="dialog" aria-modal="true" aria-label="Busca rápida">
-        <div class="absolute inset-0 bg-ink/50" x-show="open" x-transition.opacity @click="hide()"></div>
+    <div x-show="shown" x-cloak class="fixed inset-0 z-[90] flex items-start justify-center p-3 pt-[8vh] sm:p-6 sm:pt-[12vh]" role="dialog" aria-modal="true" aria-label="Busca rápida">
+        <div class="absolute inset-0 bg-ink/50" x-show="shown" x-transition.opacity @click="hide()"></div>
 
-        <div class="relative flex max-h-[75vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-sheet" x-show="open"
+        <div class="relative flex max-h-[75vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-sheet" x-show="shown"
              x-transition:enter="transition duration-150" x-transition:enter-start="scale-95 opacity-0" x-transition:enter-end="scale-100 opacity-100">
             <label class="flex items-center gap-3 border-b border-line px-4">
                 <x-icon name="search" class="size-5 text-faint" />
