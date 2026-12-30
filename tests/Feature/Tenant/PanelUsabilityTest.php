@@ -154,3 +154,12 @@ it('a busca rápida continua escondida se o JavaScript do painel não carregar',
     expect(file_get_contents(resource_path('views/partials/command-palette.blade.php')))->toContain('x-show="shown"')->not->toMatch('/[:x-][\w-]+="open\b/')
         ->and(file_get_contents(resource_path('js/palette.js')))->not->toContain('this.open');
 });
+
+it('painel, garçom e admin percebem quando o JavaScript não carregou', function () {
+    foreach (['panel', 'field', 'platform'] as $layout) {
+        $html = file_get_contents(resource_path("views/components/layouts/{$layout}.blade.php"));
+
+        // Antes dos arquivos: depois deles, a falha já teria passado.
+        expect(strpos($html, "@include('partials.js-guard')"))->toBeInt()->toBeLessThan(strpos($html, '@vite('));
+    }
+});
