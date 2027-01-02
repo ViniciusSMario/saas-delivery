@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Tenant;
 
+use App\Modules\Establishment\Timezone;
 use App\Modules\Menu\Import\MenuSpreadsheet;
 use App\Modules\Menu\Models\AddonGroup;
 use App\Modules\Menu\Models\Category;
@@ -21,7 +22,7 @@ class MenuSpreadsheetController
             ->filter(fn (Category $category) => $category->products->isNotEmpty());
         $groups = AddonGroup::with('addons')->orderBy('name')->get();
 
-        return $this->download($format, 'cardapio-'.now()->format('Y-m-d'), fn (string $path) => $format === 'xlsx'
+        return $this->download($format, 'cardapio-'.Timezone::now()->format('Y-m-d'), fn (string $path) => $format === 'xlsx'
             ? $sheet->writeXlsx($path, $categories, $groups)
             : $sheet->writeCsv($path, $categories));
     }

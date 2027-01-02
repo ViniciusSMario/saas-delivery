@@ -7,6 +7,7 @@ use App\Modules\Access\Permission;
 use App\Modules\Cash\CourierCash;
 use App\Modules\Delivery\Actions\Deliveries;
 use App\Modules\Establishment\Models\Establishment;
+use App\Modules\Establishment\Timezone;
 use App\Modules\Messaging\WhatsAppSettings;
 use App\Modules\Orders\Enums\Fulfillment;
 use App\Modules\Orders\Enums\OrderStatus;
@@ -121,7 +122,7 @@ class Board extends Component
                 .($stops->count() > 1 ? '&waypoints='.urlencode($stops->slice(0, -1)->implode('|')) : '');
         }
 
-        $completedToday = $this->base()->where('status', OrderStatus::Completed->value)->whereNotNull('courier_id')->where('completed_at', '>=', now()->startOfDay())
+        $completedToday = $this->base()->where('status', OrderStatus::Completed->value)->whereNotNull('courier_id')->where('completed_at', '>=', Timezone::now()->startOfDay()->utc())
             ->when(! $manager, fn ($q) => $q->where('courier_id', $user->id))
             ->get();
         $mineToday = $completedToday->where('courier_id', $user->id);

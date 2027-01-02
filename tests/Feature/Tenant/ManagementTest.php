@@ -4,6 +4,7 @@ use App\Livewire\Tenant\Customers\Show as CustomerShow;
 use App\Livewire\Tenant\Finance\EntryForm;
 use App\Livewire\Tenant\Finance\Index as FinanceIndex;
 use App\Livewire\Tenant\Orders\Counter;
+use App\Livewire\Tenant\Reports\Index as ReportsIndex;
 use App\Livewire\Tenant\Stock\Index as StockIndex;
 use App\Modules\Access\Models\User;
 use App\Modules\Cash\CashLedger;
@@ -168,6 +169,19 @@ it('entrada de estoque pode gerar a conta a pagar', function () {
         ->and($entry->due_date->toDateString())->toBe('2026-10-20');
 });
 
+it('depois das 21h, a compra do estoque vence hoje, não amanhã', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-10-07 22:30', 'America/Sao_Paulo')); // já é dia 8 em UTC
+    ['gerente' => $gerente] = shop();
+    $item = StockItem::create(['name' => 'Pão', 'unit_id' => Unit::where('code', 'un')->value('id')]);
+
+    Livewire::actingAs($gerente)->test(StockIndex::class)
+        ->call('startMovement', $item->id, 'purchase')->assertSet('dueDate', '2026-10-07')
+        ->set('quantity', '100')->set('cost', '80')->set('createPayable', true)->set('dueDate', '')
+        ->call('saveMovement')->assertHasNoErrors();
+
+    expect(FinancialEntry::sole()->due_date->toDateString())->toBe('2026-10-07');
+});
+
 it('soma vendas por canal sem contar duas vezes os lançamentos de mesa', function () {
     ['burger' => $burger, 'fries' => $fries, 'gerente' => $gerente] = shop();
     openCashFor($gerente);
@@ -211,6 +225,17 @@ it('depois das 21h, exportar sem escolher o período ainda traz o dia de hoje do
     $csv = $this->actingAs($gerente)->get(tenantUrl($tenant, '/relatorios/exportar/vendas'))->assertOk();
     expect($csv->streamedContent())->toContain('07/10/2026;1;30,00;30,00')
         ->and($csv->headers->get('content-disposition'))->toContain('vendas-2026-10-07-a-2026-10-07.csv');
+});
+
+it('depois das 21h, o relatório sem data e as planilhas baixadas usam o dia do restaurante', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-10-07 22:30', 'America/Sao_Paulo'));
+    ['tenant' => $tenant, 'gerente' => $gerente] = shop();
+
+    Livewire::actingAs($gerente)->test(ReportsIndex::class)->set('from', '')
+        ->assertViewHas('query', ['from' => '2026-10-07', 'to' => '2026-10-07']);
+
+    $this->get(tenantUrl($tenant, '/produtos/exportar.csv'))->assertOk()->assertDownload('cardapio-2026-10-07.csv');
+    $this->get(tenantUrl($tenant, '/importar-dados/clientes/exportar.csv'))->assertOk()->assertDownload('clientes-2026-10-07.csv');
 });
 
 it('exporta vendas em CSV e protege relatórios, financeiro e clientes por permissão', function () {

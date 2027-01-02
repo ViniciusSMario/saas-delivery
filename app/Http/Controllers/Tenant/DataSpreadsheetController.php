@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Tenant;
 
+use App\Modules\Establishment\Timezone;
 use App\Modules\Imports\TabularImporter;
 use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -26,7 +27,7 @@ class DataSpreadsheetController
 
         $path = tempnam(sys_get_temp_dir(), 'dados').'.'.$format;
         $importer->write($type, $path, $format, $current);
-        $name = ($current ? $slug.'-'.now()->format('Y-m-d') : 'modelo-'.$slug).'.'.$format;
+        $name = ($current ? $slug.'-'.Timezone::now()->format('Y-m-d') : 'modelo-'.$slug).'.'.$format;
 
         return response()->download($path, $name)->deleteFileAfterSend();
     }

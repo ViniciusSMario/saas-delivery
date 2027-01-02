@@ -3,6 +3,7 @@
 namespace App\Livewire\Tenant\Stock;
 
 use App\Modules\Access\Audit;
+use App\Modules\Establishment\Timezone;
 use App\Modules\Finance\FinanceBook;
 use App\Modules\Finance\Models\FinancialCategory;
 use App\Modules\Stock\Models\StockItem;
@@ -75,7 +76,7 @@ class Index extends Component
         $this->movingId = $id;
         $this->movement = in_array($type, ['purchase', 'loss', 'count'], true) ? $type : 'purchase';
         $this->reset('quantity', 'cost', 'reason', 'createPayable', 'supplier');
-        $this->dueDate = now()->toDateString();
+        $this->dueDate = Timezone::now()->toDateString();
         $this->resetErrorBag();
     }
 
@@ -119,7 +120,7 @@ class Index extends Component
                     'counterparty' => $this->supplier,
                     'category_id' => FinancialCategory::where('kind', 'payable')->where('name', 'Fornecedores')->value('id'),
                     'amount' => Money::parse($this->cost),
-                    'due_date' => $this->dueDate ?: now()->toDateString(),
+                    'due_date' => $this->dueDate ?: Timezone::now()->toDateString(),
                     'source_ref' => 'stock_purchase:'.$movement->id,
                 ], $user);
             }

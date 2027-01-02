@@ -3,6 +3,7 @@
 namespace App\Modules\Establishment;
 
 use App\Modules\Establishment\Models\Setting;
+use Carbon\CarbonImmutable;
 
 /** Fuso horário do restaurante: decide quando o cardápio abre, fecha e o que é "hoje" nos relatórios. */
 final class Timezone
@@ -26,6 +27,12 @@ final class Timezone
     public static function current(): string
     {
         return (string) Setting::read(self::SETTING, self::DEFAULT);
+    }
+
+    /** Agora, no relógio do restaurante. O "hoje" sai daqui: o de UTC vira às 21h de Brasília. */
+    public static function now(): CarbonImmutable
+    {
+        return CarbonImmutable::now(self::current());
     }
 
     public static function forState(?string $state): string

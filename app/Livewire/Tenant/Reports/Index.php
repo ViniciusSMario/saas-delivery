@@ -58,7 +58,7 @@ class Index extends Component
         $report = app(SalesReport::class);
         $operations = app(OperationsReport::class);
         $valid = fn ($d) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $d);
-        $from = $valid($this->from) ? $this->from : now()->toDateString();
+        $from = $valid($this->from) ? $this->from : CarbonImmutable::now($report->timezone)->toDateString();
         $to = $valid($this->to) && $this->to >= $from ? $this->to : $from;
         [$start, $end] = $report->range($from, $to);
 

@@ -5,6 +5,7 @@ namespace App\Livewire\Tenant\Orders;
 use App\Livewire\Tenant\Concerns\Toasts;
 use App\Modules\Access\Models\User;
 use App\Modules\Establishment\Models\Setting;
+use App\Modules\Establishment\Timezone;
 use App\Modules\Messaging\WhatsAppSettings;
 use App\Modules\Orders\Actions\ChangeOrderStatus;
 use App\Modules\Orders\Actions\ScheduledOrders;
@@ -164,7 +165,7 @@ class Board extends Component
             'whatsappSends' => WhatsAppSettings::automatic(),
             'pixAhead' => PixAccount::current() !== null,
             'todayDone' => Order::whereIn('status', [OrderStatus::Completed->value, OrderStatus::Cancelled->value])
-                ->where('updated_at', '>=', now()->startOfDay())->count(),
+                ->where('updated_at', '>=', Timezone::now()->startOfDay()->utc())->count(),
         ]);
     }
 }

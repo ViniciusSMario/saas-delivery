@@ -2,6 +2,7 @@
 
 use App\Livewire\Tenant\Delivery\Board as DeliveryBoard;
 use App\Livewire\Tenant\Delivery\Zones;
+use App\Livewire\Tenant\Orders\Board as OrdersBoard;
 use App\Modules\Delivery\Models\DeliveryZone;
 use App\Modules\Establishment\Models\OpeningHour;
 use App\Modules\Establishment\Models\Setting;
@@ -111,6 +112,28 @@ it('o entregador pega o pedido pronto, sai e conclui a entrega', function () {
 
     $order->refresh();
     expect($order->status)->toBe(OrderStatus::Completed)->and($order->isPaid())->toBeTrue();
+});
+
+it('depois das 21h o dia ainda é o mesmo, e o seguinte começa do zero', function () {
+    $courier = createTenantUser($this->tenant, ['entregador']);
+    $manager = createTenantUser($this->tenant, ['gerente']);
+    inTenant($this->tenant, fn () => Setting::write('delivery_fee_cents', 700));
+
+    foreach (['20:00', '22:00'] as $time) { // às 22h em Brasília, em UTC já é dia 10
+        $this->travelTo(CarbonImmutable::parse("2026-10-09 {$time}", 'America/Sao_Paulo'));
+        $order = readyDelivery($this);
+        activateTenant($this->tenant);
+        Livewire::actingAs($courier)->test(DeliveryBoard::class)->call('take', $order->id)->call('complete', $order->id)->assertHasNoErrors();
+    }
+
+    foreach (['2026-10-09 22:30' => 2, '2026-10-10 12:00' => 0] as $moment => $count) {
+        $this->travelTo(CarbonImmutable::parse($moment, 'America/Sao_Paulo'));
+
+        Livewire::actingAs($courier)->test(DeliveryBoard::class)
+            ->assertViewHas('myDay', fn (array $day) => [$day['count'], $day['fees']->cents] === [$count, $count * 700]);
+        Livewire::actingAs($manager)->test(DeliveryBoard::class)->assertViewHas('summary', fn ($rows) => (int) $rows->sum('count') === $count);
+        Livewire::actingAs($manager)->test(OrdersBoard::class)->assertViewHas('todayDone', $count);
+    }
 });
 
 it('a gerência escolhe e troca o entregador e vê o fechamento do dia', function () {
