@@ -53,6 +53,7 @@ services:
     environment:
       ACME_EMAIL: ${ACME_EMAIL}
       CADDY_ASK_TOKEN: ${CADDY_ASK_TOKEN}
+      TENANCY_PLATFORM_DOMAIN: ${TENANCY_PLATFORM_DOMAIN}
     volumes:
       - caddy_data:/data
       - caddy_config:/config

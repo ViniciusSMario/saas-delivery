@@ -134,3 +134,15 @@ it('se a versão nova nem inicia, para antes de entrar em manutenção', functio
 
     expect($result->exitCode())->toBe(1)->and($log)->not->toContain('artisan down')->not->toContain('artisan up');
 })->skip($semBash);
+
+it('limita o tempo de cada acesso, menos no admin, que restaura backup no próprio acesso', function () {
+    $pools = parse_ini_file(base_path('docker/production/fpm.conf'), true, INI_SCANNER_RAW);
+
+    // Cortado no meio, o restaurante ficaria "em restauração", com os dados fora do lugar.
+    expect($pools['www']['request_terminate_timeout'])->toBe('300s')
+        ->and($pools['admin'])->not->toHaveKey('request_terminate_timeout')
+        ->and($pools['admin']['listen'])->toBe('9001')
+        ->and(File::get(base_path('docker/production/Caddyfile')))
+        ->toMatch('/@admin host \{\$TENANCY_PLATFORM_DOMAIN:[^}]+\}\s+php_fastcgi @admin app:9001 \{/')
+        ->and(File::get(base_path('docker-compose.production.yml')))->toContain('TENANCY_PLATFORM_DOMAIN: ${TENANCY_PLATFORM_DOMAIN}');
+});

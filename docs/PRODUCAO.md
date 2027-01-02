@@ -113,6 +113,7 @@ Se uma migration falhar (mesmo em um estabelecimento só), o deploy para com err
 
 - **Disponibilidade:** cadastre `https://seudominio.com.br/saude` num monitor (UptimeRobot, Better Stack). Responde 200 com banco, Redis e disco em ordem; 503 se algo falhar.
 - **Erros:** preencha `SENTRY_LARAVEL_DSN`. Cada erro chega com o estabelecimento (tenant) e o usuário.
+- **Falhas de segurança nas bibliotecas:** toda segunda-feira o GitHub confere (`.github/workflows/seguranca.yml`) e, se achar uma, manda um e-mail com "Falhas de segurança" no assunto. Para conferir na hora: aba *Actions → Falhas de segurança → Run workflow*. Com 60 dias sem mudança no projeto, o GitHub pausa a checagem num repositório público; é só reativar ali.
 - **Logs:** `docker compose -f docker-compose.production.yml logs -f app queue` ou em `storage/logs` (14 dias).
 
 ## 10. Comandos úteis
@@ -131,4 +132,5 @@ $C restart queue                        # reinicia a fila
 - O banco e o Redis não têm porta aberta: só os containers acessam.
 - Com `TENANCY_DATABASE_ROLES=true`, cada estabelecimento usa um papel do PostgreSQL que só enxerga o próprio schema: mesmo um erro de código não lê dados de outro.
 - A equipe de suporte entra num estabelecimento pelo admin ("Entrar como suporte"), com registro na auditoria do estabelecimento e da plataforma.
+- Cada acesso ao site e aos painéis tem no máximo 5 minutos (`docker/production/fpm.conf`): uma página travada não ocupa o servidor para sempre. O admin não tem esse limite, porque fazer e restaurar backup rodam no próprio acesso.
 - Mantenha o servidor atualizado (`apt upgrade`) e o Docker com `restart: unless-stopped` (já configurado).

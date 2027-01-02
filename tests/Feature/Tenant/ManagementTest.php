@@ -202,6 +202,17 @@ it('soma vendas por canal sem contar duas vezes os lançamentos de mesa', functi
         ->and($report->byPaymentMethod($from, $to)->firstWhere('method', 'Pix')['total']->cents)->toBe(6600);
 });
 
+it('depois das 21h, exportar sem escolher o período ainda traz o dia de hoje do restaurante', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-10-07 22:30', 'America/Sao_Paulo')); // já é dia 8 em UTC
+    ['burger' => $burger, 'tenant' => $tenant, 'gerente' => $gerente] = shop();
+    onlineOrder($burger, 1);
+    app(TenantContext::class)->reset();
+
+    $csv = $this->actingAs($gerente)->get(tenantUrl($tenant, '/relatorios/exportar/vendas'))->assertOk();
+    expect($csv->streamedContent())->toContain('07/10/2026;1;30,00;30,00')
+        ->and($csv->headers->get('content-disposition'))->toContain('vendas-2026-10-07-a-2026-10-07.csv');
+});
+
 it('exporta vendas em CSV e protege relatórios, financeiro e clientes por permissão', function () {
     ['burger' => $burger, 'tenant' => $tenant, 'gerente' => $gerente] = shop();
     onlineOrder($burger, 1);
