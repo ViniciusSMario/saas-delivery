@@ -5,6 +5,7 @@ use App\Modules\Customers\Models\Customer;
 use App\Modules\Delivery\Models\DeliveryZone;
 use App\Modules\Establishment\Models\Setting;
 use App\Modules\Imports\Models\DataImport;
+use App\Modules\Imports\SpreadsheetReader;
 use App\Modules\Imports\TabularImporter;
 use App\Modules\Menu\Models\AddonGroup;
 use App\Modules\Menu\Models\Product;
@@ -38,8 +39,8 @@ function importData(string $slug, array $rows, string $mode = 'update'): array
     return [$plan, $plan->hasErrors() ? null : $importer->apply($type, $plan, $mode, "{$slug}.csv", null)];
 }
 
-/** .xlsx montado à mão, com as mesmas linhas em todas as abas (o Excel não gera um assim). */
-function craftedXlsx(string $rows, int $sheets = 1): string
+/** .xlsx montado à mão, com as mesmas linhas em todas as abas (o Excel não gera um assim); $format vale para as células com s="1". */
+function craftedXlsx(string $rows, int $sheets = 1, string $format = 'General'): string
 {
     $list = $links = '';
 
@@ -48,6 +49,7 @@ function craftedXlsx(string $rows, int $sheets = 1): string
         $links .= "<Relationship Id=\"r{$i}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>";
     }
 
+    $links .= '<Relationship Id="s" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
     $main = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
     $package = 'http://schemas.openxmlformats.org/package/2006';
     $office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -57,10 +59,11 @@ function craftedXlsx(string $rows, int $sheets = 1): string
     $zip->open($path, ZipArchive::OVERWRITE);
 
     foreach ([
-        '[Content_Types].xml' => "<Types xmlns=\"{$package}/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"{$type}.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"{$type}.worksheet+xml\"/></Types>",
+        '[Content_Types].xml' => "<Types xmlns=\"{$package}/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"{$type}.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"{$type}.worksheet+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"{$type}.styles+xml\"/></Types>",
         '_rels/.rels' => "<Relationships xmlns=\"{$package}/relationships\"><Relationship Id=\"w\" Type=\"{$office}/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
         'xl/workbook.xml' => "<workbook {$main} xmlns:r=\"{$office}\"><sheets>{$list}</sheets></workbook>",
         'xl/_rels/workbook.xml.rels' => "<Relationships xmlns=\"{$package}/relationships\">{$links}</Relationships>",
+        'xl/styles.xml' => "<styleSheet {$main}><numFmts count=\"1\"><numFmt numFmtId=\"200\" formatCode=\"{$format}\"/></numFmts><cellXfs count=\"2\"><xf numFmtId=\"0\"/><xf numFmtId=\"200\" applyNumberFormat=\"1\"/></cellXfs></styleSheet>",
         'xl/worksheets/sheet1.xml' => "<worksheet {$main}><sheetData>{$rows}</sheetData></worksheet>",
     ] as $name => $xml) {
         $zip->addFromString($name, '<?xml version="1.0" encoding="UTF-8"?>'.$xml);
@@ -92,6 +95,18 @@ it('recusa a planilha que encheria a memória do servidor, com um aviso claro', 
 
     // Defeito que só aparece no meio da leitura: aviso, e não a página de erro.
     expect($error(craftedXlsx($good.$line(3, $cell('ZZZZZ3', 'x')))))->toContain('Não conseguimos abrir a planilha');
+});
+
+it('lê sem travar a planilha com um formato de número feito para prender o servidor', function () {
+    // ~1 KB compactado. Na openspout 4.33.2 o tempo crescia com o quadrado do tamanho: 36 s neste.
+    $path = tempnam(sys_get_temp_dir(), 'xlsx');
+    file_put_contents($path, craftedXlsx('<row r="1"><c r="A1" s="1"><v>7</v></c></row>', format: str_repeat('[', 200_000).'\\]'));
+    $start = microtime(true);
+
+    expect((new SpreadsheetReader)->sheets($path, 'xlsx'))->toBe(['Aba 1' => [[7]]])
+        ->and(microtime(true) - $start)->toBeLessThan(5.0);
+
+    unlink($path);
 });
 
 // ---------- Clientes ----------

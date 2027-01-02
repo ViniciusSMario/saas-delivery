@@ -29,6 +29,11 @@
 		-Server
 	}
 
+	# O admin tem processos próprios, sem limite de tempo (docker/production/fpm.conf).
+	@admin host {$TENANCY_PLATFORM_DOMAIN:admin.localhost}
+	php_fastcgi @admin app:9001 {
+		trusted_proxies private_ranges
+	}
 	php_fastcgi app:9000 {
 		trusted_proxies private_ranges
 	}

@@ -1,0 +1,29 @@
+# Toda segunda-feira confere se saiu falha de segurança nas bibliotecas do sistema. Achando uma,
+# a execução falha e o GitHub avisa por e-mail quem criou o agendamento.
+# Fica fora do CI de propósito: uma falha publicada hoje não pode travar uma correção urgente.
+name: Falhas de segurança
+
+on:
+  schedule:
+    - cron: "23 11 * * 1" # 8h23 em Brasília
+  workflow_dispatch:
+  pull_request:
+    paths: [composer.lock, package-lock.json, .github/workflows/seguranca.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  bibliotecas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PHP (só o que vai para o servidor)
+        run: composer audit --locked --no-dev --abandoned=report
+
+      # Sem --omit=dev: aqui todas são "de desenvolvimento", até as que vão para o navegador.
+      - name: JavaScript
+        if: ${{ !cancelled() }}
+        run: npm audit --package-lock-only

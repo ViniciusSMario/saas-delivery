@@ -17,7 +17,7 @@
         "livewire/livewire": "^3.6",
         "minishlink/web-push": "^9.0",
         "nfephp-org/sped-nfe": "^5.2",
-        "openspout/openspout": "^4.28",
+        "openspout/openspout": "^4.33.3",
         "pragmarx/google2fa": "^8.0",
         "sentry/sentry-laravel": "^4.10"
     },
