@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Modules\Reports\OperationsReport;
 use App\Modules\Reports\SalesReport;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -13,7 +14,7 @@ class ReportExportController
     public function __invoke(Request $request, string $type, SalesReport $report): StreamedResponse
     {
         $valid = fn ($d) => is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d);
-        $from = $valid($request->query('from')) ? $request->query('from') : now()->toDateString();
+        $from = $valid($request->query('from')) ? $request->query('from') : CarbonImmutable::now($report->timezone)->toDateString();
         $to = $valid($request->query('to')) ? $request->query('to') : $from;
         [$start, $end] = $report->range($from, $to);
         $decimal = fn ($money) => $money ? number_format($money->cents / 100, 2, ',', '') : '';
